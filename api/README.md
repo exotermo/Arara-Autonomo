@@ -1,6 +1,6 @@
 # API Arara — marco inicial
 
-Java 21, Spring Boot e PostgreSQL. Cria projeto e pedido de aprovação de tema, registrando auditoria e uma tarefa `NOTIFY_APPROVAL` na mesma transação. **Ainda não envia WhatsApp nem processa decisões ou filas**; não conectar a contas reais até implementar e validar o próximo marco.
+Java 21, Spring Boot e PostgreSQL. Cria projeto, candidato e link informado manualmente; cada etapa solicita aprovação e registra auditoria. A fila pode notificar o Pombo e receber callbacks assinados. A integração está **desativada por padrão e foi testada apenas com Pombo simulado**; não conectar a contas reais até validar permissões, rede e operação.
 
 ## Executar localmente
 
@@ -19,6 +19,19 @@ Todas as rotas exigem `Authorization: Bearer <ARARA_API_TOKEN>`. Contrato inicia
 - `GET /api/v1/projects/{id}` consulta.
 - `POST /api/v1/projects/{id}/topic-approval` cria uma aprovação pendente e um job de notificação; só permite transição a partir de `DRAFT`.
 
-`QUEUED_NOT_DELIVERED` significa somente que o trabalho foi persistido; nenhum WhatsApp foi enviado. Aprovação humana, autenticação do Pombo, webhook, idempotência externa, tratamento de expiração, retries/leases e criação de links não estão implementados neste marco. O endereço loopback e token único são para desenvolvimento local; revisar segurança antes de expor serviços à VM ou a outras máquinas.
+- `POST /api/v1/projects/{id}/candidate` após aprovar o tema: `{"name":"Pano","productUrl":"https://example.com/produto","sourceUrl":"https://example.com/lista","priceText":"R$ 19,90","availabilityText":"Em estoque"}`. Cria pedido de aprovação do produto.
+- `POST /api/v1/projects/{id}/affiliate-link` após aprovar o produto: `{"url":"https://example.com/afiliado"}`. Registra o link informado manualmente e cria pedido de aprovação do link. Validar o destino, produto, programa e atribuição é tarefa humana; HTTPS não comprova que um link é afiliado.
+
+`QUEUED_NOT_DELIVERED` significa apenas que o trabalho foi persistido. O worker, quando ativado, envia ao Pombo com chave idempotente; HTTP 202 significa aceito em fila, não entregue. Até agora não há consulta do status final nem reconciliação da falha conhecida de callback do Pombo; notificações podem falhar, e não existe painel nem reenvio administrativo. Expirações são recusadas no callback, mas não são atualizadas automaticamente no banco; solicite intervenção. Não habilite em produção até resolver e testar essas limitações. O endereço loopback e token único são para desenvolvimento local; revisar segurança antes de expor serviços à VM ou a outras máquinas.
 
 Testes unitários: `mvn -f api/pom.xml test`. A integração com PostgreSQL também deve ser testada antes de considerar o marco validado.
+
+## Pombo: configuração de laboratório
+
+Manter `ARARA_POMBO_OUTBOUND_ENABLED` ausente ou `false` para não enviar mensagens. O endpoint `POST /api/v1/pombo/webhook` só aceita callbacks HMAC v2 com configurações obrigatórias `POMBO_WEBHOOK_SECRET`, `POMBO_TENANT_ID`, `POMBO_INTEGRATION_ID`, `POMBO_CHANNEL_ID` e `POMBO_OPERATOR_CONTACT_ID`. A aprovação é uma mensagem exata `APROVAR <UUID>` ou `REJEITAR <UUID>` de contato autorizado. Esta versão não implementa ajuste nem renovação.
+
+Para ativar o worker em teste, configurar também `ARARA_POMBO_OUTBOUND_ENABLED=true`, `POMBO_BASE_URL`, `POMBO_CLIENT_ID`, `POMBO_CLIENT_SECRET` e `POMBO_OPERATOR_PHONE` no ambiente privado. A URL precisa estar acessível à API, e o callback precisa ser acessível do Pombo; `127.0.0.1` dentro do contêiner do Pombo não significa o host. Use rede privada e controle de acesso, HTTPS onde aplicável; não exponha a API à internet. O Pombo aceita somente contatos e permissões configurados. Os IDs e segredos devem ser obtidos conforme seu guia oficial e nunca registrados no Git. O token de API é único e local, inadequado para exposição pública.
+
+O teste `python3 api/tests/smoke_pombo.py` usa banco local de desenvolvimento e credenciais fictícias fixas, inicia servidor simulado na porta 18090 e API na 8085, e requer Java 21, Maven e banco de teste rodando; não envia WhatsApp. O script é apenas para ambiente descartável de teste e grava registros fictícios no banco. Não rodá-lo contra dados reais.
+
+No teste de 07/12/2026 foi criado o volume Docker `arara-dev_arara_postgres` com credencial fictícia de teste e registros fictícios. Variáveis de ambiente do PostgreSQL só definem a senha na inicialização do volume; mudá-las depois não altera a senha existente. Não usar esse volume como produção. Planejar uma instância nova ou alterar a senha explicitamente de forma segura antes de uso real; não remover volumes com dados necessários.

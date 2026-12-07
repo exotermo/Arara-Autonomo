@@ -1,0 +1,21 @@
+# Marcos de implementação
+
+Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e branches de trabalho; tags de desenvolvimento não são lançamentos de produção.
+
+| Marco | Tag | Conteúdo | Verificação |
+|---|---|---|---|
+| 001 | `marco-001-worker-pesquisa` | Worker Playwright em página fictícia | Testes de validação e extração local com Chromium |
+| 002 | `marco-002-api-postgres` | API Java 21, PostgreSQL, cadastro de tema e job | Testes Java e integração local com PostgreSQL |
+| 003 | `marco-003-aprovacao-afiliado` | Pombo simulado, aprovações de tema/produto/link manual e submissão selecionada pelo worker | Testes Java/Python e fluxo simulado com PostgreSQL |
+
+A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
+
+## Comandos usados para registrar o marco 003
+
+```bash
+git add api worker-pesquisa docs/arquitetura/marcos.md
+git commit -m 'feat: integrar aprovacoes e link manual de afiliado'
+git tag -s marco-003-aprovacao-afiliado -m 'Marco 003: aprovacoes e link manual'
+```
+
+Verificar assinaturas com a configuração de `gpg.ssh.allowedSignersFile` adequada; o GitHub exige chave de assinatura cadastrada e regras de proteção para impor assinaturas no servidor.

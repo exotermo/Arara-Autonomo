@@ -18,6 +18,9 @@ class AuthFilter extends OncePerRequestFilter {
         if (token.length() < 32) throw new IllegalArgumentException("ARARA_API_TOKEN precisa ter pelo menos 32 caracteres");
         expected = ("Bearer " + token).getBytes(StandardCharsets.UTF_8);
     }
+    @Override protected boolean shouldNotFilter(HttpServletRequest request) {
+        return "POST".equals(request.getMethod()) && "/api/v1/pombo/webhook".equals(request.getRequestURI());
+    }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String actual = request.getHeader("Authorization");
         if (actual == null || !MessageDigest.isEqual(expected, actual.getBytes(StandardCharsets.UTF_8))) {
