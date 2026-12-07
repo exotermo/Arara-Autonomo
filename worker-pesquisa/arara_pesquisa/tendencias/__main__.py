@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from .fontes import SourceError, youtube_search, youtube_chart, ga4_report, google_trends_rss
 from .analise import suggest
 from .filtro_compras import CATEGORIAS, filter_items
+from .produtos import oportunidades
 
 DEFAULT_QUERIES=['utilidades domésticas','organização da casa','utensílios de cozinha','produtos para limpeza']
 
@@ -68,6 +69,7 @@ def main():
         discarded[field]=removed
     if args.incluir_descartados: report['itens_descartados']=discarded
     report['topic_suggestions']=suggest(queries,report['youtube_search'],report['google_trends_snapshot'])
+    report['product_opportunities']=oportunidades(report['youtube_search']+report['youtube_popular_snapshot']+report['google_trends_snapshot'])
     print(json.dumps(report,ensure_ascii=False,indent=2))
     if report['errors']:
         print('Uma ou mais fontes falharam; consulte errors.',file=sys.stderr)

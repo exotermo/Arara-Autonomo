@@ -9,6 +9,7 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 | 003 | `marco-003-aprovacao-afiliado` | Pombo simulado, aprovações de tema/produto/link manual e submissão selecionada pelo worker | Testes Java/Python e fluxo simulado com PostgreSQL |
 | 004 | `marco-004-fontes-tendencias` | Google Trends RSS, conectores YouTube/GA4 e análise explicável | Testes simulados e consulta real ao feed Google |
 | 005 | `marco-005-filtro-compras` | Filtro auditável para assuntos com possível relação com compras | Testes unitários e consulta real ao feed Google |
+| 006 | `marco-006-produtos-mencionados` | Distinguir contexto de produto citado e agrupar referências | Testes com exemplos reais e deduplicação |
 
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 

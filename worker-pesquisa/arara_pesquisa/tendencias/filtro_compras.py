@@ -3,7 +3,7 @@ import re
 import unicodedata
 
 CATEGORIAS={
-    'casa_organizacao':['organizacao','organizador','organizadores','prateleira','armario','cabide','armazenamento','decoracao','varal','lixeira'],
+    'casa_organizacao':['organizacao','organizador','organizadores','gancho adesivo','ganchos adesivos','prateleira','armario','cabide','armazenamento','decoracao','varal','lixeira'],
     'cozinha':['cozinha','panela','panelas','frigideira','air fryer','fritadeira','liquidificador','cafeteira','garrafa','garrafas','copo','copos','pote','potes','utensilio','utensilios'],
     'limpeza':['limpeza','aspirador','vassoura','rodo','detergente','lava loucas','lava roupas','maquina de lavar','pano de limpeza'],
     'eletronicos':['celular','celulares','smartphone','fone de ouvido','fone bluetooth','notebook','teclado','carregador','power bank','caixa de som','tablet'],
@@ -28,9 +28,18 @@ def categorizar(title,categories=None):
 def filter_items(items,categories=None):
     accepted=[]; rejected=[]
     for item in items:
-        matched=categorizar(item.get('title',''),categories)
+        title=item.get('title','')
+        matched=categorizar(title,categories)
+        # Evita confundir a expressão com a ferramenta de limpeza.
+        if ' passa o rodo ' in ' '+normalizar(title)+' ':
+            matched=[{**hit,'termos':[t for t in hit['termos'] if normalizar(t)!='rodo']} for hit in matched]
+            matched=[hit for hit in matched if hit['termos']]
+        from .produtos import produtos_mencionados
+        products=produtos_mencionados(title)
         if matched:
-            accepted.append({**item,'possivel_relacao_compras':matched})
+            accepted.append({**item,'possivel_relacao_compras':matched,
+                'classificacao':'PRODUTO_MENCIONADO' if products else 'CONTEXTO_DE_NICHO',
+                'produtos_mencionados':products})
         else:
             rejected.append(item)
     return accepted,rejected
