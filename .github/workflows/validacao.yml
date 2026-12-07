@@ -25,3 +25,9 @@ jobs:
           PY
       - name: Testar validação do worker
         run: PYTHONPATH=worker-pesquisa python3 -m unittest discover -s worker-pesquisa/tests -v
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Testar API Java
+        run: mvn -B -f api/pom.xml test

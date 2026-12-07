@@ -10,4 +10,13 @@ updates:
     target-branch: develop
     schedule:
       interval: weekly
-  # Adicionar Maven quando houver pom.xml versionado.
+  - package-ecosystem: maven
+    directory: /api
+    target-branch: develop
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
