@@ -26,7 +26,8 @@ Execute `./scripts/verificar-ambiente.sh` no host para atualizar o diagnóstico.
 - [x] Instalar ferramentas de virtualização e verificar libvirt em modo de usuário.
 - [ ] Criar VM e validar isolamento, rede e backup **depois das etapas priorizadas**, conforme solicitação do usuário. Escolher localização do disco e confirmar HD montado.
 - [ ] Definir proteção, backup e teste de restauração do PostgreSQL e dos artefatos; os dados de teste não são produção.
-- [ ] Identificar qual Lumi, verificar se será usado e avaliar sua integração e custos.
+- [x] Identificar o Lumi 4B do CEIA/UFG; modelo local quantizado e servidor CPU testados.
+- [ ] Confirmar termos de uso comercial e avaliar qualidade, desempenho e segurança antes da produção.
 - [ ] Definir e registrar nicho inicial e limites de despesas adicionais. Houve pesquisa de casa, organização e cozinha; isso ainda não é seleção definitiva do nicho.
 
 ## VM proposta — adiada

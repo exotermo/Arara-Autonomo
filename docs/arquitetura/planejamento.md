@@ -11,7 +11,7 @@ Criar um ciclo supervisionado que descubra temas, encontre produtos e links de a
 - Stack desejada: Java 21 + PostgreSQL para API, orquestração e fila; Python para conectores, IA local, coleta e automação. Banco do projeto separado do banco do Pombo.
 - Java 21 instalado via SDKMAN e ativado no shell com `sdk env`; Java global pode ser 17. Maven e Python presentes; validar versões e recursos de produção ao implantar.
 - O Pombo documenta WhatsApp por Baileys, mensagens de texto, callbacks v2, scopes e idempotência; não foram encontrados conectores de publicação YouTube, TikTok, Instagram ou Kwai. O desenho exige extensão/integração no Pombo: não apresentar como existente. O canal atual não oferece envio de vídeo pelo WhatsApp; revisão por link privado e autenticado ou outro mecanismo desenvolvido e validado.
-- A referência a **Lumi** é ambígua: confirmar qual produto/modelo, recursos de automação, termos e custo. Definir adaptador de roteirização; não prometer integração sem comprovação. Local LLM é candidato, com Ollama ou llama.cpp, sujeito a benchmark em CPU e teste PT-BR; serviço ainda não instalado nem modelo escolhido.
+- Lumi escolhido: `ceia-research/lumi-4b`, testado localmente em CPU via llama.cpp com conversão GGUF de terceiro. Análise estruturada de tendências foi testada; não há agente de roteiro. Confirmar direitos comerciais e avaliar qualidade e desempenho antes de produção; consulte [guia Lumi](lumi.md).
 - O Claude é o único responsável pela criação, alteração, edição e renderização de vídeo/animação, conforme `AGENTS.md`. O agente de edição é uma etapa especializada executada pelo Claude; Kokoro pode gerar áudio separado. Integração automatizada Claude e limites da assinatura precisam ser confirmados, sem contornar permissões ou tarifação.
 - Custos atuais informados: R$ 200/mês com GPT/Codex e Claude, sem presumir acesso à API. Qualquer gasto adicional precisa de orçamento próprio. Acesso e execução automática de agentes dependem das políticas e limites dos respectivos fornecedores.
 
@@ -63,7 +63,7 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] Java 21, ferramentas QEMU/KVM e Docker disponíveis; Blender e RX 580 testados no experimento v3.
 - [x] Shopee escolhida como primeiro programa candidato; contas começam do zero. Fontes públicas Google Trends e YouTube e consulta à propriedade GA4 foram testadas pelo usuário.
 - [ ] Confirmar Signing key, e-mail, regras de assinatura e Dependabot ativos no GitHub; definir nicho e orçamento adicional.
-- [ ] Aprovar cadastro Shopee e verificar regras de programa e automação; identificar o Lumi.
+- [ ] Aprovar cadastro Shopee e verificar regras de programa e automação; confirmar licença comercial do Lumi.
 - [ ] Criar VM por último; definir disco, rede, quarentena, backup e restauração; validar isolamento e GPU no host.
 
 ### Fase 1 — API, estado e fila
@@ -84,14 +84,16 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] Worker Playwright testado em página local fictícia; seleção manual de candidato pode ser submetida à API local.
 - [x] Google Trends RSS e YouTube consultados de verdade; GA4 autorizado e consultado, sem dados. Conectores YouTube/GA4 testados também com respostas simuladas.
 - [x] Filtro lexical de compras, classificação de contexto/produto e relatório com referências; não mede vendas nem entende contexto semanticamente.
-- [ ] Persistir evidências e histórico com política de retenção aplicável; integrar sugestões à API/Pombo sem perder referências.
-- [ ] Escolher modelo local, medir hardware e avaliar português; defesa contra prompt injection e revisão de resultados.
+- [x] Submeter sugestão selecionada com evidências e análise Lumi opcional à API, com idempotência e Pombo simulado.
+- [ ] Implementar retenção, atualização e exclusão, revisar regras de métricas derivadas das APIs e automatizar agendamento com limites.
+- [x] Modelo Lumi 4B testado localmente em CPU com JSON estruturado e sem ferramentas; revisão humana obrigatória.
+- [ ] Avaliar qualidade, desempenho e prompt injection em conjunto representativo; validar uso comercial.
 - [ ] Implementar agendamento, limites de cota, retries, métricas, atualização e gestão segura das credenciais OAuth.
 
 ### Fase 4 — afiliados e roteiro
 - [x] API aceita candidato de produto e link informado manualmente, cada um com aprovação, testado no Pombo simulado.
 - [ ] Obter conta Shopee aprovada; integrar fonte/portal por meio autorizado; validar produto, estoque, link e comissão. Não automatizar enquanto a permissão não estiver confirmada.
-- [ ] Integrar agente de roteiro e aprovação; identificar Lumi e validar disponibilidade, custo e forma de acesso.
+- [ ] Integrar agente de roteiro e aprovação; avaliar Lumi para essa tarefa e validar disponibilidade, custo e forma de acesso.
 
 ### Fase 5 — Claude e produção
 - [x] Prompt mestre, voz Kokoro Santa e vídeo 3D v3 criados; usuário aprovou o visual.
@@ -110,4 +112,4 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 
 ## Próximo incremento recomendado
 
-Conectar as sugestões de tendências ao modelo de dados da API **com fontes e datas**, preservando o caminho de aprovação. Em paralelo, completar as lacunas de confiabilidade do Pombo (status de entrega, expiração e reconciliação) antes de fazer um teste WhatsApp real. Isso atende ao foco atual no pesquisador e cria a ponte para o restante do fluxo sem perder evidências.
+Completar retenção e revisão das políticas das fontes, confiabilidade do Pombo (status de entrega, expiração e reconciliação) e avaliação do Lumi. Depois validar o fluxo de aprovação com WhatsApp real em ambiente de teste autorizado.

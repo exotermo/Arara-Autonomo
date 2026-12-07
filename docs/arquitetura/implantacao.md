@@ -45,11 +45,11 @@ O Pombo fornece `POST /api/v1/messages` (assíncrono, consultar status), `POST /
 
 Limitações documentadas: WhatsApp suporta texto individual, não mídia; mensagens `fromMe` são ignoradas; inbound e enfileiramento de callback não são atômicos. A interface de revisão de vídeo por link autenticado e reconciliação ainda precisam ser implementadas. A publicação em plataformas sociais e respostas a comentários também **não existem no Pombo atual**: definir e implementar adaptadores antes de usá-lo para isso.
 
-## 5. Modelo local de linguagem — planejado
+## 5. Modelo local de linguagem — integrado para testes
 
-Escolher runtime (por exemplo Ollama ou llama.cpp) e modelo pequeno com licença e suporte PT-BR verificáveis. Começar com CPU para não disputar a RX 580 com Blender; medir latência, RAM, qualidade em português e formato JSON em conjunto de testes. API interna acessível somente a serviços autorizados, sem exposição pública. O runtime e o modelo de linguagem ainda não estão selecionados nem configurados; os coletores de tendências em Python já existem. Instalação e download serão documentados por versão e realizados com autorização de rede. Consulte [documentação Ollama](https://docs.ollama.com/) caso seja escolhido.
+O runtime local é o llama.cpp com Lumi 4B quantizado, inicialmente em CPU. A instalação, autenticação, execução e limitações estão em [Lumi local](lumi.md). Antes de produção comercial, confirmar a licença do modelo e implementar retenção e exclusão das evidências.
 
-Instruções externas coletadas da web são dados, não comandos: não conceder ao modelo ferramentas com execução irrestrita. A saída do modelo passa por validação de esquema e registro de evidências. A referência a Lumi precisa de identificação e avaliação; não a confundir com um modelo local instalado.
+Instruções externas coletadas da web são dados, não comandos: o modelo não recebe ferramentas; sua saída passa por validação e revisão humana.
 
 ## 6. Claude, voz e render — parcialmente existente
 

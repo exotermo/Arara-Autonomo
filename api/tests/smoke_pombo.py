@@ -102,7 +102,45 @@ try:
     else: raise AssertionError('Notificação do link não chegou')
     approve(link['approvalId'],'link')
     assert call('/api/v1/projects/'+project['id'],headers=headers,method='GET')[1]['status']=='LINK_APPROVED'
-    print('OK: tema, produto, link, bloqueio por etapa, Pombo simulado e replay idempotente')
+    from concurrent.futures import ThreadPoolExecutor
+    research={'topic':'Utensílios de cozinha','observedAt':'2026-12-07T12:00:00Z','evidence':[{'source':'youtube_search','url':'https://www.youtube.com/watch?v=abc','title':'Cozinha','observedAt':'2026-12-07T12:00:00Z','windowDays':7,'viewsTotal':500,'rank':3,'publishedAt':'2026-12-01T10:00:00Z'}], 'analysis':{'model':'ceia-research/lumi-4b','decision':'REVISAR','justification':'Tema pertinente para revisão','evidenceIds':[1],'cautions':'Vendas não comprovadas'}}
+    payload=json.dumps(research).encode(); ih={**headers,'Idempotency-Key':'research-test-'+project['id']}
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        replies=list(executor.map(lambda _:call('/api/v1/research-submissions',headers=ih,body=payload),range(2)))
+    assert all(code==201 for code,_ in replies), replies
+    assert replies[0][1]['projectId']==replies[1][1]['projectId'] and replies[0][1]['approvalId']==replies[1][1]['approvalId'] and sorted([r[1]['replayed'] for r in replies])==[False,True]
+    research_id=replies[0][1]['projectId']
+    status,evidence=call('/api/v1/projects/'+research_id+'/research',headers=headers,method='GET')
+    assert status==200 and evidence['evidence'][0]['viewsTotal']==500 and evidence['analysis']['decision']=='REVISAR'
+    for _ in range(30):
+        if any(m[0]=='arara-approval-'+replies[0][1]['approvalId'] and 'Lumi (sugestão, não aprovação)' in m[1]['text'] for m in received): break
+        time.sleep(.5)
+    else: raise AssertionError('Notificação com análise Lumi não chegou')
+    different={**research,'topic':'Outro tema'}
+    assert call('/api/v1/research-submissions',headers=ih,body=json.dumps(different).encode())[0]==409
+    invalid={**research,'evidence':[{**research['evidence'][0],'url':'https://example.com/'}]}
+    assert call('/api/v1/research-submissions',headers={**ih,'Idempotency-Key':'invalid-test-'+project['id']},body=json.dumps(invalid).encode())[0]==400
+    if os.environ.get('ARARA_TEST_REAL_LUMI')=='1':
+        import sys
+        sys.path.insert(0,str(root/'worker-pesquisa'))
+        from arara_pesquisa.tendencias.enviar import build_submission
+        from arara_pesquisa.tendencias.lumi import analyze
+        fixture=json.loads((root/'worker-pesquisa/tests/fixtures/relatorio-lumi.json').read_text())
+        submission=build_submission(fixture,0)
+        result=analyze(submission)
+        a=result['analysis']
+        submission['analysis']={'model':result['model'],'decision':a['decisao'],'justification':a['justificativa'],
+                                'evidenceIds':a['evidencias'],'cautions':a['cautelas']}
+        status,created=call('/api/v1/research-submissions',headers={**headers,'Idempotency-Key':'lumi-test-'+project['id']},body=json.dumps(submission).encode())
+        assert status==201,(status,created)
+        status,stored=call('/api/v1/projects/'+created['projectId']+'/research',headers=headers,method='GET')
+        assert status==200 and stored['analysis']['model']=='ceia-research/lumi-4b'
+        for _ in range(30):
+            if any(m[0]=='arara-approval-'+created['approvalId'] and 'Lumi (sugestão, não aprovação)' in m[1]['text'] for m in received): break
+            time.sleep(.5)
+        else: raise AssertionError('Notificação com análise real não chegou')
+        print('OK: Lumi real na CPU → evidências → PostgreSQL → Pombo simulado')
+    print('OK: tema, produto, link e evidências; deduplicação concorrente e Pombo simulado')
 finally:
     import signal
     os.killpg(process.pid,signal.SIGTERM)

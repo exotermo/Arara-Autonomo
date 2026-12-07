@@ -35,3 +35,9 @@ Para ativar o worker em teste, configurar também `ARARA_POMBO_OUTBOUND_ENABLED=
 O teste `python3 api/tests/smoke_pombo.py` usa banco local de desenvolvimento e credenciais fictícias fixas, inicia servidor simulado na porta 18090 e API na 8085, e requer Java 21, Maven e banco de teste rodando; não envia WhatsApp. O script é apenas para ambiente descartável de teste e grava registros fictícios no banco. Não rodá-lo contra dados reais.
 
 No teste de 07/12/2026 foi criado o volume Docker `arara-dev_arara_postgres` com credencial fictícia de teste e registros fictícios. Variáveis de ambiente do PostgreSQL só definem a senha na inicialização do volume; mudá-las depois não altera a senha existente. Não usar esse volume como produção. Planejar uma instância nova ou alterar a senha explicitamente de forma segura antes de uso real; não remover volumes com dados necessários.
+
+## Sugestões de pesquisa e análise Lumi
+
+- `POST /api/v1/research-submissions` com `Idempotency-Key` e corpo de tema, `observedAt`, `evidence` e `analysis` opcional cria projeto e pedido de aprovação atomicamente. Envio idêntico devolve os mesmos IDs; conteúdo diferente com a mesma chave retorna 409.
+- `GET /api/v1/projects/{id}/research` devolve fontes, datas, métricas e análise armazenadas. YouTube e Trends são as fontes aceitas atualmente; URLs são restritas a domínios específicos. O worker constrói esse payload; exemplos e cuidados estão em [Lumi](../docs/arquitetura/lumi.md).
+- Não há limpeza ou atualização automática das evidências armazenadas; **não usar dados reais de terceiros em produção sem implementar retenção, exclusão e revisão das políticas aplicáveis**.

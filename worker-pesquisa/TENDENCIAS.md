@@ -50,10 +50,13 @@ Podem ser combinados `--google-trends --youtube --ga4`. Termos padrão são casa
 
 ## Próximas integrações
 
-- [ ] Escolher e avaliar LLM local para interpretar o contexto, sem executar instruções contidas em páginas.
-- [ ] Registrar fontes, timestamps, evidências e análises no PostgreSQL com retenção conforme termos das APIs.
+- [x] Integrar Lumi local para interpretar o contexto sem ferramentas; a saída exige revisão humana.
+- [ ] Ampliar a avaliação de qualidade e confirmar a licença antes do uso comercial.
+- [x] Registrar fontes, timestamps, evidências e análises no PostgreSQL.
+- [ ] Implementar retenção, atualização e exclusão conforme termos das APIs.
 - [ ] Agendar coletas com limite de cota, tentativas controladas e observabilidade.
-- [ ] Revisar e submeter sugestões à API/Pombo com referências completas; a API atual só armazena o texto do tema.
+- [x] Submeter sugestões selecionadas à API com referências e testar notificação Pombo simulada.
+- [ ] Validar o envio e as respostas pelo Pombo real.
 - [ ] Conectar dados de TikTok/Shopee por meios autorizados e com conta elegível.
 - [x] Validar consultas reais YouTube e GA4 pelo usuário sem compartilhar credenciais; GA4 retornou vazio.
 - [ ] Implementar renovação segura das credenciais e testes contínuos com conta de desenvolvimento.
@@ -79,3 +82,7 @@ Cada resultado mantido recebe `classificacao`: `CONTEXTO_DE_NICHO` quando as pal
 `product_opportunities` agrupa menções do título e conserva suas referências; quando o mesmo vídeo aparece nas janelas de 7 e 30 dias, conta uma referência e mostra ambas as janelas. As visualizações não são somadas. Uma menção pode ser negativa, metafórica, publicitária ou não se referir a um item disponível: nenhum produto, venda, preço, comissão ou elegibilidade foi verificado. Títulos como "esse suporte" não especificam qual suporte; são mantidos apenas como contexto até revisão humana. O catálogo de produtos é separado das categorias configuráveis; modificar `--categorias` não adiciona automaticamente nomes ao catálogo de produtos.
 
 Esta versão usa regras, não IA semântica. A expressão "passa o rodo" é uma exceção literal e pode suprimir uma menção real ao utensílio; existem falsos positivos e negativos. Consulte os itens descartados e revise as referências antes de aprovar um tema ou produto.
+
+## Análise Lumi e encaminhamento
+
+O Lumi 4B do CEIA/UFG foi testado localmente em CPU. Um adaptador gera análise estruturada com IDs de evidências; outro envia sugestão selecionada e análise opcional à API, com idempotência e aprovação humana. Instruções, termos pendentes e limitações em [guia Lumi](../docs/arquitetura/lumi.md). A API e o Pombo foram testados juntos apenas em simulação; a retenção e regras de dados das fontes precisam ser resolvidas antes do uso em produção.

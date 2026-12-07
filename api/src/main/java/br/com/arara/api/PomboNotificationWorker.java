@@ -49,6 +49,22 @@ class PomboNotificationWorker {
                 case "LINK" -> "Link afiliado informado: "+item.get("affiliate_url")+"\nProduto: "+item.get("name")+"\nConfira o destino e a atribuição manualmente.";
                 default -> "Tema: "+item.get("topic");
             };
+            if ("TOPIC".equals(item.get("kind"))) {
+                var evidences=db.queryForList("SELECT jsonb_array_length(evidence) AS n, evidence->0->>'url' AS url1, evidence->1->>'url' AS url2, analysis->>'decision' AS decision, analysis->>'justification' AS justification, analysis->>'cautions' AS cautions FROM research_submission WHERE project_id=(SELECT project_id FROM approval_request WHERE id=?::uuid)",approvalId);
+                if (!evidences.isEmpty()) {
+                    var evidence=evidences.getFirst();
+                    detail+="\nFontes: "+evidence.get("n")+". "+evidence.get("url1");
+                    if (evidence.get("url2")!=null) detail+="\n"+evidence.get("url2");
+                    if (evidence.get("decision")!=null) {
+                        String why=(String)evidence.get("justification");
+                        detail+="\nLumi (sugestão, não aprovação): "+evidence.get("decision")+" — "+why.substring(0,Math.min(250,why.length()));
+                        String cautions=(String)evidence.get("cautions");
+                        detail+="\nRessalvas: "+cautions.substring(0,Math.min(180,cautions.length()));
+                    }
+                    detail+="\nEvidências completas disponíveis na API Arara.";
+                }
+            }
+            if (detail.length()>1500) detail=detail.substring(0,1500)+"…";
             String text=detail+"\nResponda APROVAR "+approvalId+" ou REJEITAR "+approvalId+". Prazo: 24 horas após solicitação.";
             String basic=Base64.getEncoder().encodeToString((clientId+":"+clientSecret).getBytes(StandardCharsets.UTF_8));
             HttpRequest auth=HttpRequest.newBuilder(URI.create(base+"/oauth/token")).timeout(Duration.ofSeconds(10)).header("Authorization","Basic "+basic).header("Content-Type","application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials")).build();
