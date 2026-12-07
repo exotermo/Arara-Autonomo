@@ -1,0 +1,9 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+  # Ativar Maven e pip nos diretórios que contiverem pom.xml e requirements/pyproject
+  # quando os respectivos componentes forem adicionados ao repositório.

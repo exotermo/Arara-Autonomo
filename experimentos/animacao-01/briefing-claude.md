@@ -1,0 +1,7 @@
+# Teste 01: o copo e a mesa
+
+Objetivo: criar localmente uma animação 3D original de 6 a 10 segundos, vertical, inspirada no estilo didático simples descrito em ../../docs/prompt-visual.md. Cena: uma mesa, um copo, um personagem simples e uma poça se espalhando; o personagem entra em pânico de forma engraçada. Um pano absorvente aparece como solução visual sem marca, preço, promessa de eficácia ou link de afiliado. A proposta é demonstrar estilo e movimento, não validar o produto.
+
+Leia o prompt visual e implemente uma cena procedural reproduzível preferencialmente com Blender em modo headless e Python, sem baixar modelos, assets, dependências ou serviços pagos. Gere vídeo MP4 H.264 vertical de teste com resolução e duração modestas para CPU, além dos arquivos fonte necessários. Use formas simples, cores chapadas, iluminação suave, câmera clara e movimento legível. Deixe a inclusão de texto e áudio para outra etapa. Não copie personagens ou composições da referência.
+
+Primeiro confira a existência do Blender e do FFmpeg. Se o Blender não estiver disponível, não instale nada nem finja que renderizou: produza o roteiro técnico e o script Blender reproduzível, e informe o comando para renderizar após a instalação. Mantenha arquivos desta experiência em experimentos/animacao-01/; não altere outros projetos, não use credenciais e não publique nada. Rode verificações disponíveis e descreva o resultado e qualquer limitação.

@@ -1,0 +1,25 @@
+name: Validacao
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+permissions:
+  contents: read
+jobs:
+  sintaxe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verificar sintaxe de scripts
+        run: |
+          find scripts experimentos -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          for root in (Path('scripts'), Path('experimentos')):
+              for path in root.rglob('*.py'):
+                  if 'saida' not in path.parts and '__pycache__' not in path.parts:
+                      ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+          print('Sintaxe Python validada')
+          PY

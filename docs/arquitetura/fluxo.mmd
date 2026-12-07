@@ -1,0 +1,56 @@
+flowchart TD
+    trigger[Agenda ou início manual] --> research[Agente local: pesquisa e seleção de temas]
+    research --> evidence[Fontes, datas, tendências e proposta]
+    evidence --> a1{Aprovação do tema<br/>WhatsApp via Pombo}
+    a1 -- ajuste --> research
+    a1 -- rejeita --> fim1[Arquivar ou reiniciar]
+    a1 -- aprova --> catalog[Agente de produtos e afiliados]
+    catalog --> links[Produto, preço observado, comissão e link rastreável]
+    links --> a2{Aprovação do produto e link<br/>WhatsApp via Pombo}
+    a2 -- ajuste --> catalog
+    a2 -- rejeita --> fim2[Arquivar ou voltar ao tema]
+    a2 -- aprova --> script[Agente de roteiro: modelo local ou provedor configurado]
+    script --> a3{Aprovação do roteiro<br/>WhatsApp via Pombo}
+    a3 -- ajuste --> script
+    a3 -- rejeita --> fim3[Arquivar ou rever produto]
+    a3 -- aprova --> claude[Claude: prompt mestre e animação 3D]
+    claude --> edit[Claude: edição, narração, música, legendas e render]
+    edit --> a4{Aprovação do vídeo<br/>WhatsApp via Pombo}
+    a4 -- ajuste --> claude
+    a4 -- rejeita --> fim4[Arquivar ou refazer]
+    a4 -- aprova --> meta[Agente: título, descrição, thumbnail e vínculo de afiliado]
+    meta --> a5{Aprovação final por plataforma<br/>WhatsApp via Pombo}
+    a5 -- ajuste --> meta
+    a5 -- rejeita --> fim5[Arquivar ou revisar]
+    a5 -- aprova --> pombo_pub[Pombo: integração de publicação a desenvolver]
+    pombo_pub --> youtube[YouTube / Shorts]
+    pombo_pub --> tiktok[TikTok]
+    pombo_pub --> other[Instagram / Kwai]
+    youtube & tiktok & other --> metrics[Métricas e atribuição]
+    metrics --> comments[Agente: busca comentários e prepara respostas com contexto]
+    comments --> a6{Aprovação de resposta<br/>WhatsApp via Pombo}
+    a6 -- aprova --> reply[Pombo: integração de resposta a desenvolver]
+    a6 -- ajuste --> comments
+    a6 -- rejeita --> skip[Ignorar comentário]
+    reply --> metrics
+    metrics -. agenda próxima rodada .-> trigger
+
+    subgraph controle[Controle e persistência]
+      api[API Java 21 + orquestrador]
+      db[(PostgreSQL: estados, fila, aprovações e auditoria)]
+      workers[Workers Python: coleta, IA e integrações]
+      api <--> db
+      workers <--> db
+    end
+    api -. controla e registra .-> research
+    api -. controla e registra .-> catalog
+    api -. controla e registra .-> claude
+    api -. controla e registra .-> pombo_pub
+    api -. aprovações e callbacks .-> a1
+
+    subgraph isolamento[Limites de execução]
+      vm[VM de pesquisa e quarentena]
+      host[Host: Blender e GPU para projetos confiáveis]
+    end
+    vm -. dados validados .-> research
+    host -. render confiável .-> claude

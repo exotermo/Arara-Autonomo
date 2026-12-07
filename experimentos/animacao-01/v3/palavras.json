@@ -1,0 +1,198 @@
+{
+ "wav": "experimentos/vozes-kokoro/saida/santa-frase-sem-risada.wav",
+ "duracao": 9.664,
+ "palavras": [
+  {
+   "palavra": "Tudo",
+   "fonema": "tˈudʊ",
+   "inicio": 0.054,
+   "fim": 0.279
+  },
+  {
+   "palavra": "tranquilo",
+   "fonema": "trˌɐ̃ŋkwˈilw",
+   "inicio": 0.329,
+   "fim": 0.779
+  },
+  {
+   "palavra": "até",
+   "fonema": "atˌɛ",
+   "inicio": 0.804,
+   "fim": 0.979
+  },
+  {
+   "palavra": "que",
+   "fonema": "ky",
+   "inicio": 1.029,
+   "fim": 1.079
+  },
+  {
+   "palavra": "esse",
+   "fonema": "ˌesi",
+   "inicio": 1.104,
+   "fim": 1.254
+  },
+  {
+   "palavra": "arrombado",
+   "fonema": "ˌaxombˈadʊ",
+   "inicio": 1.279,
+   "fim": 1.754
+  },
+  {
+   "palavra": "decidiu",
+   "fonema": "dˌesidʒˈiʊ",
+   "inicio": 1.804,
+   "fim": 2.354
+  },
+  {
+   "palavra": "derrubar",
+   "fonema": "dˌexubˈaɾ",
+   "inicio": 2.404,
+   "fim": 2.804
+  },
+  {
+   "palavra": "a",
+   "fonema": "a",
+   "inicio": 2.829,
+   "fim": 2.854
+  },
+  {
+   "palavra": "porra",
+   "fonema": "pˈoxæ",
+   "inicio": 2.929,
+   "fim": 3.129
+  },
+  {
+   "palavra": "do",
+   "fonema": "dʊ",
+   "inicio": 3.154,
+   "fim": 3.229
+  },
+  {
+   "palavra": "copo.",
+   "fonema": "kˈɔpʊ.",
+   "inicio": 3.279,
+   "fim": 3.854
+  },
+  {
+   "palavra": "Calma,",
+   "fonema": "kˈaʊmæ,",
+   "inicio": 4.004,
+   "fim": 4.304
+  },
+  {
+   "palavra": "ninguém",
+   "fonema": "niŋɡˈeɪŋ",
+   "inicio": 4.379,
+   "fim": 4.754
+  },
+  {
+   "palavra": "entra",
+   "fonema": "ˈeɪŋtræ",
+   "inicio": 4.779,
+   "fim": 5.004
+  },
+  {
+   "palavra": "em",
+   "fonema": "ˈeɪŋ",
+   "inicio": 5.029,
+   "fim": 5.129
+  },
+  {
+   "palavra": "pânico,",
+   "fonema": "pˈɐ̃nikʊ,",
+   "inicio": 5.204,
+   "fim": 5.679
+  },
+  {
+   "palavra": "o",
+   "fonema": "ʊ",
+   "inicio": 5.779,
+   "fim": 5.804
+  },
+  {
+   "palavra": "pano",
+   "fonema": "pˈɐ̃nw",
+   "inicio": 5.854,
+   "fim": 6.079
+  },
+  {
+   "palavra": "entra",
+   "fonema": "ˈeɪŋtræ",
+   "inicio": 6.104,
+   "fim": 6.329
+  },
+  {
+   "palavra": "em",
+   "fonema": "ˈeɪŋ",
+   "inicio": 6.354,
+   "fim": 6.479
+  },
+  {
+   "palavra": "cena",
+   "fonema": "sˈenæ",
+   "inicio": 6.579,
+   "fim": 6.854
+  },
+  {
+   "palavra": "e",
+   "fonema": "i",
+   "inicio": 6.879,
+   "fim": 6.929
+  },
+  {
+   "palavra": "salva",
+   "fonema": "sˈaʊvæ",
+   "inicio": 7.004,
+   "fim": 7.254
+  },
+  {
+   "palavra": "o",
+   "fonema": "ʊ",
+   "inicio": 7.279,
+   "fim": 7.304
+  },
+  {
+   "palavra": "roteiro,",
+   "fonema": "xˌotˈeɪɾʊ,",
+   "inicio": 7.354,
+   "fim": 8.029
+  },
+  {
+   "palavra": "já",
+   "fonema": "ʒˈa",
+   "inicio": 8.129,
+   "fim": 8.254
+  },
+  {
+   "palavra": "o",
+   "fonema": "ʊ",
+   "inicio": 8.279,
+   "fim": 8.329
+  },
+  {
+   "palavra": "chão",
+   "fonema": "ʃˈɐ̃ʊ̃",
+   "inicio": 8.429,
+   "fim": 8.679
+  },
+  {
+   "palavra": "é",
+   "fonema": "ɛ",
+   "inicio": 8.754,
+   "fim": 8.779
+  },
+  {
+   "palavra": "outra",
+   "fonema": "ˈowtræ",
+   "inicio": 8.804,
+   "fim": 9.054
+  },
+  {
+   "palavra": "história...",
+   "fonema": "ˌistˈɔɾjæ...",
+   "inicio": 9.079,
+   "fim": 9.654
+  }
+ ]
+}

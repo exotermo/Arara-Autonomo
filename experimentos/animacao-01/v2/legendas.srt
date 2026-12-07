@@ -1,0 +1,19 @@
+1
+00:00:00,100 --> 00:00:01,650
+Tudo tranquilo... até que...
+
+2
+00:00:01,750 --> 00:00:03,250
+O copo decidiu passear!
+
+3
+00:00:03,350 --> 00:00:04,800
+Calma! Ninguém entra em pânico!
+
+4
+00:00:05,000 --> 00:00:06,800
+O pano salva a mesa!
+
+5
+00:00:07,000 --> 00:00:08,000
+O chão... é outra história.
