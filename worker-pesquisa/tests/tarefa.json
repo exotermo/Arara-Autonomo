@@ -1,0 +1,1 @@
+{"url":"http://127.0.0.1:8765/fixture.html","selectors":{"item":".produto","name":".nome","price":".preco","availability":".estoque","link":"a.link"},"limit":5}

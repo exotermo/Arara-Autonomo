@@ -17,9 +17,11 @@ jobs:
           python3 - <<'PY'
           import ast
           from pathlib import Path
-          for root in (Path('scripts'), Path('experimentos')):
+          for root in (Path('scripts'), Path('experimentos'), Path('worker-pesquisa')):
               for path in root.rglob('*.py'):
                   if 'saida' not in path.parts and '__pycache__' not in path.parts:
                       ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
           print('Sintaxe Python validada')
           PY
+      - name: Testar validação do worker
+        run: PYTHONPATH=worker-pesquisa python3 -m unittest discover -s worker-pesquisa/tests -v
