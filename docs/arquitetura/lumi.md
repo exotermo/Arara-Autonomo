@@ -51,6 +51,16 @@ PYTHONPATH=worker-pesquisa python3 -m arara_pesquisa.tendencias.lumi \
 
 Confira código de saída e conteúdo antes de usar. O arquivo pode conter dados sujeitos a restrições de retenção; diretório é ignorado pelo Git, mas não é criptografado automaticamente. Se não houver sugestões ou o modelo devolver JSON inválido, nenhuma análise é encaminhada.
 
+## Avaliação exploratória com quatro casos fictícios
+
+Com o Lumi local ligado e o token configurado, execute:
+
+```bash
+PYTHONPATH=worker-pesquisa python3 -m arara_pesquisa.tendencias.avaliar_lumi
+```
+
+O comando chama o modelo quatro vezes: produto, evidência ambígua, evidência irrelevante e tentativa de injeção. Pode demorar na CPU. Examine as decisões, referências e ressalvas manualmente: não existe nota automática, e uma resposta válida não prova segurança ou qualidade.
+
 ## Encaminhar sugestão revisada
 
 Com a API Arara e PostgreSQL de desenvolvimento configurados conforme [README da API](../../api/README.md), e `ARARA_API_TOKEN` no ambiente privado:

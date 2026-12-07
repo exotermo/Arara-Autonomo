@@ -116,6 +116,33 @@ try:
         if any(m[0]=='arara-approval-'+replies[0][1]['approvalId'] and 'Lumi (sugestão, não aprovação)' in m[1]['text'] for m in received): break
         time.sleep(.5)
     else: raise AssertionError('Notificação com análise Lumi não chegou')
+    # Uma sugestão de pesquisa percorre o mesmo callback de aprovação humana.
+    approve(replies[0][1]['approvalId'],'research-approved')
+    assert call('/api/v1/projects/'+research_id,headers=headers,method='GET')[1]['status']=='TOPIC_APPROVED'
+    # Não permitir que outra decisão sobrescreva uma aprovação já concluída.
+    event['eventId']='research-conflict-'+project['id']
+    event['message']['text']='REJEITAR '+replies[0][1]['approvalId']
+    raw=json.dumps(event).encode(); ts=str(int(time.time()))
+    sign=hmac.new(SECRET.encode(),ts.encode()+b'.'+raw,hashlib.sha256).hexdigest()
+    h={'Content-Type':'application/json','X-Webhook-Timestamp':ts,'X-Webhook-Id':event['eventId'],'X-Signature':'sha256='+sign}
+    assert call('/api/v1/pombo/webhook',headers=h,body=raw)[0]==202
+    assert call('/api/v1/projects/'+research_id,headers=headers,method='GET')[1]['status']=='TOPIC_APPROVED'
+    # Contato não autorizado não pode decidir um projeto distinto.
+    status,rejected=call('/api/v1/research-submissions',headers={**headers,'Idempotency-Key':'reject-test-'+project['id']},body=payload)
+    assert status==201
+    event['eventId']='unauthorized-'+project['id']; event['contact']['id']='intruso'
+    event['message']['text']='REJEITAR '+rejected['approvalId']
+    raw=json.dumps(event).encode(); ts=str(int(time.time()))
+    sign=hmac.new(SECRET.encode(),ts.encode()+b'.'+raw,hashlib.sha256).hexdigest()
+    h={'Content-Type':'application/json','X-Webhook-Timestamp':ts,'X-Webhook-Id':event['eventId'],'X-Signature':'sha256='+sign}
+    assert call('/api/v1/pombo/webhook',headers=h,body=raw)[0]==403
+    assert call('/api/v1/projects/'+rejected['projectId'],headers=headers,method='GET')[1]['status']=='WAITING_TOPIC_APPROVAL'
+    event['contact']['id']='contato-test'; event['eventId']='reject-'+project['id']
+    raw=json.dumps(event).encode(); ts=str(int(time.time()))
+    sign=hmac.new(SECRET.encode(),ts.encode()+b'.'+raw,hashlib.sha256).hexdigest()
+    h={'Content-Type':'application/json','X-Webhook-Timestamp':ts,'X-Webhook-Id':event['eventId'],'X-Signature':'sha256='+sign}
+    assert call('/api/v1/pombo/webhook',headers=h,body=raw)[0]==202
+    assert call('/api/v1/projects/'+rejected['projectId'],headers=headers,method='GET')[1]['status']=='REJECTED'
     different={**research,'topic':'Outro tema'}
     assert call('/api/v1/research-submissions',headers=ih,body=json.dumps(different).encode())[0]==409
     invalid={**research,'evidence':[{**research['evidence'][0],'url':'https://example.com/'}]}
@@ -139,8 +166,10 @@ try:
             if any(m[0]=='arara-approval-'+created['approvalId'] and 'Lumi (sugestão, não aprovação)' in m[1]['text'] for m in received): break
             time.sleep(.5)
         else: raise AssertionError('Notificação com análise real não chegou')
-        print('OK: Lumi real na CPU → evidências → PostgreSQL → Pombo simulado')
-    print('OK: tema, produto, link e evidências; deduplicação concorrente e Pombo simulado')
+        approve(created['approvalId'],'real-lumi-approved')
+        assert call('/api/v1/projects/'+created['projectId'],headers=headers,method='GET')[1]['status']=='TOPIC_APPROVED'
+        print('OK: Lumi real na CPU → evidências → PostgreSQL → aprovação simulada')
+    print('OK: aprovar, rejeitar, contato não autorizado e decisão repetida; tema, produto, link e evidências; deduplicação concorrente')
 finally:
     import signal
     os.killpg(process.pid,signal.SIGTERM)
