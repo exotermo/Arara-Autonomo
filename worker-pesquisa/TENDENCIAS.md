@@ -56,3 +56,17 @@ Podem ser combinados `--google-trends --youtube --ga4`. Termos padrão são casa
 - [ ] Revisar e submeter sugestões à API/Pombo com referências completas; a API atual só armazena o texto do tema.
 - [ ] Conectar dados de TikTok/Shopee por meios autorizados e com conta elegível.
 - [ ] Validar com credenciais reais YouTube/GA4, sem armazená-las no Git.
+
+## Filtro por relação com compras
+
+Por padrão, títulos do Google Trends e dos resultados e ranking do YouTube passam por um filtro lexical conservador de produtos e categorias, como casa, cozinha, limpeza, eletrônicos, ferramentas, cuidados pessoais e pets. Cada item aceito traz a categoria e os termos que combinaram; `filtro_compras.fontes` mostra totais de recebidos, mantidos e descartados. Dados de GA4 são páginas da sua propriedade e não passam por esse filtro.
+
+Para auditar o que ficou de fora, use:
+
+```bash
+PYTHONPATH=worker-pesquisa python3 -m arara_pesquisa.tendencias --google-trends --incluir-descartados
+```
+
+O filtro usa palavras literais: pode deixar passar assuntos irrelevantes (ex.: uma notícia sobre uma marca ou um produto) e descartar oportunidades válidas sem palavras cadastradas. "água", sozinha, não demonstra produto ou intenção de compra. O agente não interpreta significado, não mede vendas e não gera ideias de produtos a partir de temas ambíguos. Revise antes de usar; é possível substituir as categorias com `--categorias caminho.json` contendo um objeto como `{"cozinha": ["panela", "cafeteira"], "pets": ["racao"]}`. O arquivo não altera o padrão do projeto.
+
+O histórico resume os termos **mantidos pelo filtro** de cada coleta salva; mudanças nas categorias entre coletas afetam a comparação. Para outra análise, preserve e examine os descartados com a opção de auditoria. Se o retorno tiver zero itens, isso apenas indica que nenhum título do snapshot correspondeu ao vocabulário escolhido.

@@ -6,12 +6,15 @@ import sys
 from datetime import datetime, timezone
 from .fontes import SourceError, youtube_search, youtube_chart, ga4_report, google_trends_rss
 from .analise import suggest
+from .filtro_compras import CATEGORIAS, filter_items
 
 DEFAULT_QUERIES=['utilidades domésticas','organização da casa','utensílios de cozinha','produtos para limpeza']
 
 def main():
     parser=argparse.ArgumentParser(description='Pesquisa de tendências por semana e mês')
     parser.add_argument('--query',action='append',dest='queries',help='Termo de pesquisa; pode repetir até 5 vezes')
+    parser.add_argument('--incluir-descartados',action='store_true',help='Inclui itens sem correspondência no JSON para auditoria')
+    parser.add_argument('--categorias',help='Arquivo JSON opcional com categorias e termos')
     parser.add_argument('--region',default='BR',help='Código de região YouTube, padrão BR')
     parser.add_argument('--limit',type=int,default=10,help='Resultados por consulta: 1 a 25')
     parser.add_argument('--google-trends',action='store_true',help='Consultar feed público Em alta')
@@ -25,6 +28,14 @@ def main():
     if args.youtube and not os.environ.get('YOUTUBE_API_KEY'): parser.error('YOUTUBE_API_KEY ausente')
     if args.ga4 and (not os.environ.get('GA4_ACCESS_TOKEN') or not os.environ.get('GA4_PROPERTY_ID')):
         parser.error('GA4_ACCESS_TOKEN e GA4_PROPERTY_ID são necessários')
+    categories=CATEGORIAS
+    if args.categorias:
+        try:
+            with open(args.categorias,encoding='utf-8') as file: categories=json.load(file)
+            if not isinstance(categories,dict) or not categories or len(categories)>100: raise ValueError()
+            for name,terms in categories.items():
+                if not isinstance(name,str) or not name.strip() or not isinstance(terms,list) or not terms or len(terms)>200 or any(not isinstance(t,str) or not t.strip() or len(t)>100 for t in terms): raise ValueError()
+        except (OSError,ValueError): parser.error('Arquivo de categorias inválido')
     now=datetime.now(timezone.utc)
     report={'generated_at':now.isoformat(),'region':args.region,'youtube_search':[],'youtube_popular_snapshot':[],
             'ga4':[],'google_trends_snapshot':[],'google_trends_collected':False,'errors':[],'not_available':['Google Trends API histórica: acesso alpha necessário',
@@ -48,6 +59,14 @@ def main():
     if args.ga4:
         for days in (7,30):
             run(f'ga4:{days}',lambda d=days:[ga4_report(os.environ['GA4_ACCESS_TOKEN'],os.environ['GA4_PROPERTY_ID'],d,now.date())],report['ga4'])
+    report['filtro_compras']={'metodo':'Correspondência lexical conservadora; revisar contexto e produto, não comprova intenção de compra.', 'fontes':{}}
+    discarded={}
+    for field in ('google_trends_snapshot','youtube_search','youtube_popular_snapshot'):
+        kept,removed=filter_items(report[field],categories)
+        report[field]=kept
+        report['filtro_compras']['fontes'][field]={'recebidos':len(kept)+len(removed),'mantidos':len(kept),'descartados':len(removed)}
+        discarded[field]=removed
+    if args.incluir_descartados: report['itens_descartados']=discarded
     report['topic_suggestions']=suggest(queries,report['youtube_search'],report['google_trends_snapshot'])
     print(json.dumps(report,ensure_ascii=False,indent=2))
     if report['errors']:
