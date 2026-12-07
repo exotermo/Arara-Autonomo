@@ -18,6 +18,8 @@ A ficha consultada do modelo original não exibia licença explícita, e a conve
 
 Os dados YouTube da API estão sujeitos a regras de armazenamento e uso: a [política oficial](https://developers.google.com/youtube/terms/developer-policies) limita retenção e restringe a criação de métricas derivadas. **A retenção, atualização/exclusão dos dados armazenados e revisão da pontuação e análise derivadas ainda não estão implementadas/validadas para produção**. A saída do WhatsApp/Pombo e relatórios locais também precisam estar no plano de retenção; não habilitar uso de produção até resolver.
 
+A revisão de políticas, riscos da pontuação derivada e checklist de implementação está em [YouTube, IA e licença do Lumi](revisao-youtube-lumi.md).
+
 ## Iniciar Lumi localmente
 
 No terminal do host, crie um token local aleatório e mantenha-o fora do Git e da conversa:

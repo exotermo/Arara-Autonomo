@@ -46,7 +46,7 @@ Podem ser combinados `--google-trends --youtube --ga4`. Termos padrão são casa
 
 ## Sugestões de temas
 
-`topic_suggestions` ordena apenas termos pesquisados com evidência encontrada. Pontos = até 10 resultados YouTube de 7 dias × 3 + até 10 de 30 dias × 2 + até 5 termos do snapshot Google com correspondência lexical × 10. A pontuação é um **indicador de presença**, não uma métrica de vendas, tendência crescente ou qualidade. Buscas de 7 dias também fazem parte da amostra de 30 dias; isso é intencional para sinalizar recência, não contagem independente. A correspondência de palavras pode gerar falsos positivos; revisar contexto, fontes, datas e produto antes de criar projeto. Nenhum tema é aprovado ou enviado ao Pombo automaticamente.
+`topic_suggestions` ordena apenas termos pesquisados com evidência encontrada. Pontos = até 10 resultados YouTube de 7 dias × 3 + até 10 de 30 dias × 2 + até 5 termos do snapshot Google com correspondência lexical × 10. A pontuação é um **indicador de presença**, não uma métrica de vendas, tendência crescente ou qualidade. Seu uso com dados YouTube exige avaliação de conformidade com a política de métricas derivadas antes de produção: veja [revisão](../docs/arquitetura/revisao-youtube-lumi.md). Buscas de 7 dias também fazem parte da amostra de 30 dias; isso é intencional para sinalizar recência, não contagem independente. A correspondência de palavras pode gerar falsos positivos; revisar contexto, fontes, datas e produto antes de criar projeto. Nenhum tema é aprovado ou enviado ao Pombo automaticamente.
 
 ## Próximas integrações
 

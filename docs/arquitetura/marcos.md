@@ -12,6 +12,7 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 | 006 | `marco-006-produtos-mencionados` | Distinguir contexto de produto citado e agrupar referências | Testes com exemplos reais e deduplicação |
 | 007 | `marco-007-status-arquitetura` | Atualização da fase 0 e checklists | Revisão documental do código e dos testes registrados |
 | 008 | `marco-008-lumi-evidencias` | Evidências e análise Lumi local em aprovação | CPU real, PostgreSQL e Pombo simulado |
+| 009 | `marco-009-revisao-youtube-lumi` | Revisão de políticas YouTube e licença Lumi | Fontes oficiais consultadas; implementação pendente |
 
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 

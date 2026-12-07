@@ -63,7 +63,7 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] Java 21, ferramentas QEMU/KVM e Docker disponíveis; Blender e RX 580 testados no experimento v3.
 - [x] Shopee escolhida como primeiro programa candidato; contas começam do zero. Fontes públicas Google Trends e YouTube e consulta à propriedade GA4 foram testadas pelo usuário.
 - [ ] Confirmar Signing key, e-mail, regras de assinatura e Dependabot ativos no GitHub; definir nicho e orçamento adicional.
-- [ ] Aprovar cadastro Shopee e verificar regras de programa e automação; confirmar licença comercial do Lumi.
+- [ ] Aprovar cadastro Shopee e verificar regras de programa e automação; obter confirmação documentada da licença comercial do Lumi e da conversão.
 - [ ] Criar VM por último; definir disco, rede, quarentena, backup e restauração; validar isolamento e GPU no host.
 
 ### Fase 1 — API, estado e fila
@@ -85,7 +85,9 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] Google Trends RSS e YouTube consultados de verdade; GA4 autorizado e consultado, sem dados. Conectores YouTube/GA4 testados também com respostas simuladas.
 - [x] Filtro lexical de compras, classificação de contexto/produto e relatório com referências; não mede vendas nem entende contexto semanticamente.
 - [x] Submeter sugestão selecionada com evidências e análise Lumi opcional à API, com idempotência e Pombo simulado.
-- [ ] Implementar retenção, atualização e exclusão, revisar regras de métricas derivadas das APIs e automatizar agendamento com limites.
+- [x] Revisar políticas oficiais de IA, monetização e dados do YouTube e registrar dúvidas de licença do Lumi em [revisão YouTube e Lumi](revisao-youtube-lumi.md).
+- [ ] Implementar retenção, atualização e exclusão; avaliar pontuação e análise derivadas conforme regras da API antes de produção.
+- [ ] Automatizar agendamento com limites.
 - [x] Modelo Lumi 4B testado localmente em CPU com JSON estruturado e sem ferramentas; revisão humana obrigatória.
 - [ ] Avaliar qualidade, desempenho e prompt injection em conjunto representativo; validar uso comercial.
 - [ ] Implementar agendamento, limites de cota, retries, métricas, atualização e gestão segura das credenciais OAuth.
