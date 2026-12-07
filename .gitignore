@@ -16,3 +16,5 @@ __pycache__/
 .venv-kokoro/
 modelos/
 api/target/
+
+relatorios/

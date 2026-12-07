@@ -34,7 +34,7 @@ A saída JSON mostra dois candidatos fictícios, fontes e timestamps. `--test-lo
 
 ## Integração seguinte
 
-Implementar API Java 21, PostgreSQL, fila e callbacks Pombo v2 autenticados e idempotentes. A aprovação do produto deve preceder a entrada manual de link afiliado e a aprovação final. A conta Shopee e os requisitos do TikTok Shop são pré-condições ainda não verificadas. Não há qualquer capacidade de publicação neste protótipo.
+A API Java 21, PostgreSQL e callbacks Pombo v2 possuem um protótipo separado; a integração ao worker ainda é parcial e não está habilitada para uso real. A aprovação do produto deve preceder a entrada manual de link afiliado e a aprovação final. A conta Shopee e os requisitos do TikTok Shop são pré-condições ainda não verificadas. Não há qualquer capacidade de publicação neste protótipo.
 
 O módulo `elegibilidade.py` registra as pré-condições em código e testa o requisito inicial de 1.000 seguidores para TikTok Shop. É apenas uma função ainda não conectada ao worker nem às plataformas; portanto, **não bloqueia ações por si só**. Antes da integração real, conectar a checagem ao fluxo, obter dados confiáveis e atualizar regras da plataforma. As confirmações de autorização devem vir do usuário/operador, não do LLM.
 
@@ -47,3 +47,7 @@ python -m arara_pesquisa.submeter resultado.json UUID_DO_PROJETO --index 0
 ```
 
 O comando aponta deliberadamente para a API no loopback do host; ao mudar para VM será necessário um canal autenticado, restrito e testado. A API exige URLs HTTPS, por isso o fixture HTTP local não pode ser submetido: é apenas para testar extração. Este envio ainda não é um consumidor automático da fila. Nenhuma URL de afiliado é criada pelo worker.
+
+## Pesquisa de tendências
+
+O coletor e sua documentação estão em [TENDENCIAS.md](TENDENCIAS.md). Google Trends funciona sem credenciais; YouTube e GA4 exigem suas próprias credenciais e autorizações.
