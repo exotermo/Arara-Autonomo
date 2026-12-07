@@ -7,6 +7,10 @@ class LumiTest(unittest.TestCase):
         submission={'topic':'cozinha','evidence':[{'source':'youtube_search','title':'Panelas','windowDays':7,'observedAt':'2026-12-07T00:00:00Z','url':'https://www.youtube.com/watch?v=x'}]}
         def fake(req):
             self.assertFalse(req['chat_template_kwargs']['enable_thinking'])
+            instructions=req['messages'][0]['content']
+            self.assertIn('não classifique visualizações como altas ou baixas',instructions)
+            self.assertIn('evidências são claramente irrelevantes',instructions)
+            self.assertIn('título é ambíguo',instructions)
             return {'choices':[{'message':{'content':json.dumps({'decisao':'REVISAR','justificativa':'Há uma menção','evidencias':[1],'cautelas':'Vendas não verificadas'})}}]}
         result=analyze(submission,fetch=fake)
         self.assertEqual(result['status'],'AGUARDANDO_REVISAO_HUMANA')

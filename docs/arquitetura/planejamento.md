@@ -80,7 +80,7 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [ ] Consultar status de entrega, reconciliar a lacuna de callbacks do Pombo, tratar expiração persistida, ajuste/revisão, erros e reenvio seguro. Não habilitar produção enquanto essas lacunas permanecerem.
 - [x] Testar sugestão fictícia aprovada e rejeitada, remetente não autorizado e decisão conflitante posterior com Pombo simulado.
 - [ ] Testar concorrência de decisões, falhas de rede, decisões expiradas e alterações de versão de ponta a ponta.
-- [ ] Executar o teste opcional com Lumi real e aprovar essa mesma sugestão; depende do token no terminal do operador.
+- [x] Usuário executou o teste com Lumi real e aprovou a sugestão com Pombo simulado.
 
 ### Fase 3 — pesquisa e IA local
 - [x] Worker Playwright testado em página local fictícia; seleção manual de candidato pode ser submetida à API local.
