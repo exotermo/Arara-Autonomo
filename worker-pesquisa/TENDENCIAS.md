@@ -55,7 +55,8 @@ Podem ser combinados `--google-trends --youtube --ga4`. Termos padrão são casa
 - [ ] Agendar coletas com limite de cota, tentativas controladas e observabilidade.
 - [ ] Revisar e submeter sugestões à API/Pombo com referências completas; a API atual só armazena o texto do tema.
 - [ ] Conectar dados de TikTok/Shopee por meios autorizados e com conta elegível.
-- [ ] Validar com credenciais reais YouTube/GA4, sem armazená-las no Git.
+- [x] Validar consultas reais YouTube e GA4 pelo usuário sem compartilhar credenciais; GA4 retornou vazio.
+- [ ] Implementar renovação segura das credenciais e testes contínuos com conta de desenvolvimento.
 
 ## Filtro por relação com compras
 

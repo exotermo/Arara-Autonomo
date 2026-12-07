@@ -6,7 +6,7 @@ Projeto em fase de descoberta para produzir vídeos originais, úteis e descontr
 - [Prompt visual baseado na referência](docs/prompt-visual.md)
 - [Quadros extraídos](referencia/frames/)
 
-Nenhuma integração, aprovação, publicação ou renda está implementada ainda. Arquivos de mídia de referência ficam fora do Git; confira direitos e licenças antes de usar material de terceiros.
+A API e as aprovações via Pombo existem como protótipo testado com simulador; pesquisa pública YouTube e Google Trends e consulta GA4 foram validadas pelo usuário. Não há publicação automatizada nem renda comprovada. Arquivos de mídia de referência ficam fora do Git; confira direitos e licenças antes de usar material de terceiros.
 
 ## Arquitetura do fluxo autônomo
 

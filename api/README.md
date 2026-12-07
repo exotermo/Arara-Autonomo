@@ -13,7 +13,7 @@ mvn -f api/pom.xml spring-boot:run
 
 PostgreSQL escuta somente em `127.0.0.1:55432` e a API em `127.0.0.1:8085`. Flyway cria as tabelas na primeira partida. Variáveis `ARARA_DATABASE_URL`, `ARARA_DATABASE_USER` e `ARARA_PORT` podem ajustar os padrões. Não reutilize o banco do Pombo. `docker compose -p arara-dev stop` interrompe o banco preservando o volume; **não use `down -v` em dados que queira preservar**.
 
-Todas as rotas exigem `Authorization: Bearer <ARARA_API_TOKEN>`. Contrato inicial:
+As rotas da API de projetos exigem `Authorization: Bearer <ARARA_API_TOKEN>`; o callback do Pombo usa validação HMAC própria. Contrato inicial:
 
 - `POST /api/v1/projects` com JSON `{"topic":"..."}` cria rascunho.
 - `GET /api/v1/projects/{id}` consulta.
@@ -24,7 +24,7 @@ Todas as rotas exigem `Authorization: Bearer <ARARA_API_TOKEN>`. Contrato inicia
 
 `QUEUED_NOT_DELIVERED` significa apenas que o trabalho foi persistido. O worker, quando ativado, envia ao Pombo com chave idempotente; HTTP 202 significa aceito em fila, não entregue. Até agora não há consulta do status final nem reconciliação da falha conhecida de callback do Pombo; notificações podem falhar, e não existe painel nem reenvio administrativo. Expirações são recusadas no callback, mas não são atualizadas automaticamente no banco; solicite intervenção. Não habilite em produção até resolver e testar essas limitações. O endereço loopback e token único são para desenvolvimento local; revisar segurança antes de expor serviços à VM ou a outras máquinas.
 
-Testes unitários: `mvn -f api/pom.xml test`. A integração com PostgreSQL também deve ser testada antes de considerar o marco validado.
+Testes unitários: `mvn -f api/pom.xml test`. A integração com PostgreSQL e Pombo simulado foi exercitada localmente; ainda faltam testes de falhas, concorrência e WhatsApp real.
 
 ## Pombo: configuração de laboratório
 

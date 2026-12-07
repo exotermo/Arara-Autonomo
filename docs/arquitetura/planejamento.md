@@ -1,6 +1,6 @@
 # Arquitetura e plano de implementação
 
-Estado em 07/12/2026: **desenho proposto; a API e seus agentes ainda não existem**. O projeto já possui experimento 3D, prompt mestre e testes de voz Kokoro. O pombo-correio existe como serviço separado. O [diagrama Mermaid](fluxo.mmd) representa o fluxo desejado, incluindo componentes ainda não implementados. Guia operacional: [implantação e conexões](implantacao.md).
+Estado em 07/12/2026: **protótipo parcial**. A API Java/PostgreSQL, o worker de pesquisa e o fluxo Pombo simulado existem; não há ciclo autônomo completo nem aprovação WhatsApp real validada. O projeto já possui experimento 3D, prompt mestre e testes de voz Kokoro. O pombo-correio existe como serviço separado. O [diagrama Mermaid](fluxo.mmd) representa o fluxo desejado, incluindo componentes ainda não implementados. Guia operacional: [implantação e conexões](implantacao.md).
 
 ## Objetivo e critérios
 
@@ -9,7 +9,7 @@ Criar um ciclo supervisionado que descubra temas, encontre produtos e links de a
 ## Estado atual e decisões
 
 - Stack desejada: Java 21 + PostgreSQL para API, orquestração e fila; Python para conectores, IA local, coleta e automação. Banco do projeto separado do banco do Pombo.
-- Java encontrado no PATH em 07/12/2026: **17**, apesar de Java 21 ser o alvo. Maven e Python presentes; versões e recursos de produção serão confirmados ao implantar.
+- Java 21 instalado via SDKMAN e ativado no shell com `sdk env`; Java global pode ser 17. Maven e Python presentes; validar versões e recursos de produção ao implantar.
 - O Pombo documenta WhatsApp por Baileys, mensagens de texto, callbacks v2, scopes e idempotência; não foram encontrados conectores de publicação YouTube, TikTok, Instagram ou Kwai. O desenho exige extensão/integração no Pombo: não apresentar como existente. O canal atual não oferece envio de vídeo pelo WhatsApp; revisão por link privado e autenticado ou outro mecanismo desenvolvido e validado.
 - A referência a **Lumi** é ambígua: confirmar qual produto/modelo, recursos de automação, termos e custo. Definir adaptador de roteirização; não prometer integração sem comprovação. Local LLM é candidato, com Ollama ou llama.cpp, sujeito a benchmark em CPU e teste PT-BR; serviço ainda não instalado nem modelo escolhido.
 - O Claude é o único responsável pela criação, alteração, edição e renderização de vídeo/animação, conforme `AGENTS.md`. O agente de edição é uma etapa especializada executada pelo Claude; Kokoro pode gerar áudio separado. Integração automatizada Claude e limites da assinatura precisam ser confirmados, sem contornar permissões ou tarifação.
@@ -18,7 +18,7 @@ Criar um ciclo supervisionado que descubra temas, encontre produtos e links de a
 ## Fluxo e aprovações
 
 1. **Pesquisa:** coleta de dados públicos/permitidos e sinais com URL, origem, data, métrica e método. Modelo local propõe temas, público, humor, hipóteses, potenciais produtos e incertezas; sem inventar tendências. Aprovação A1.
-2. **Produto e afiliado:** buscar em programas aprovados; preço, estoque, comissão, validade, regras e fonte datados. Criar link somente em conta/programa autorizado; conferir domínio, produto e atribuição. Aprovação A2 de produto + link. Não prometer comissão ou disponibilidade.
+2. **Produto e afiliado:** buscar em programas aprovados; preço, estoque, comissão, validade, regras e fonte datados. Criar link somente em conta/programa autorizado; conferir domínio, produto e atribuição. Aprovação separada do candidato e, depois, do link informado manualmente (no desenho inicial ambas compõem A2). Não prometer comissão ou disponibilidade.
 3. **Roteiro:** agente configurável prepara cenas, narração, checagens e proposta de humor. Aprovação A3. Produto e roteiro mantêm vínculo de versão.
 4. **Produção:** Claude usa roteiro aprovado e `PROMPT_MESTRE.md`, cria animação, edição, narração, música licenciada, legendas e render. Revisão A4 do vídeo e de direitos de áudio/recursos. Arquivos de terceiros ficam isolados; não executar scripts ou abrir projetos não confiáveis no host.
 5. **Publicação:** agente de metadados e thumbnail propõe texto, mídia, divulgação afiliada e destino por plataforma. A5 aprova conteúdo exato, versões, contas, metadados, link e intenção de publicar. Pombo chama adaptador da plataforma; verificar resultado, identificador e URL. A5 diferente por destino ou aprovação explícita de todos os destinos com pacote imutável. Falha em uma plataforma não deve repetir publicações nas demais.
@@ -56,47 +56,58 @@ O usuário prefere automação por navegador simulando interações; essa aborda
 
 ## Plano de implementação e aceite
 
+Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste simulado não comprova funcionamento real nem prontidão de produção. A VM foi adiada a pedido do usuário.
+
 ### Fase 0 — fundação e ambiente
-- [ ] Confirmar programa afiliado, contas/plataformas, público/nicho, qual Lumi e orçamento adicional permitido.
-- [ ] Escolher visibilidade e criar repositório GitHub; não subir segredos, mídias ou modelos. Java 21, Maven, PostgreSQL e runtime de contêiner em versões fixadas.
-- [ ] Configurar VM KVM, rede, armazenamento e canal autenticado; validar isolamento e backup. Não há VM instalada/validada neste projeto.
-- [ ] Definir artefatos confiáveis e fluxo da quarentena; medir capacidade de disco e GPU no host.
-- Testes: VM sem acesso a diretórios pessoais/credenciais; API interna acessível apenas onde definido; reinício e restauração; benchmark de render conhecido sem executar arquivos externos.
+- [x] GitHub Arara-Autonomo criado, SSH conectado, Gitflow e assinatura local configurados; Dependabot configurado no repositório.
+- [x] Java 21, ferramentas QEMU/KVM e Docker disponíveis; Blender e RX 580 testados no experimento v3.
+- [x] Shopee escolhida como primeiro programa candidato; contas começam do zero. Fontes públicas Google Trends e YouTube e consulta à propriedade GA4 foram testadas pelo usuário.
+- [ ] Confirmar Signing key, e-mail, regras de assinatura e Dependabot ativos no GitHub; definir nicho e orçamento adicional.
+- [ ] Aprovar cadastro Shopee e verificar regras de programa e automação; identificar o Lumi.
+- [ ] Criar VM por último; definir disco, rede, quarentena, backup e restauração; validar isolamento e GPU no host.
 
 ### Fase 1 — API, estado e fila
-- [ ] Criar módulo Java 21, migrations PostgreSQL, entidades, estados e endpoints documentados; controle de acesso e auditoria.
-- [ ] Implementar fila, leases, outbox, deduplicação e recuperação após falhas.
-- Testes: migração limpa; transições proibidas; concorrência; lease expirado; crash antes/depois do commit; replay de tarefa; backup/restauração.
+- [x] API Java 21, PostgreSQL separado, migrations V1–V3, token local, projeto/tema/candidato/link manual e auditoria inicial.
+- [x] Job de notificação em PostgreSQL com reserva por lease, limite de tentativas e chave idempotente; criação do job transacional com pedido de aprovação.
+- [x] Testes Java e teste de integração local com PostgreSQL, transição inválida e repetição em cenário simulado.
+- [ ] Completar autenticação/autorização por identidade, controle de acesso entre serviços e canal seguro para VM.
+- [ ] Implementar/validar heartbeat, monitoramento, backoff adequado, painel de falhas, recuperação e testes de concorrência, rollback, queda e restauração.
 
 ### Fase 2 — aprovações Pombo
-- [ ] Subir Pombo conforme guia próprio, parear WhatsApp, configurar contato autorizado, scopes e callback v2.
-- [ ] Implementar HMAC, inbox persistente, correlação, expiração, revisão e notificação de falhas.
-- Testes: assinatura inválida/timestamp antigo, evento duplicado, usuário indevido, decisões concorrentes, resposta atrasada, mudanças de versão, callback perdido e reconciliação; teste real com número externo.
+- [x] Envio ao Pombo por fila opcional e desativado por padrão; callback HMAC v2, deduplicação por ID de entrega, verificação de tenant, integração, canal, contato, estado e versão.
+- [x] Teste integrado com Pombo simulado para tema, produto e link; assinatura e repetição testadas. `202` significa apenas enfileirado no Pombo.
+- [ ] Configurar rede, integração, contato autorizado e callback entre serviços; validar com dois números WhatsApp reais autorizados.
+- [ ] Consultar status de entrega, reconciliar a lacuna de callbacks do Pombo, tratar expiração persistida, ajuste/revisão, erros e reenvio seguro. Não habilitar produção enquanto essas lacunas permanecerem.
+- [ ] Testar remetente não autorizado, concorrência, falhas de rede, decisões expiradas e alterações de versão de ponta a ponta.
 
-### Fase 3 — IA local e pesquisa
-- [ ] Instalar runtime e modelo pequeno somente após escolher e medir CPU/RAM/disco; registrar versão/licença e impedir download automático de modelos não aprovados.
-- [ ] Implementar fontes permitidas, cache, evidências, JSON validado, avaliação PT-BR, seleção e A1.
-- Testes: fonte indisponível, tendência antiga/inventada, prompt injection em fonte, esquema inválido, CPU/memória, reinício sem duplicar tarefa.
+### Fase 3 — pesquisa e IA local
+- [x] Worker Playwright testado em página local fictícia; seleção manual de candidato pode ser submetida à API local.
+- [x] Google Trends RSS e YouTube consultados de verdade; GA4 autorizado e consultado, sem dados. Conectores YouTube/GA4 testados também com respostas simuladas.
+- [x] Filtro lexical de compras, classificação de contexto/produto e relatório com referências; não mede vendas nem entende contexto semanticamente.
+- [ ] Persistir evidências e histórico com política de retenção aplicável; integrar sugestões à API/Pombo sem perder referências.
+- [ ] Escolher modelo local, medir hardware e avaliar português; defesa contra prompt injection e revisão de resultados.
+- [ ] Implementar agendamento, limites de cota, retries, métricas, atualização e gestão segura das credenciais OAuth.
 
 ### Fase 4 — afiliados e roteiro
-- [ ] Conectar um programa autorizado, gerar e validar link e A2; capturar regras de comissão e disponibilidade.
-- [ ] Conectar provedor de roteiro escolhido e A3; identificar Lumi e seus meios de integração antes de assumir suporte.
-- Testes: link errado ou inválido, indisponibilidade, produto não aprovado, falha remota, esquema do roteiro, versões e reprovação.
+- [x] API aceita candidato de produto e link informado manualmente, cada um com aprovação, testado no Pombo simulado.
+- [ ] Obter conta Shopee aprovada; integrar fonte/portal por meio autorizado; validar produto, estoque, link e comissão. Não automatizar enquanto a permissão não estiver confirmada.
+- [ ] Integrar agente de roteiro e aprovação; identificar Lumi e validar disponibilidade, custo e forma de acesso.
 
 ### Fase 5 — Claude e produção
-- [ ] Definir integração oficial/permitida com Claude e limites; prompt mestre + roteiro aprovado, render no host confiável, Kokoro e áudio/música com direitos; A4.
-- [ ] Se automação não estiver disponível ou não for autorizada, criar pacote de trabalho e etapa manual de entrega/retomada sem fingir autonomia.
-- Testes: hash, arquivos ausentes, falha de render, retomada segura, coerência narração/legendas, direitos e inspeção humana.
+- [x] Prompt mestre, voz Kokoro Santa e vídeo 3D v3 criados; usuário aprovou o visual.
+- [ ] Integrar Claude de modo autorizado ou implementar entrega/retomada manual rastreável; aprovar vídeo final via Pombo.
+- [ ] Validar direitos de áudio/recursos, consistência, hashes, falhas e retomada.
 
-### Fase 6 — metadados, publicação e comunidade
-- [ ] Definir extensão do Pombo para publicar/consultar status por plataforma; implementar YouTube primeiro e depois as demais após validação de termos e capacidades.
-- [ ] A5 por pacote/destino, com estados de confirmação e reconciliação. Comentários + proposta contextual e A6.
-- Testes: upload simulado, timeout pós-envio, publicação parcial, credenciais expiradas, mudança de interface, aprovação trocada, comentário duplicado, ausência de resposta automática não aprovada.
+### Fase 6 — publicação e comunidade
+- [ ] Definir e implementar extensão/conectores no Pombo; publicar em uma plataforma de teste antes de ampliar.
+- [ ] Aprovação por destino, confirmação, reconciliação de resultado desconhecido e tratamento de publicação parcial.
+- [ ] Coletar comentários autorizados, propor respostas com contexto e submeter cada resposta ao WhatsApp antes de enviar.
 
-### Fase 7 — operação
-- [ ] Painel ou consultas para filas, dead letters, custos, vídeos, comissões e aprovações; alertas e parada de emergência; backups e restauração ensaiados.
-- [ ] Rodar piloto completo com dados e destino de teste; só habilitar produção após verificar cada aprovação, regras e rastreamento.
+### Fase 7 — operação e VM
+- [ ] Painel de filas, falhas, métricas, custos, aprovações e parada de emergência; backups e restauração testados.
+- [ ] Criar VM de pesquisa e validar rede/isolamento; não transferir arquivos não confiáveis automaticamente para o host.
+- [ ] Rodar piloto completo com destinos de teste e uma aprovação humana por etapa antes de habilitar produção.
 
-## Primeiro incremento recomendado
+## Próximo incremento recomendado
 
-Criar API Java 21 com PostgreSQL, fila e máquina de estados; começar por um tema inserido manualmente e uma aprovação WhatsApp via Pombo de teste. Só depois conectar o LLM e a pesquisa. Isso valida o componente compartilhado por todas as etapas antes de automatizar ações externas.
+Conectar as sugestões de tendências ao modelo de dados da API **com fontes e datas**, preservando o caminho de aprovação. Em paralelo, completar as lacunas de confiabilidade do Pombo (status de entrega, expiração e reconciliação) antes de fazer um teste WhatsApp real. Isso atende ao foco atual no pesquisador e cria a ponte para o restante do fluxo sem perder evidências.
