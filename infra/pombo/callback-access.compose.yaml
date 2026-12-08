@@ -1,0 +1,8 @@
+# Aplicar junto ao docker-compose.yml do Pombo; não substitui o arquivo existente.
+services:
+  messaging-core:
+    image: arara-pombo-core:efd52ec
+    environment:
+      MESSAGING_CALLBACK_CF_URL: ${MESSAGING_CALLBACK_CF_URL:?Defina a URL HTTPS exata do callback}
+      MESSAGING_CALLBACK_CF_CLIENT_ID: ${MESSAGING_CALLBACK_CF_CLIENT_ID:?Defina o Client ID do Access}
+      MESSAGING_CALLBACK_CF_CLIENT_SECRET: ${MESSAGING_CALLBACK_CF_CLIENT_SECRET:?Defina o Client Secret do Access}
