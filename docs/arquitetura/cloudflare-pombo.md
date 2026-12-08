@@ -62,3 +62,18 @@ python3 scripts/testar-pombo-cloudflare.py https://HOSTNAME_EXATO
 Informe o par de credenciais Cloudflare e o par OAuth da integração Pombo quando solicitado. O script não segue redirects nem salva tokens; verifica a saúde e consulta `/api/v1/integrations/me`, sem enviar mensagens. Os valores digitados permanecem em memória durante o teste. Confirme que o hostname pertence à sua configuração antes de informar os segredos. Uma resposta 302 sem token precisa ser verificada como login Cloudflare; não é prova isolada de proteção. HTTP 200 na identidade comprova acesso de leitura, não entrega WhatsApp ou callback. Rede e credenciais reais ainda dependem de validação do operador.
 
 O erro Cloudflare 1010 foi observado com o `User-Agent` padrão do Python. O teste e o worker agora se identificam como `Arara-Autonomo/1.0`; é necessário validar na rota real. Se persistir, inspecionar os Security Events e avaliar regra específica, sem desativar Access.
+
+
+## Túnel separado para callback do Arara
+
+Escolha do usuário: criar túnel dedicado no Fedora, sem compartilhar o token ou configurar o computador como réplica do túnel do servidor. O `cloudflared` do Fedora está em `/usr/local/bin/cloudflared`; não alterar o conector MaquiavelDoPaloma. O hostname sugerido é `arara-callback.xandehome.api.br`. Criar aplicação Access self-hosted para o hostname inteiro, com Service Auth e token próprio para o Pombo, antes de adicionar a rota pública; nunca usar Allow Everyone ou Bypass. O token do túnel e o service token são credenciais distintas.
+
+A rota aponta para `http://127.0.0.1:18085`, onde `python3 scripts/proxy-callback-arara.py` escuta exclusivamente no loopback e encaminha apenas `POST /api/v1/pombo/webhook` para `127.0.0.1:8085`. O proxy não verifica HMAC; a API valida corpo bruto, horário, assinatura e identidades. O proxy não acessa outros hosts e descarta outros cabeçalhos. Teste de unidade cobre rotas e encaminhamento; não equivale a uma auditoria de segurança. Ambos os processos precisam permanecer em execução.
+
+Para teste manual, iniciar o proxy no Fedora em um terminal; em outro, executar `read -rsp 'Token do túnel dedicado: ' TUNNEL_TOKEN; echo; export TUNNEL_TOKEN; cloudflared tunnel --no-autoupdate run` e manter o terminal aberto. O token não entra nos argumentos nem no repositório; ambiente do processo continua acessível a processos autorizados do mesmo usuário. O token não deve ser compartilhado. O funcionamento completo depende de API Arara, credenciais e callback Pombo configurados; usar token de service auth próprio para o callback. As mudanças no emissor estão na branch `feature/arara-callback-access` do Pombo e ainda não foram implantadas no servidor.
+
+- [x] Proxy de caminho restrito e testes locais.
+- [ ] Criar túnel exclusivo e política Access; validar negação sem credenciais e rota.
+- [ ] Implantar a branch Pombo em ambiente de teste e configurar service token apenas para URL exata.
+- [ ] Configurar secret HMAC, tenant e integração no Arara e testar `WEBHOOK_TEST` real.
+- [ ] Testar aprovações reais com contato diferente do número conectado e tratar reconciliação e indisponibilidade.
