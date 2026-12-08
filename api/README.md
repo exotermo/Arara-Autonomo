@@ -41,3 +41,5 @@ No teste de 07/12/2026 foi criado o volume Docker `arara-dev_arara_postgres` com
 - `POST /api/v1/research-submissions` com `Idempotency-Key` e corpo de tema, `observedAt`, `evidence` e `analysis` opcional cria projeto e pedido de aprovação atomicamente. Envio idêntico devolve os mesmos IDs; conteúdo diferente com a mesma chave retorna 409.
 - `GET /api/v1/projects/{id}/research` devolve fontes, datas, métricas e análise armazenadas. YouTube e Trends são as fontes aceitas atualmente; URLs são restritas a domínios específicos. O worker constrói esse payload; exemplos e cuidados estão em [Lumi](../docs/arquitetura/lumi.md).
 - Não há limpeza ou atualização automática das evidências armazenadas; **não usar dados reais de terceiros em produção sem implementar retenção, exclusão e revisão das políticas aplicáveis**.
+
+Para Pombo protegido por Cloudflare Access, configure também `POMBO_CF_ACCESS_CLIENT_ID` e `POMBO_CF_ACCESS_CLIENT_SECRET`; devem estar ambos preenchidos e `POMBO_BASE_URL` deve usar HTTPS. São credenciais adicionais ao OAuth. Veja [roteiro Zero Trust](../docs/arquitetura/cloudflare-pombo.md).

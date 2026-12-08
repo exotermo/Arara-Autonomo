@@ -24,13 +24,17 @@ import java.util.UUID;
 class PomboNotificationWorker {
     private static final Logger log=LoggerFactory.getLogger(PomboNotificationWorker.class);
     private final JdbcTemplate db; private final ObjectMapper mapper; private final String base,clientId,clientSecret,channel,phone;
+    private final CloudflareAccess cloudflare;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     PomboNotificationWorker(JdbcTemplate db,ObjectMapper mapper,
         @Value("${POMBO_BASE_URL}") String base,@Value("${POMBO_CLIENT_ID}") String clientId,
         @Value("${POMBO_CLIENT_SECRET}") String clientSecret,@Value("${POMBO_CHANNEL_ID}") String channel,
-        @Value("${POMBO_OPERATOR_PHONE}") String phone) {
+        @Value("${POMBO_OPERATOR_PHONE}") String phone,
+        @Value("${POMBO_CF_ACCESS_CLIENT_ID:}") String cfId,
+        @Value("${POMBO_CF_ACCESS_CLIENT_SECRET:}") String cfSecret) {
         this.db=db;this.mapper=mapper;this.base=base.replaceAll("/+$","");this.clientId=clientId;this.clientSecret=clientSecret;this.channel=channel;this.phone=phone;
         URI uri=URI.create(this.base);
+        this.cloudflare=new CloudflareAccess(uri,cfId,cfSecret);
         if (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) throw new IllegalArgumentException("URL Pombo inválida");
         if (clientId.isBlank()||clientSecret.isBlank()||channel.isBlank()||phone.isBlank()) throw new IllegalArgumentException("Configuração Pombo incompleta");
     }
@@ -67,13 +71,13 @@ class PomboNotificationWorker {
             if (detail.length()>1500) detail=detail.substring(0,1500)+"…";
             String text=detail+"\nResponda APROVAR "+approvalId+" ou REJEITAR "+approvalId+". Prazo: 24 horas após solicitação.";
             String basic=Base64.getEncoder().encodeToString((clientId+":"+clientSecret).getBytes(StandardCharsets.UTF_8));
-            HttpRequest auth=HttpRequest.newBuilder(URI.create(base+"/oauth/token")).timeout(Duration.ofSeconds(10)).header("Authorization","Basic "+basic).header("Content-Type","application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials")).build();
+            HttpRequest auth=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/oauth/token"))).timeout(Duration.ofSeconds(10)).header("Authorization","Basic "+basic).header("Content-Type","application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials")).build();
             var authResponse=http.send(auth,HttpResponse.BodyHandlers.ofString());
             if (authResponse.statusCode()!=200) throw new IllegalStateException("Falha ao autenticar no Pombo");
             String token=mapper.readTree(authResponse.body()).path("access_token").asText();
             if (token.isBlank()) throw new IllegalStateException("Token Pombo ausente");
             String body=mapper.writeValueAsString(Map.of("channelIdentityId",channel,"to",phone,"text",text));
-            HttpRequest send=HttpRequest.newBuilder(URI.create(base+"/api/v1/messages")).timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+token).header("Content-Type","application/json").header("Idempotency-Key","arara-approval-"+approvalId).POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            HttpRequest send=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/api/v1/messages"))).timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+token).header("Content-Type","application/json").header("Idempotency-Key","arara-approval-"+approvalId).POST(HttpRequest.BodyPublishers.ofString(body)).build();
             var response=http.send(send,HttpResponse.BodyHandlers.ofString());
             if (response.statusCode()!=202) throw new IllegalStateException("Pombo recusou envio: HTTP "+response.statusCode());
             // 202 indica apenas que o Pombo aceitou o envio; não indica entrega no WhatsApp.
