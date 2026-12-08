@@ -78,3 +78,17 @@ O worker de publicação será acoplado ao Pombo por contrato ainda a definir, c
 - Guia local Pombo: `~/projects/pombo-correio/docs/integrations/ai-agent.md`.
 - [Documentação QEMU sobre GPU virtual](https://www.qemu.org/docs/master/system/devices/virtio/virtio-gpu.html).
 - [Manual Blender: GPU e Cycles](https://docs.blender.org/manual/en/5.1/render/cycles/gpu_rendering.html).
+
+
+## Conectividade escolhida: Cloudflare Zero Trust
+
+Decisão do usuário em 08/12/2026: utilizar Cloudflare Zero Trust para conectar o Arara e o Pombo. O servidor MaquiavelDoPaloma já executa um conector cloudflared em rede Docker própria, com rota SSH existente; preservar o túnel, firewall e serviços existentes. O Pombo está no servidor e o Arara inicialmente no computador do usuário.
+
+A conexão deve considerar os dois sentidos: Arara → API Pombo para OAuth e envio; Pombo → callback da API Arara para respostas. O `127.0.0.1` de cada máquina ou contêiner é distinto; um túnel de acesso ao Pombo não publica automaticamente o callback no computador. A topologia, origem e proteção do callback ainda precisam ser implementadas e testadas. Não expor indiscriminadamente banco, dashboard ou webhook.
+
+Para rotas HTTP protegidas pelo Cloudflare Access, avaliar autenticação serviço a serviço por [service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) e escopos de menor privilégio. A API Arara ainda não envia os cabeçalhos do Cloudflare Access nas chamadas ao Pombo; o envio de cabeçalhos equivalentes pelo callback do Pombo também precisa ser verificado ou implementado. A proteção Cloudflare não substitui OAuth do Pombo nem HMAC do webhook Arara.
+
+- [x] Preferência Cloudflare Zero Trust registrada; servidor já possui túnel SSH.
+- [ ] Definir e validar rotas e alcance de rede nos dois sentidos, sem alterar a rota SSH existente.
+- [ ] Implementar autenticação serviço a serviço compatível, armazenamento e rotação de segredos; testar acesso permitido e negado.
+- [ ] Configurar e validar callback assinado ponta a ponta com dados fictícios; manter integração de produção desativada até a validação.

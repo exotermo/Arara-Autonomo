@@ -16,6 +16,7 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 | 010 | `marco-010-aprovacao-avaliacao` | Cenários simulados de aprovação e avaliação exploratória Lumi | PostgreSQL e Pombo simulado; execução real do Lumi pendente no terminal do operador |
 | 011 | `marco-011-criterios-lumi` | Critérios de relevância e cautela do Lumi | Quatro casos com modelo real; ressalva sobre datas requer novo teste |
 | 012 | `marco-012-relevancia-lumi` | Análise sem datas e métricas na entrada do modelo | Quatro casos fictícios com Lumi real e testes do worker |
+| 013 | `marco-013-conectividade-zero-trust` | Decisão e pendências de conectividade Cloudflare Zero Trust | Revisão documental; rede ainda não implantada |
 
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 

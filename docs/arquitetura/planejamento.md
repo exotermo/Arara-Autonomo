@@ -70,7 +70,7 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] API Java 21, PostgreSQL separado, migrations V1–V3, token local, projeto/tema/candidato/link manual e auditoria inicial.
 - [x] Job de notificação em PostgreSQL com reserva por lease, limite de tentativas e chave idempotente; criação do job transacional com pedido de aprovação.
 - [x] Testes Java e teste de integração local com PostgreSQL, transição inválida e repetição em cenário simulado.
-- [ ] Completar autenticação/autorização por identidade, controle de acesso entre serviços e canal seguro para VM.
+- [ ] Completar autenticação/autorização por identidade, controle de acesso entre serviços e canal seguro para VM; adotar Cloudflare Zero Trust conforme [conectividade](implantacao.md#conectividade-escolhida-cloudflare-zero-trust).
 - [ ] Implementar/validar heartbeat, monitoramento, backoff adequado, painel de falhas, recuperação e testes de concorrência, rollback, queda e restauração.
 
 ### Fase 2 — aprovações Pombo
