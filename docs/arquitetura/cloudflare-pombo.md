@@ -50,3 +50,13 @@ O callback Pombo → Arara é uma direção separada: o conector no servidor nã
 Uma imagem alternativa foi construída localmente a partir do commit Pombo `11337b6`, com `VITE_MESSAGING_CORE_URL` vazio e [Nginx versionado](../../infra/pombo/dashboard.nginx.conf): `/api/` e `/v3/api-docs` são encaminhados ao `messaging-core` na rede Docker. A API e o painel passam a compartilhar a origem HTTPS do dashboard, evitando chamadas do navegador entre dois subdomínios e mantendo service tokens fora do navegador. O core ainda vê HTTP entre Nginx e core com a configuração padrão `forward-headers-strategy=none`: inclua explicitamente a origem HTTPS do dashboard em `MESSAGING_CORS_ALLOWED_ORIGINS` para evitar `403 Invalid CORS request`. Não habilite confiança irrestrita em headers encaminhados sem rever proxies confiáveis. A rota de API para o Arara permanece separada e protegida por Service Auth. O Nginx foi validado e um teste local devolveu `/healthz` OK e HTTP 401 da API sem credenciais. Teste local com POST e Origin HTTPS reproduziu HTTP 403 `Invalid CORS request` quando a origem não constava na lista permitida; é necessário validar a configuração no servidor e o login completo. Ainda faltam teste dos cookies, CF Access e reinício de rede no servidor.
 
 Proteger previamente o hostname de dashboard com política Access humana restrita. Os serviços na rede Docker seguem acessíveis a outros contêineres com acesso à rede; isolamento de origem precisa ser revisado. Configurar `MESSAGING_DASHBOARD_SECURE_COOKIE=true` para HTTPS e avaliar impacto no acesso anterior por HTTP/SSH antes de recriar o core. Atualizar `MESSAGING_DASHBOARD_PUBLIC_URL` para a origem correta para futuros convites; Mailpit continua apenas de teste. Os tokens Access do serviço não vão para a imagem nem para JavaScript no navegador. O callback de volta ao Arara ainda não está implementado.
+
+### Teste interativo de Access e OAuth
+
+Depois de confirmar o hostname exato e a política **Service Auth**, execute no computador do Arara, substituindo o endereço pelo hostname real:
+
+```bash
+python3 scripts/testar-pombo-cloudflare.py https://HOSTNAME_EXATO
+```
+
+Informe o par de credenciais Cloudflare e o par OAuth da integração Pombo quando solicitado. O script não segue redirects nem salva tokens; verifica a saúde e consulta `/api/v1/integrations/me`, sem enviar mensagens. Os valores digitados permanecem em memória durante o teste. Confirme que o hostname pertence à sua configuração antes de informar os segredos. Uma resposta 302 sem token precisa ser verificada como login Cloudflare; não é prova isolada de proteção. HTTP 200 na identidade comprova acesso de leitura, não entrega WhatsApp ou callback. Rede e credenciais reais ainda dependem de validação do operador.
