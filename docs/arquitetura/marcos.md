@@ -18,6 +18,7 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 | 012 | `marco-012-relevancia-lumi` | Análise sem datas e métricas na entrada do modelo | Quatro casos fictícios com Lumi real e testes do worker |
 | 013 | `marco-013-conectividade-zero-trust` | Decisão e pendências de conectividade Cloudflare Zero Trust | Revisão documental; rede ainda não implantada |
 | 014 | `marco-014-access-pombo` | Credenciais Access opcionais para API do Pombo e roteiro de rede | Testes Java; túnel e callback ainda não validados |
+| 019 | `marco-019-teste-callback` | Aceitar teste HMAC do Pombo sem decisão | Testes Java; rota de retorno real pendente |
 
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 

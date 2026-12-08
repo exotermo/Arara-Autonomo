@@ -49,7 +49,7 @@ class PomboWebhook {
     @Transactional
     @ResponseStatus(HttpStatus.ACCEPTED)
     void receive(@RequestBody byte[] body, HttpServletRequest request) throws Exception {
-        if (secret.isBlank() || tenant.isBlank() || integration.isBlank() || channel.isBlank() || contact.isBlank())
+        if (secret.isBlank() || tenant.isBlank() || integration.isBlank())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Webhook não configurado");
         String timestamp=request.getHeader("X-Webhook-Timestamp"), signature=request.getHeader("X-Signature"), delivery=request.getHeader("X-Webhook-Id");
         if (delivery == null || delivery.isBlank() || delivery.length()>200 || !verify(secret,timestamp,signature,body,Instant.now().getEpochSecond()))
@@ -57,8 +57,15 @@ class PomboWebhook {
         JsonNode event=mapper.readTree(body);
         String eventId=event.path("eventId").asText();
         if (eventId.isBlank() || eventId.length()>200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!tenant.equals(event.path("tenantId").asText()) || !integration.equals(event.path("integrationId").asText()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if ("WEBHOOK_TEST".equals(event.path("eventType").asText())) {
+            db.update("INSERT INTO pombo_inbox(webhook_id,event_id,result) VALUES(?,?,'TESTED') ON CONFLICT DO NOTHING",delivery,eventId);
+            return;
+        }
+        if (channel.isBlank() || contact.isBlank())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Contato ou canal não configurado");
         if (!"MESSAGE_RECEIVED".equals(event.path("eventType").asText()) ||
-            !tenant.equals(event.path("tenantId").asText()) || !integration.equals(event.path("integrationId").asText()) ||
             !channel.equals(event.path("channel").path("id").asText()) || !"WHATSAPP".equals(event.path("channel").path("type").asText()) ||
             !contact.equals(event.path("contact").path("id").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         int inserted=db.update("INSERT INTO pombo_inbox(webhook_id,event_id,result) VALUES(?,?,'IGNORED') ON CONFLICT DO NOTHING",delivery,eventId);

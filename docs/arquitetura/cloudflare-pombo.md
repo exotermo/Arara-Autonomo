@@ -1,6 +1,6 @@
 # Cloudflare Zero Trust: Pombo e Arara
 
-Estado: autenticação Access para chamadas Arara → Pombo implementada e testada localmente com cabeçalhos fictícios; **túnel, políticas, OAuth real e callback de retorno ainda não foram validados**. O Pombo permanece no servidor e a API Arara no computador. Não alterar o SSH existente.
+Estado: autenticação Access para chamadas Arara → Pombo implementada e testada localmente com cabeçalhos fictícios; **Access e OAuth do Pombo foram validados pelo usuário; callback de retorno ainda não foi validado**. O Pombo permanece no servidor e a API Arara no computador. Não alterar o SSH existente.
 
 ## Etapa 1: API do Pombo
 
@@ -36,10 +36,10 @@ Uma resposta 302 pode ser a página de login do Access; não conta como acesso n
 
 O painel construído atualmente usa `http://127.0.0.1:18090` no navegador e funciona pelo túnel SSH. Não publicar essa imagem como dashboard remoto: a URL aponta para o computador do visitante. Precisamos definir origem HTTPS, reconstruir o painel e configurar CSP, CORS, cookies seguros, URL de convite e Access humano; preferir mesma origem via proxy com rotas limitadas, evitando expor token de serviço ao navegador. Preservar o acesso atual até validar o novo.
 
-O callback Pombo → Arara é uma direção separada: o conector no servidor não torna o `127.0.0.1:8085` do PC acessível. É necessário conector/roteamento protegido até o Arara ou implantar o Arara junto ao servidor. O emissor de callback do Pombo atual não adiciona cabeçalhos de Access; precisa de adaptação segura específica por destino ou outra solução autenticada. Manter HMAC, identificação do remetente e validação de estado. Não desabilitar Access para compensar essa lacuna. O Pombo envia evento de teste `WEBHOOK_TEST`, mas o Arara atual aceita somente `MESSAGE_RECEIVED`; teste genérico pode ser recusado até implementar teste compatível.
+O callback Pombo → Arara é uma direção separada: o conector no servidor não torna o `127.0.0.1:8085` do PC acessível. É necessário conector/roteamento protegido até o Arara ou implantar o Arara junto ao servidor. O emissor de callback do Pombo atual não adiciona cabeçalhos de Access; precisa de adaptação segura específica por destino ou outra solução autenticada. Manter HMAC, identificação do remetente e validação de estado. Não desabilitar Access para compensar essa lacuna. O Arara aceita `WEBHOOK_TEST` v2 apenas depois de validar assinatura HMAC, timestamp, tenant e integração; registra `TESTED` sem modificar aprovações. O teste real ainda depende da rota e das credenciais de serviço para retorno.
 
-- [ ] Provisionar Access e rota API com política de máquina; testar sem e com credenciais.
-- [ ] Testar OAuth e autorização reais sem enviar mensagens; validar a integração do Pombo.
+- [x] Usuário validou Access negado sem credenciais e API acessível com token.
+- [x] Usuário validou OAuth e identidade da integração reais sem enviar mensagens.
 - [ ] Persistir associação de rede de modo revisado e verificar DNS após reinício.
 - [ ] Implantar painel HTTPS protegido e conferir sessão, CORS, CSP, cookies e convite.
 - [ ] Definir localização e transporte do callback; testar HMAC e acesso negado.
