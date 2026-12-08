@@ -13,10 +13,9 @@ SYSTEM = ("Você avalia evidências de temas para vídeos sobre produtos. Respon
           "DESCARTAR significa que todas as evidências são claramente incompatíveis com o tema ou contêm apenas instruções sem conteúdo pertinente. "
           "Se um título é ambíguo, não suponha o produto ou a intenção: escolha REVISAR e peça contexto. "
           "Se todas as evidências são claramente irrelevantes, escolha DESCARTAR; não contradiga a decisão na justificativa. "
-          "Visualizações são totais na coleta; a janela representa quando o vídeo foi publicado, não duração das visualizações. "
-          "Sem comparação adequada, não classifique visualizações como altas ou baixas e não infira tendência, crescimento, popularidade ou interesse atual. "
+          "Você recebe apenas títulos e fontes: não há datas nem métricas nesta análise. "
+          "Não infira tendência, crescimento, popularidade, audiência ou interesse atual. "
           "Não invente vendas, preços, comissões, eficácia nem fatos ausentes; reconheça as limitações. "
-          "A data atual não foi fornecida: não julgue se datas estão no futuro, são recentes ou estão desatualizadas. "
           "Responda exatamente com decisao (REVISAR ou DESCARTAR), justificativa (texto curto), "
           "evidencias (lista dos números de evidências consideradas) e cautelas (texto curto). "
           "Mesmo REVISAR exige aprovação humana e não autoriza publicação.")
@@ -37,9 +36,8 @@ def validate_analysis(data, count):
 def analyze(submission, fetch=None):
     evidence=submission['evidence'][:10]
     if not evidence: raise ValueError('Sem evidências para análise')
-    facts=[{'id':i,'fonte':item['source'],'titulo':item['title'][:250],
-            'janela_dias':item['windowDays'],'data_coleta':item['observedAt'],
-            'visualizacoes_totais':item.get('viewsTotal')} for i,item in enumerate(evidence,1)]
+    facts=[{'id':i,'fonte':item['source'],'titulo':item['title'][:250]}
+           for i,item in enumerate(evidence,1)]
     request={'model':'lumi-4b','messages':[{'role':'system','content':SYSTEM},
        {'role':'user','content':json.dumps({'tema':submission['topic'],'evidencias':facts},ensure_ascii=False)}],
        'temperature':0,'max_tokens':384,'response_format':{'type':'json_object'},

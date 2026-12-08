@@ -15,6 +15,7 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 | 009 | `marco-009-revisao-youtube-lumi` | Revisão de políticas YouTube e licença Lumi | Fontes oficiais consultadas; implementação pendente |
 | 010 | `marco-010-aprovacao-avaliacao` | Cenários simulados de aprovação e avaliação exploratória Lumi | PostgreSQL e Pombo simulado; execução real do Lumi pendente no terminal do operador |
 | 011 | `marco-011-criterios-lumi` | Critérios de relevância e cautela do Lumi | Quatro casos com modelo real; ressalva sobre datas requer novo teste |
+| 012 | `marco-012-relevancia-lumi` | Análise sem datas e métricas na entrada do modelo | Quatro casos fictícios com Lumi real e testes do worker |
 
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 
