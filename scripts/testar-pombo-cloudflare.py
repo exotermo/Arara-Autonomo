@@ -14,7 +14,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def request(url, headers=None, data=None):
-    req = urllib.request.Request(url, data=data, headers=headers or {})
+    req = urllib.request.Request(url, data=data, headers={'User-Agent': 'Arara-Autonomo/1.0', **(headers or {})})
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(req, timeout=20) as response:

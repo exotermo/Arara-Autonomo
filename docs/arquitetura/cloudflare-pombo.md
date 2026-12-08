@@ -60,3 +60,5 @@ python3 scripts/testar-pombo-cloudflare.py https://HOSTNAME_EXATO
 ```
 
 Informe o par de credenciais Cloudflare e o par OAuth da integração Pombo quando solicitado. O script não segue redirects nem salva tokens; verifica a saúde e consulta `/api/v1/integrations/me`, sem enviar mensagens. Os valores digitados permanecem em memória durante o teste. Confirme que o hostname pertence à sua configuração antes de informar os segredos. Uma resposta 302 sem token precisa ser verificada como login Cloudflare; não é prova isolada de proteção. HTTP 200 na identidade comprova acesso de leitura, não entrega WhatsApp ou callback. Rede e credenciais reais ainda dependem de validação do operador.
+
+O erro Cloudflare 1010 foi observado com o `User-Agent` padrão do Python. O teste e o worker agora se identificam como `Arara-Autonomo/1.0`; é necessário validar na rota real. Se persistir, inspecionar os Security Events e avaliar regra específica, sem desativar Access.
