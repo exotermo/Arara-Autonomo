@@ -44,3 +44,9 @@ O callback Pombo → Arara é uma direção separada: o conector no servidor nã
 - [ ] Implantar painel HTTPS protegido e conferir sessão, CORS, CSP, cookies e convite.
 - [ ] Definir localização e transporte do callback; testar HMAC e acesso negado.
 - [ ] Testar aprovações reais quando houver contato autorizado diferente do número conectado.
+
+## Protótipo de painel na mesma origem
+
+Uma imagem alternativa foi construída localmente a partir do commit Pombo `11337b6`, com `VITE_MESSAGING_CORE_URL` vazio e [Nginx versionado](../../infra/pombo/dashboard.nginx.conf): `/api/` e `/v3/api-docs` são encaminhados ao `messaging-core` na rede Docker. A API e o painel passam a compartilhar a origem HTTPS do dashboard, evitando o fluxo de CORS entre dois subdomínios e mantendo service tokens fora do navegador. A rota de API para o Arara permanece separada e protegida por Service Auth. O Nginx foi validado e um teste local devolveu `/healthz` OK e HTTP 401 da API sem credenciais. Ainda faltam teste do login, cookies, CF Access e reinício de rede no servidor.
+
+Proteger previamente o hostname de dashboard com política Access humana restrita. Os serviços na rede Docker seguem acessíveis a outros contêineres com acesso à rede; isolamento de origem precisa ser revisado. Configurar `MESSAGING_DASHBOARD_SECURE_COOKIE=true` para HTTPS e avaliar impacto no acesso anterior por HTTP/SSH antes de recriar o core. Atualizar `MESSAGING_DASHBOARD_PUBLIC_URL` para a origem correta para futuros convites; Mailpit continua apenas de teste. Os tokens Access do serviço não vão para a imagem nem para JavaScript no navegador. O callback de volta ao Arara ainda não está implementado.
