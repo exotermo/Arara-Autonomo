@@ -32,3 +32,5 @@ git tag -s marco-003-aprovacao-afiliado -m 'Marco 003: aprovacoes e link manual'
 ```
 
 Verificar assinaturas com a configuração de `gpg.ssh.allowedSignersFile` adequada; o GitHub exige chave de assinatura cadastrada e regras de proteção para impor assinaturas no servidor.
+
+O override do Pombo foi atualizado para o commit `5f82b0f`; a migração 18 foi testada em PostgreSQL isolado. A implantação real ainda depende de backup e validação no servidor.
