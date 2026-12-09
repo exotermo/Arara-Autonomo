@@ -77,7 +77,7 @@ class PomboWebhook {
         UUID approval;
         try { approval=UUID.fromString(parts[1]); } catch (IllegalArgumentException e) { return; }
         String status=action.equals("APROVAR") ? "APPROVED" : "REJECTED";
-        var rows=db.queryForList("UPDATE approval_request a SET status=?,decided_at=now(),decided_by=? FROM content_project p WHERE a.id=? AND a.project_id=p.id AND a.status='PENDING' AND a.expires_at>now() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' END RETURNING a.project_id,a.kind",status,contact,approval);
+        var rows=db.queryForList("UPDATE approval_request a SET status=?,decided_at=now(),decided_by=? FROM content_project p WHERE a.id=? AND a.project_id=p.id AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' END RETURNING a.project_id,a.kind",status,contact,approval);
         if (rows.isEmpty()) return;
         UUID project=(UUID)rows.getFirst().get("project_id");
         String kind=(String)rows.getFirst().get("kind");

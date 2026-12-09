@@ -37,10 +37,40 @@ class ProjectController {
         var items=db.queryForList("""
             SELECT id,kind,status AS stored_status,
               CASE WHEN status='PENDING' AND expires_at<=now() THEN 'EXPIRED' ELSE status END AS effective_status,
-              expires_at,decided_at,created_at,project_version
+              expires_at,decided_at,created_at,project_version,renewed_from
             FROM approval_request WHERE project_id=? ORDER BY created_at DESC,id LIMIT 50
             """,id);
         return Map.of("projectId",id,"approvals",items,"limit",50);
+    }
+
+    record RenewRequest(Boolean reviewConfirmed) {}
+    @PostMapping("/{id}/approvals/{approvalId}/renew") @ResponseStatus(HttpStatus.CREATED) @Transactional
+    Map<String,Object> renew(@PathVariable UUID id,@PathVariable UUID approvalId,@RequestBody(required=false) RenewRequest input) {
+        var oldRows=db.queryForList("SELECT id,project_id,kind,status,project_version,expires_at<=clock_timestamp() AS due FROM approval_request WHERE id=? AND project_id=? FOR UPDATE",approvalId,id);
+        if (oldRows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Aprovação não encontrada");
+        var old=oldRows.getFirst();
+        var previous=db.queryForList("SELECT id FROM approval_request WHERE renewed_from=?",approvalId);
+        if (!previous.isEmpty()) return Map.of("projectId",id,"approvalId",previous.getFirst().get("id"),"replayed",true);
+        String kind=(String)old.get("kind");
+        if (("PRODUCT".equals(kind)||"LINK".equals(kind)) && (input==null || !Boolean.TRUE.equals(input.reviewConfirmed())))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Confirme a revisão do produto, condições e link quando aplicável");
+        if (!("EXPIRED".equals(old.get("status")) || ("PENDING".equals(old.get("status")) && Boolean.TRUE.equals(old.get("due")))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Somente uma aprovação expirada pode ser renovada");
+        var projects=db.queryForList("SELECT status,version FROM content_project WHERE id=? FOR UPDATE",id);
+        if (projects.isEmpty() || !("WAITING_"+kind+"_APPROVAL").equals(projects.getFirst().get("status")) ||
+            !old.get("project_version").equals(projects.getFirst().get("version")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Etapa ou versão do projeto mudou");
+        if (Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM approval_request WHERE project_id=? AND status='PENDING' AND id<>?)",Boolean.class,id,approvalId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Projeto já tem aprovação pendente");
+        if ("PENDING".equals(old.get("status"))) {
+            db.update("UPDATE approval_request SET status='EXPIRED' WHERE id=?",approvalId);
+            db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",id,kind+"_APPROVAL_EXPIRED");
+        }
+        UUID next=UUID.randomUUID();
+        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind,renewed_from) VALUES(?,?,?,'PENDING',now()+interval '10 hours',?,?)",next,id,old.get("project_version"),kind,approvalId);
+        db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))",UUID.randomUUID(),"approval:"+next,next,id);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",id,kind+"_APPROVAL_RENEWED");
+        return Map.of("projectId",id,"approvalId",next,"replayed",false,"notification","QUEUED_NOT_DELIVERED");
     }
 
     @PostMapping("/{id}/topic-approval") @ResponseStatus(HttpStatus.CREATED) @Transactional
@@ -49,7 +79,7 @@ class ProjectController {
         if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Projeto não está em rascunho");
         int version = db.queryForObject("SELECT version FROM content_project WHERE id=?",Integer.class,id);
         UUID approvalId = UUID.randomUUID();
-        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at) VALUES(?,?,?,'PENDING',now() + interval '24 hours')",approvalId,id,version);
+        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at) VALUES(?,?,?,'PENDING',now() + interval '10 hours')",approvalId,id,version);
         db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))", UUID.randomUUID(),"approval:"+approvalId,approvalId,id);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'TOPIC_APPROVAL_REQUESTED')",id);
         return Map.of("approvalId",approvalId,"projectId",id,"status","PENDING","notification","QUEUED_NOT_DELIVERED");

@@ -45,7 +45,7 @@ class PomboNotificationWorker {
         if (jobs.isEmpty()) return;
         var job=jobs.getFirst(); UUID id=(UUID)job.get("id"); int attempt=((Number)job.get("attempts")).intValue(); String approvalId=(String)job.get("approval_id");
         try {
-            var rows=db.queryForList("SELECT a.kind,p.topic,c.name,c.product_url,c.price_text,c.availability_text,c.source_url,l.url AS affiliate_url FROM approval_request a JOIN content_project p ON p.id=a.project_id LEFT JOIN product_candidate c ON c.project_id=p.id LEFT JOIN affiliate_link l ON l.project_id=p.id WHERE a.id=?::uuid AND a.status='PENDING' AND a.expires_at>now() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' END",approvalId);
+            var rows=db.queryForList("SELECT a.kind,a.expires_at,p.topic,c.name,c.product_url,c.price_text,c.availability_text,c.source_url,l.url AS affiliate_url FROM approval_request a JOIN content_project p ON p.id=a.project_id LEFT JOIN product_candidate c ON c.project_id=p.id LEFT JOIN affiliate_link l ON l.project_id=p.id WHERE a.id=?::uuid AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' END",approvalId);
             if (rows.isEmpty()) { finish(id,attempt,"DONE"); return; }
             var item=rows.getFirst();
             String detail=switch((String)item.get("kind")) {
@@ -69,7 +69,9 @@ class PomboNotificationWorker {
                 }
             }
             if (detail.length()>1500) detail=detail.substring(0,1500)+"…";
-            String text=detail+"\nResponda APROVAR "+approvalId+" ou REJEITAR "+approvalId+". Prazo: 24 horas após solicitação.";
+            var expires=((java.sql.Timestamp)item.get("expires_at")).toInstant().atZone(java.time.ZoneId.of("America/Sao_Paulo"));
+            String deadline=java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm z",java.util.Locale.forLanguageTag("pt-BR")).format(expires);
+            String text=detail+"\nResponda APROVAR "+approvalId+" ou REJEITAR "+approvalId+". Prazo: "+deadline+".";
             String basic=Base64.getEncoder().encodeToString((clientId+":"+clientSecret).getBytes(StandardCharsets.UTF_8));
             HttpRequest auth=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/oauth/token"))).header("User-Agent","Arara-Autonomo/1.0").timeout(Duration.ofSeconds(10)).header("Authorization","Basic "+basic).header("Content-Type","application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials")).build();
             var authResponse=http.send(auth,HttpResponse.BodyHandlers.ofString());

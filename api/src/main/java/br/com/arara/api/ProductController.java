@@ -47,7 +47,7 @@ class ProductController {
     }
     private Map<String,Object> enqueue(UUID id,String kind) {
         int version=db.queryForObject("SELECT version FROM content_project WHERE id=?",Integer.class,id); UUID approvalId=UUID.randomUUID();
-        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) VALUES(?,?,?,'PENDING',now()+interval '24 hours',?)",approvalId,id,version,kind);
+        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) VALUES(?,?,?,'PENDING',now()+interval '10 hours',?)",approvalId,id,version,kind);
         db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))",UUID.randomUUID(),"approval:"+approvalId,approvalId,id);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",id,kind+"_APPROVAL_REQUESTED");
         return Map.of("approvalId",approvalId,"projectId",id,"kind",kind,"status","PENDING","notification","QUEUED_NOT_DELIVERED");

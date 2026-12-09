@@ -44,3 +44,11 @@ No teste de 07/12/2026 foi criado o volume Docker `arara-dev_arara_postgres` com
 - Não há limpeza ou atualização automática das evidências armazenadas; **não usar dados reais de terceiros em produção sem implementar retenção, exclusão e revisão das políticas aplicáveis**.
 
 Para Pombo protegido por Cloudflare Access, configure também `POMBO_CF_ACCESS_CLIENT_ID` e `POMBO_CF_ACCESS_CLIENT_SECRET`; devem estar ambos preenchidos e `POMBO_BASE_URL` deve usar HTTPS. São credenciais adicionais ao OAuth. Veja [roteiro Zero Trust](../docs/arquitetura/cloudflare-pombo.md).
+
+## Prazo e renovação das aprovações
+
+Novos pedidos de tema, produto e link vencem dez horas após criação. A migração V6 encurta pedidos anteriores ainda pendentes para no máximo dez horas a partir da criação (não altera pedidos decididos ou prazos menores); registra auditoria. O agendador marca pedidos vencidos como `EXPIRED` em lotes e registra evento, normalmente em até um minuto. A verificação do prazo no callback continua independente do agendador. A notificação exibe o prazo em horário de São Paulo, inclusive para pedidos antigos.
+
+`POST /api/v1/projects/{projectId}/approvals/{approvalId}/renew` renova apenas pedido vencido da etapa e versão ainda atuais. Para produto e link, exige corpo `{"reviewConfirmed":true}`: o operador afirma ter conferido produto, condições e link quando houver. O sistema não verifica estoque, preço ou destino automaticamente. A primeira chamada cria novo ID e job transacional; repetição para o mesmo pedido devolve o mesmo ID com `replayed: true`. O histórico continua disponível via `GET /api/v1/projects/{id}/approvals`.
+
+A renovação é feita pela API autenticada; ainda não existe comando de renovação pelo WhatsApp nem notificação automática de vencimento. Se o envio de uma mensagem já estiver em andamento no momento da expiração, ela ainda pode chegar, mas uma resposta tardia não será aceita. A expiração não descarta automaticamente o projeto. Teste isolado: `python3 api/tests/approval_lifecycle.py` (Docker e porta 18086 livre); cria e remove apenas um PostgreSQL de teste e usa Pombo fictício.

@@ -53,7 +53,7 @@ class ResearchController {
         String json=mapper.writeValueAsString(body.evidence());
         String digest=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(body)));
         db.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?,0)) IS NULL",Boolean.class,key);
-        var existing=db.queryForList("SELECT r.request_digest,r.project_id,a.id AS approval_id FROM research_submission r JOIN approval_request a ON a.project_id=r.project_id AND a.kind='TOPIC' WHERE r.idempotency_key=?",key);
+        var existing=db.queryForList("SELECT r.request_digest,r.project_id,a.id AS approval_id FROM research_submission r JOIN approval_request a ON a.project_id=r.project_id AND a.kind='TOPIC' WHERE r.idempotency_key=? ORDER BY a.created_at ASC,a.id ASC LIMIT 1",key);
         if (!existing.isEmpty()) {
             var row=existing.getFirst();
             if (!digest.equals(row.get("request_digest"))) throw new ResponseStatusException(HttpStatus.CONFLICT,"Chave já usada com conteúdo diferente");
@@ -62,7 +62,7 @@ class ResearchController {
         UUID project=UUID.randomUUID(), approval=UUID.randomUUID();
         db.update("INSERT INTO content_project(id,topic,status) VALUES(?,?,'WAITING_TOPIC_APPROVAL')",project,body.topic().trim());
         db.update("INSERT INTO research_submission(idempotency_key,request_digest,project_id,observed_at,evidence,analysis) VALUES(?,?,?,?::timestamptz,?::jsonb,?::jsonb)",key,digest,project,body.observedAt().toString(),json,analysis==null ? null : mapper.writeValueAsString(analysis));
-        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) VALUES(?,?,1,'PENDING',now()+interval '24 hours','TOPIC')",approval,project);
+        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) VALUES(?,?,1,'PENDING',now()+interval '10 hours','TOPIC')",approval,project);
         db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))",UUID.randomUUID(),"approval:"+approval,approval,project);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'RESEARCH_SUBMITTED')",project);
         return Map.of("projectId",project,"approvalId",approval,"replayed",false,"notification","QUEUED_NOT_DELIVERED");
