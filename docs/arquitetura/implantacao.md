@@ -1,6 +1,6 @@
 # Implantação e conexões
 
-Este guia distingue **serviços existentes** de **passos planejados**. Em 07/12/2026 existem API Java, migrations PostgreSQL, Compose, worker e integração Pombo em protótipo. O teste com Pombo foi simulado; Claude e WhatsApp real ainda não estão integrados de ponta a ponta. Não use exemplos como credenciais reais. A implantação definitiva será atualizada junto com a implementação e testada em máquina limpa.
+Este guia distingue **serviços existentes** de **passos planejados**. Em 09/12/2026 existem API Java, migrations PostgreSQL, Compose, worker e integração Pombo em protótipo. Além dos testes simulados, o usuário confirmou um WEBHOOK_TEST real com HTTP 202; Claude e WhatsApp real ainda não estão integrados de ponta a ponta. Não use exemplos como credenciais reais. A implantação definitiva será atualizada junto com a implementação e testada em máquina limpa.
 
 ## 1. Inventário e pré-requisitos
 
@@ -27,7 +27,7 @@ A VM coleta fontes e armazena downloads em quarentena; entrega inicialmente some
 
 ## 3. PostgreSQL do projeto — protótipo
 
-Há instância de teste separada do Pombo, com porta local e volume próprio, Compose versionado e migrations Flyway. Para uso real, configurar usuário e senha exclusivos e validar backup e restauração. Não executar SQL diretamente contra o banco do Pombo. A API usa URL JDBC, usuário e senha por variáveis de ambiente; falta definir o armazenamento de segredos para produção. Implementar teste de prontidão, limite de conexões, backup e restauração. O Compose e as migrations V1–V3 estão implementados; instruções e restrições do volume de teste estão em [API README](../../api/README.md).
+Há instância de teste separada do Pombo, com porta local e volume próprio, Compose versionado e migrations Flyway. Para uso real, configurar usuário e senha exclusivos e validar backup e restauração. Não executar SQL diretamente contra o banco do Pombo. A API usa URL JDBC, usuário e senha por variáveis de ambiente; falta definir o armazenamento de segredos para produção. A API já verifica o banco em `/healthz`; faltam limites operacionais e backup/restauração do banco Arara. O Compose e as migrations até V6 estão implementados; instruções e restrições do volume de teste estão em [API README](../../api/README.md).
 
 ## 4. Pombo-correio — existente
 
@@ -41,7 +41,7 @@ docker compose up -d --build
 
 O comando sobe/atualiza serviços existentes e só deve ser executado depois de verificar a configuração e o efeito sobre serviços em uso. Verificar `http://127.0.0.1:8090/v3/api-docs` localmente. Configurar tenant e integração de agente com `messages:send`, `messages:read`, `messages:receive`, `callbacks:receive` e demais permissões mínimas necessárias; parear o número no WhatsApp conforme README, permitir o contato operador e conceder `AUTOMATION_INBOUND`. O próprio telefone conectado não serve para o teste inbound `fromMe`; usar outro contato permitido.
 
-O Pombo fornece `POST /api/v1/messages` (assíncrono, consultar status), `POST /api/v1/callbacks` e autenticação de integração `client_credentials` em `/oauth/token`. Registrar callback v2 com usuário humano autorizado e URL alcançável a partir do core, depois validar HMAC sobre bytes brutos e timestamp, autorizar origem e gravar inbox antes do ACK. Salvar secrets em cofre ou arquivo privado fora do Git. Detalhes e contrato estão no guia de integração do Pombo; o endpoint receptor já existe, mas só foi validado com eventos simulados. Antes do teste, validar roteamento da rede Compose e política de URLs/HTTPS do Pombo.
+O Pombo fornece `POST /api/v1/messages` (assíncrono, consultar status), `POST /api/v1/callbacks` e autenticação de integração `client_credentials` em `/oauth/token`. Registrar callback v2 com usuário humano autorizado e URL alcançável a partir do core, depois validar HMAC sobre bytes brutos e timestamp, autorizar origem e gravar inbox antes do ACK. Salvar secrets em cofre ou arquivo privado fora do Git. Detalhes e contrato estão no guia de integração do Pombo; o endpoint receptor foi validado com eventos simulados e WEBHOOK_TEST real; aprovações reais continuam pendentes. Antes do teste, validar roteamento da rede Compose e política de URLs/HTTPS do Pombo.
 
 Limitações documentadas: WhatsApp suporta texto individual, não mídia; mensagens `fromMe` são ignoradas; inbound e enfileiramento de callback não são atômicos. A interface de revisão de vídeo por link autenticado e reconciliação ainda precisam ser implementadas. A publicação em plataformas sociais e respostas a comentários também **não existem no Pombo atual**: definir e implementar adaptadores antes de usá-lo para isso.
 
@@ -59,7 +59,7 @@ O agente de produção e um contrato automatizado de execução Claude ainda nã
 
 ## 7. API e workers — protótipo
 
-A API e o worker já têm READMEs, migrations e testes. Ainda faltam um `.env.example` completo e configuração de produção segura. A ordem de partida prevista é banco → API/migrations → receptor de callbacks → workers → Pombo/integrações, com health checks e dependências; a ordem do Pombo pode variar conforme a implantação já existente. Endpoints locais e porta 8085 estão descritos no README da API; não exponha essa configuração de desenvolvimento publicamente. Logs não devem incluir segredos ou conteúdo privado completo.
+A API e o worker já têm READMEs, migrations e testes. Há `.env.example` para o Compose; a configuração de produção segura ainda precisa ser definida. A ordem de partida prevista é banco → API/migrations → receptor de callbacks → workers → Pombo/integrações, com health checks e dependências; a ordem do Pombo pode variar conforme a implantação já existente. Endpoints locais e porta 8085 estão descritos no README da API; não exponha essa configuração de desenvolvimento publicamente. Logs não devem incluir segredos ou conteúdo privado completo.
 
 O worker de publicação será acoplado ao Pombo por contrato ainda a definir, com chamadas por pacote imutável aprovado, ID de operação, consulta de status e reconciliação. Browser automation pode ser avaliada por plataforma conforme termos e preferências do usuário; login, MFA e desafios pedem intervenção humana. O adaptador nunca deve reenviar em estado remoto desconhecido sem reconciliação ou revisão.
 
@@ -84,11 +84,11 @@ O worker de publicação será acoplado ao Pombo por contrato ainda a definir, c
 
 Decisão do usuário em 08/12/2026: utilizar Cloudflare Zero Trust para conectar o Arara e o Pombo. O servidor MaquiavelDoPaloma já executa um conector cloudflared em rede Docker própria, com rota SSH existente; preservar o túnel, firewall e serviços existentes. O Pombo está no servidor e o Arara inicialmente no computador do usuário.
 
-A conexão deve considerar os dois sentidos: Arara → API Pombo para OAuth e envio; Pombo → callback da API Arara para respostas. O `127.0.0.1` de cada máquina ou contêiner é distinto; um túnel de acesso ao Pombo não publica automaticamente o callback no computador. A topologia, origem e proteção do callback ainda precisam ser implementadas e testadas. Não expor indiscriminadamente banco, dashboard ou webhook.
+A conexão deve considerar os dois sentidos: Arara → API Pombo para OAuth e envio; Pombo → callback da API Arara para respostas. O `127.0.0.1` de cada máquina ou contêiner é distinto; um túnel de acesso ao Pombo não publica automaticamente o callback no computador. O túnel dedicado, o proxy local e o Access foram configurados; o usuário confirmou WEBHOOK_TEST real. A aprovação WhatsApp de ponta a ponta continua pendente. Não expor indiscriminadamente banco, dashboard ou webhook.
 
-Para rotas HTTP protegidas pelo Cloudflare Access, avaliar autenticação serviço a serviço por [service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) e escopos de menor privilégio. A API Arara ainda não envia os cabeçalhos do Cloudflare Access nas chamadas ao Pombo; o envio de cabeçalhos equivalentes pelo callback do Pombo também precisa ser verificado ou implementado. A proteção Cloudflare não substitui OAuth do Pombo nem HMAC do webhook Arara.
+Para rotas HTTP protegidas pelo Cloudflare Access, avaliar autenticação serviço a serviço por [service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) e escopos de menor privilégio. A API Arara suporta cabeçalhos de Cloudflare Access; o Pombo foi atualizado para configurar credenciais Access por callback. Ambos os sentidos foram testados pelo usuário. A proteção Cloudflare não substitui OAuth do Pombo nem HMAC do webhook Arara.
 
 - [x] Preferência Cloudflare Zero Trust registrada; servidor já possui túnel SSH.
-- [ ] Definir e validar rotas e alcance de rede nos dois sentidos, sem alterar a rota SSH existente.
-- [ ] Implementar autenticação serviço a serviço compatível, armazenamento e rotação de segredos; testar acesso permitido e negado.
-- [ ] Configurar e validar callback assinado ponta a ponta com dados fictícios; manter integração de produção desativada até a validação.
+- [x] Definir e validar rotas e alcance de rede nos dois sentidos, sem alterar a rota SSH existente.
+- [x] Implementar autenticação serviço a serviço e testar acesso permitido e negado; revisar armazenamento e rotação operacional para produção.
+- [x] Validar WEBHOOK_TEST assinado ponta a ponta; manter envio desativado até testar aprovação real e resolver pendências operacionais.

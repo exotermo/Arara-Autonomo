@@ -1,6 +1,6 @@
 # Arquitetura e plano de implementação
 
-Estado em 07/12/2026: **protótipo parcial**. A API Java/PostgreSQL, o worker de pesquisa e o fluxo Pombo simulado existem; não há ciclo autônomo completo nem aprovação WhatsApp real validada. O projeto já possui experimento 3D, prompt mestre e testes de voz Kokoro. O pombo-correio existe como serviço separado. O [diagrama Mermaid](fluxo.mmd) representa o fluxo desejado, incluindo componentes ainda não implementados. Guia operacional: [implantação e conexões](implantacao.md).
+Estado em 09/12/2026: **protótipo parcial**. A API Java/PostgreSQL, o worker de pesquisa, o fluxo Pombo simulado e um teste real do callback existem; não há ciclo autônomo completo nem aprovação WhatsApp real validada. O projeto já possui experimento 3D, prompt mestre e testes de voz Kokoro. O pombo-correio existe como serviço separado. O [diagrama Mermaid](fluxo.mmd) representa o fluxo desejado, incluindo componentes ainda não implementados. Guia operacional: [implantação e conexões](implantacao.md).
 
 ## Objetivo e critérios
 
@@ -119,4 +119,4 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 
 ## Próximo incremento recomendado
 
-Completar retenção e revisão das políticas das fontes, confiabilidade do Pombo (status de entrega, expiração e reconciliação) e avaliação do Lumi. Depois validar o fluxo de aprovação com WhatsApp real em ambiente de teste autorizado.
+Confirmar a subida da API e do proxy no Docker e testar uma aprovação real com contato autorizado. Em seguida, fortalecer status de entrega e reconciliação do Pombo, retenção e políticas das fontes e avaliação do Lumi.

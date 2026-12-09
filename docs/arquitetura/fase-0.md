@@ -1,6 +1,6 @@
 # Fase 0 — fundação do ambiente
 
-Atualizado em 07/12/2026. A fase 0 está **parcialmente concluída**. Por decisão do usuário, a criação da VM fica para uma etapa posterior; pesquisas atuais executam no host, sem acesso automatizado a contas Shopee ou TikTok Shop.
+Atualizado em 09/12/2026. A fase 0 está **parcialmente concluída**. Por decisão do usuário, a criação da VM fica para uma etapa posterior; pesquisas atuais executam no host, sem acesso automatizado a contas Shopee ou TikTok Shop.
 
 ## Verificado
 
@@ -11,9 +11,9 @@ Atualizado em 07/12/2026. A fase 0 está **parcialmente concluída**. Por decis�
 - QEMU/KVM, libvirt, virt-install e virt-manager instalados; `qemu:///session` respondeu e não listou VMs. Socket do modo de sistema não estava disponível na última verificação. Não há VM criada ou isolamento validado.
 - Repositório [Arara-Autonomo](https://github.com/exotermo/Arara-Autonomo) criado e conectado via SSH; `main` e `develop` publicadas. Nome e e-mail locais configurados, Gitflow e Dependabot configurados; commits e tags locais assinados e verificados. A exigência de assinaturas no GitHub e o registro da chave como Signing key ainda não foram confirmados. A branch de trabalho pode conter commits ou tags ainda não enviados; consultar `git status -sb` e `git log`.
 - Arquivos de mídia, modelos, relatórios e ambientes virtuais estão no `.gitignore`. Não foi testada restauração de backup.
-- Banco PostgreSQL separado do Pombo foi criado e testado com credenciais e registros fictícios. O contêiner de desenvolvimento foi parado após o teste; o volume de teste foi preservado. Sua senha de inicialização não muda apenas alterando variável de ambiente; consulte [API README](../../api/README.md) antes de reutilizar.
+- Banco PostgreSQL separado do Pombo foi criado e testado com credenciais e registros fictícios. O volume de desenvolvimento foi preservado; confira o estado atual dos contêineres antes de operar. Sua senha de inicialização não muda apenas alterando variável de ambiente; consulte [API README](../../api/README.md) antes de reutilizar.
 - O usuário confirmou criação da chave YouTube e execução real de consultas; o resultado retornou dados e sem erro. O usuário autorizou uma propriedade GA4 e executou consulta real, também sem erro; os relatórios estavam vazios. Não armazenar credenciais nem o identificador da propriedade no repositório. O token OAuth é temporário e renovação automática não foi implementada.
-- O Pombo existe separadamente. Há alterações locais previamente encontradas em `whatsapp-sidecar/src/inboundFilter.ts` e seu teste; preservá-las. Os callbacks e notificações Arara foram testados com Pombo simulado, não com WhatsApp real.
+- O Pombo existe separadamente. Há alterações locais previamente encontradas em `whatsapp-sidecar/src/inboundFilter.ts` e seu teste; preservá-las. O usuário validou WEBHOOK_TEST real com Access e HMAC; aprovações e notificações por WhatsApp real ainda não foram validadas de ponta a ponta.
 
 Execute `./scripts/verificar-ambiente.sh` no host para atualizar o diagnóstico. O script não instala, inicia nem altera serviços; resultados dentro de sandbox podem diferir dos do host.
 
@@ -38,4 +38,4 @@ A ISO local `~/Downloads/debian-13.5.0-amd64-netinst.iso` teve SHA-256 coinciden
 
 ## Próximo passo recomendado
 
-Prioridade atual: persistir e encaminhar **evidências de pesquisa para aprovação pelo Pombo**, com testes reproduzíveis. Primeiro fortalecer a fila e callbacks (confirmação de entrega, reconciliação, expiração e revisão operacional), e então validar com WhatsApp real em ambiente de teste autorizado. Só depois ligar seleção automática e contas externas. Ver [planejamento](planejamento.md), [marcos](marcos.md) e [implantação](implantacao.md).
+Prioridade atual: confirmar API e proxy no Docker, contato autorizado e teste de aprovação real pelo Pombo. Evidências de pesquisa já podem ser submetidas à API com testes reproduzíveis. Primeiro fortalecer a fila e callbacks (confirmação de entrega, reconciliação, expiração e revisão operacional), e então validar com WhatsApp real em ambiente de teste autorizado. Só depois ligar seleção automática e contas externas. Ver [planejamento](planejamento.md), [marcos](marcos.md) e [implantação](implantacao.md).

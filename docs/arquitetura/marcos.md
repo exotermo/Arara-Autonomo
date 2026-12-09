@@ -18,8 +18,18 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 | 012 | `marco-012-relevancia-lumi` | Análise sem datas e métricas na entrada do modelo | Quatro casos fictícios com Lumi real e testes do worker |
 | 013 | `marco-013-conectividade-zero-trust` | Decisão e pendências de conectividade Cloudflare Zero Trust | Revisão documental; rede ainda não implantada |
 | 014 | `marco-014-access-pombo` | Credenciais Access opcionais para API do Pombo e roteiro de rede | Testes Java; túnel e callback ainda não validados |
+| 015 | `marco-015-dashboard-pombo` | Preparação do dashboard Pombo para acesso pelo túnel | Configuração e teste local do encaminhamento |
+| 016 | `marco-016-cors-pombo` | Configuração de CORS para o dashboard | Validação local de origem e acesso |
+| 017 | `marco-017-teste-acesso-pombo` | Diagnóstico autenticado do acesso ao Pombo | Usuário validou Access, OAuth e identidade sem envio |
+| 018 | `marco-018-identificacao-arara` | Identificação e configuração da integração Arara | Configuração de integração para chamadas autenticadas |
 | 019 | `marco-019-teste-callback` | Aceitar teste HMAC do Pombo sem decisão | Testes Java; rota de retorno real pendente |
 | 020 | `marco-020-proxy-callback` | Proxy loopback exclusivo ao webhook para túnel dedicado | Testes Python locais; túnel e callback reais pendentes |
+| 021 | `marco-021-compose-cloudflared` | Compose para túnel dedicado no Fedora | Usuário confirmou conector ativo |
+| 022 | `marco-022-config-callback` | Configuração de acesso ao callback | Preparação de credenciais e rota protegida |
+| 023 | `marco-023-imagens-pombo` | Preparação de imagens atualizadas do Pombo | Usuário implantou core e confirmou migração 18 |
+| 024 | `marco-024-consulta-aprovacoes` | Consulta de aprovações e vencimento efetivo | Testes isolados; usuário confirmou callback WEBHOOK_TEST real com 202 |
+| 025 | `marco-025-prazo-10h` | Expiração de dez horas e renovação via API | PostgreSQL isolado e Pombo fictício; renovação WhatsApp pendente |
+| 026 | `marco-026-api-docker` | API, PostgreSQL e proxy no Compose | Teste isolado com callback e recuperação; migração do ambiente do usuário a confirmar |
 
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 
@@ -32,11 +42,3 @@ git tag -s marco-003-aprovacao-afiliado -m 'Marco 003: aprovacoes e link manual'
 ```
 
 Verificar assinaturas com a configuração de `gpg.ssh.allowedSignersFile` adequada; o GitHub exige chave de assinatura cadastrada e regras de proteção para impor assinaturas no servidor.
-
-O override do Pombo foi atualizado para o commit `5f82b0f`; a migração 18 foi testada em PostgreSQL isolado. A implantação real ainda depende de backup e validação no servidor.
-
-Marco `marco-024-consulta-aprovacoes`: registro do callback real de teste e consulta de vencimento efetivo; validado em PostgreSQL isolado, sem renovação automática.
-
-Marco `marco-025-prazo-10h`: prazo máximo de dez horas, expiração auditada e renovação idempotente via API, com revisão explícita para produto/link; testes com PostgreSQL isolado e Pombo fictício. A V6 encurta pedidos antigos pendentes; renovação e aviso de vencimento pelo WhatsApp continuam pendentes.
-
-Marco `marco-026-api-docker`: API, PostgreSQL e proxy opcional no Compose com reinício e teste de callback em projeto descartável; migração da instância do usuário ainda pendente.
