@@ -33,6 +33,7 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 
 | 027 | `marco-027-documentacao-progresso` | README e visão de progresso | Revisão documental |
 | 028 | `marco-028-status-notificacao` | ID da mensagem Pombo e consulta do job por aprovação | Testes Java e integração isolada; entrega real ainda não consultada |
+| 029 | `marco-029-esteira-audiovisual` | Esteira audiovisual (Blender/Kokoro/legendas/montagem/verificação), contrato proposto com o Arara e episódio-teste "cabo curto" | Testes unitários, regressão com a v3 e execução local completa do episódio; integração com a API não implementada; nada publicado |
 
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 
