@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import threading
 import time
+import uuid
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,7 +24,7 @@ class FakePombo(BaseHTTPRequestHandler):
             response, status = {'access_token': 'test-token'}, 200
         elif self.path == '/api/v1/messages':
             received.append((self.headers.get('Idempotency-Key'), json.loads(body)))
-            response, status = {'id': 'fake-message-id', 'status': 'QUEUED'}, 202
+            response, status = {'id': str(uuid.uuid5(uuid.NAMESPACE_URL, self.headers.get('Idempotency-Key'))), 'status': 'QUEUED'}, 202
         else:
             response, status = {}, 404
         payload=json.dumps(response).encode()
@@ -70,6 +71,14 @@ try:
         time.sleep(.5)
     else: raise AssertionError('Notificação não chegou ao Pombo simulado')
     assert 'Pombo simulado' in matches[0][1]['text']
+    for _ in range(30):
+        status,notification=call('/api/v1/projects/'+project['id']+'/approvals/'+approval['approvalId']+'/notification',headers=headers,method='GET')
+        if status==200 and notification['jobStatus']=='DONE': break
+        time.sleep(.5)
+    else: raise AssertionError('Estado de notificação não ficou disponível')
+    assert notification['pomboMessageId']==str(uuid.uuid5(uuid.NAMESPACE_URL, matches[0][0]))
+    assert notification['deliveryStatus']=='UNKNOWN'
+    assert call('/api/v1/projects/00000000-0000-0000-0000-000000000000/approvals/'+approval['approvalId']+'/notification',headers=headers,method='GET')[0]==404
     event={'eventId':'fake-'+project['id'],'eventType':'MESSAGE_RECEIVED','tenantId':'tenant-test','integrationId':'integracao-test','channel':{'id':'canal-test','type':'WHATSAPP'},'contact':{'id':'contato-test'},'message':{'text':'APROVAR '+approval['approvalId']}}
     body=json.dumps(event).encode(); timestamp=str(int(time.time()))
     signature=hmac.new(SECRET.encode(),timestamp.encode()+b'.'+body,hashlib.sha256).hexdigest()

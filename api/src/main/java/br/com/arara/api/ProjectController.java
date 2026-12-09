@@ -43,6 +43,26 @@ class ProjectController {
         return Map.of("projectId",id,"approvals",items,"limit",50);
     }
 
+    @GetMapping("/{id}/approvals/{approvalId}/notification")
+    Map<String,Object> notification(@PathVariable UUID id,@PathVariable UUID approvalId) {
+        var rows=db.queryForList("""
+            SELECT j.status, j.attempts, j.pombo_message_id, j.available_at, j.lease_until
+            FROM approval_request a JOIN job j ON j.kind='NOTIFY_APPROVAL'
+              AND j.dedupe_key='approval:'||a.id::text
+            WHERE a.id=? AND a.project_id=?
+            """,approvalId,id);
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Notificação não encontrada");
+        var row=rows.getFirst();
+        Map<String,Object> result=new LinkedHashMap<>();
+        result.put("projectId",id); result.put("approvalId",approvalId);
+        result.put("jobStatus",row.get("status")); result.put("attempts",row.get("attempts"));
+        result.put("pomboMessageId",row.get("pombo_message_id"));
+        result.put("availableAt",row.get("available_at")); result.put("leaseUntil",row.get("lease_until"));
+        result.put("deliveryStatus","UNKNOWN");
+        result.put("interpretation","Estado local; mesmo com ID, entrega ao WhatsApp não foi verificada.");
+        return result;
+    }
+
     record RenewRequest(Boolean reviewConfirmed) {}
     @PostMapping("/{id}/approvals/{approvalId}/renew") @ResponseStatus(HttpStatus.CREATED) @Transactional
     Map<String,Object> renew(@PathVariable UUID id,@PathVariable UUID approvalId,@RequestBody(required=false) RenewRequest input) {

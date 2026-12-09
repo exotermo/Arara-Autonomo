@@ -80,6 +80,7 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [ ] Configurar contato autorizado distinto e validar aprovação com dois números WhatsApp reais.
 - [x] Consultar solicitações de aprovação e vencimento efetivo pela API, sem alterar o estado.
 - [x] Prazo máximo de dez horas, expiração persistida e auditada, renovação idempotente via API e confirmação de revisão de produto/link; testados em banco e Pombo fictícios.
+- [x] Registrar o ID da mensagem aceito pelo Pombo e consultar o estado local do job; teste isolado com Pombo fictício.
 - [ ] Consultar status de entrega, reconciliar a lacuna de callbacks do Pombo, implementar renovação pelo WhatsApp, aviso de vencimento, ajuste/revisão, erros e reenvio seguro. Não habilitar produção enquanto essas lacunas permanecerem.
 - [x] Testar sugestão fictícia aprovada e rejeitada, remetente não autorizado e decisão conflitante posterior com Pombo simulado.
 - [ ] Testar concorrência de decisões, falhas de rede, decisões expiradas e alterações de versão de ponta a ponta.

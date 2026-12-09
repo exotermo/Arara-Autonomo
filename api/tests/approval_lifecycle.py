@@ -25,7 +25,7 @@ class FakePombo(BaseHTTPRequestHandler):
     def do_POST(self):
         body=self.rfile.read(int(self.headers.get('Content-Length','0')))
         if self.path=='/oauth/token': result={'access_token':'token-ficticio'}; status=200
-        elif self.path=='/api/v1/messages': MESSAGES.append(json.loads(body)); result={'id':'mensagem-ficticia'}; status=202
+        elif self.path=='/api/v1/messages': MESSAGES.append(json.loads(body)); result={'id':str(uuid.uuid5(uuid.NAMESPACE_URL, self.headers.get('Idempotency-Key')))}; status=202
         else: result={}; status=404
         encoded=json.dumps(result).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(encoded)
 
@@ -112,6 +112,15 @@ def main():
             if any(first_id in message['text'] for message in MESSAGES): break
             time.sleep(.1)
         else: raise AssertionError('notificação fictícia não recebida')
+        path_notification='/api/v1/projects/'+pid+'/approvals/'+first_id+'/notification'
+        for _ in range(50):
+            status,notification=api(path_notification)
+            if status==200 and notification['jobStatus']=='DONE': break
+            time.sleep(.1)
+        else: raise AssertionError('estado da notificação não registrado')
+        assert notification['pomboMessageId']==str(uuid.uuid5(uuid.NAMESPACE_URL,'arara-approval-'+first_id))
+        assert notification['deliveryStatus']=='UNKNOWN'
+        assert api('/api/v1/projects/00000000-0000-0000-0000-000000000000/approvals/'+first_id+'/notification')[0]==404
         message=next(message['text'] for message in MESSAGES if first_id in message['text'])
         assert 'Prazo:' in message and '24 horas' not in message
         assert sql("SELECT EXTRACT(EPOCH FROM (expires_at-created_at))::int FROM approval_request WHERE id='"+first_id+"'")=='36000'

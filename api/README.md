@@ -70,3 +70,7 @@ Novos pedidos de tema, produto e link vencem dez horas após criação. A migra�
 `POST /api/v1/projects/{projectId}/approvals/{approvalId}/renew` renova apenas pedido vencido da etapa e versão ainda atuais. Para produto e link, exige corpo `{"reviewConfirmed":true}`: o operador afirma ter conferido produto, condições e link quando houver. O sistema não verifica estoque, preço ou destino automaticamente. A primeira chamada cria novo ID e job transacional; repetição para o mesmo pedido devolve o mesmo ID com `replayed: true`. O histórico continua disponível via `GET /api/v1/projects/{id}/approvals`.
 
 A renovação é feita pela API autenticada; ainda não existe comando de renovação pelo WhatsApp nem notificação automática de vencimento. Se o envio de uma mensagem já estiver em andamento no momento da expiração, ela ainda pode chegar, mas uma resposta tardia não será aceita. A expiração não descarta automaticamente o projeto. Teste isolado: `python3 api/tests/approval_lifecycle.py` (Docker e porta 18086 livre); cria e remove apenas um PostgreSQL de teste e usa Pombo fictício.
+
+## Estado local das notificações
+
+`GET /api/v1/projects/{projectId}/approvals/{approvalId}/notification` exige o token local e retorna estado e tentativas do job, além do ID da mensagem retornado pelo Pombo quando disponível. `DONE` indica aceitação pelo Pombo, não entrega; `deliveryStatus` permanece `UNKNOWN`. Jobs antigos concluídos antes da V7 podem não ter ID. Ainda não há consulta automática ao Pombo, reconciliação nem reenvio administrativo. A V7 adiciona uma coluna ao banco.

@@ -31,6 +31,9 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 | 025 | `marco-025-prazo-10h` | Expiração de dez horas e renovação via API | PostgreSQL isolado e Pombo fictício; renovação WhatsApp pendente |
 | 026 | `marco-026-api-docker` | API, PostgreSQL e proxy no Compose | Teste isolado com callback e recuperação; migração do ambiente do usuário a confirmar |
 
+| 027 | `marco-027-documentacao-progresso` | README e visão de progresso | Revisão documental |
+| 028 | `marco-028-status-notificacao` | ID da mensagem Pombo e consulta do job por aprovação | Testes Java e integração isolada; entrega real ainda não consultada |
+
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 
 ## Comandos usados para registrar o marco 003

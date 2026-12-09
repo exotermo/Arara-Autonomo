@@ -82,8 +82,10 @@ class PomboNotificationWorker {
             HttpRequest send=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/api/v1/messages"))).header("User-Agent","Arara-Autonomo/1.0").timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+token).header("Content-Type","application/json").header("Idempotency-Key","arara-approval-"+approvalId).POST(HttpRequest.BodyPublishers.ofString(body)).build();
             var response=http.send(send,HttpResponse.BodyHandlers.ofString());
             if (response.statusCode()!=202) throw new IllegalStateException("Pombo recusou envio: HTTP "+response.statusCode());
-            // 202 indica apenas que o Pombo aceitou o envio; não indica entrega no WhatsApp.
-            finish(id,attempt,"DONE");
+            // Persistir o identificador na mesma atualização que conclui o lease.
+            // Repetir a chave idempotente recupera a mesma mensagem após uma falha.
+            UUID messageId=UUID.fromString(mapper.readTree(response.body()).path("id").asText());
+            db.update("UPDATE job SET status='DONE',pombo_message_id=?,lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",messageId,id,attempt);
         } catch (Exception e) {
             log.warn("Falha ao enfileirar notificação Pombo (job {}, tentativa {})",id,attempt);
             db.update("UPDATE job SET status=CASE WHEN attempts>=5 THEN 'FAILED' ELSE 'READY' END,available_at=now()+interval '30 seconds',lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",id,attempt);
