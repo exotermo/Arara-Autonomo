@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "arara/producao-audiovisual/resultado/0.1",
+ "title": "Resultado da esteira (contrato PROPOSTO v0.1)",
+ "type": "object",
+ "required": ["versao_contrato", "pacote_id", "pacote_versao", "status", "etapas", "artefatos", "erros"],
+ "properties": {
+  "versao_contrato": {"const": "0.1"},
+  "pacote_id": {"type": "string"},
+  "pacote_versao": {"type": "integer"},
+  "status": {"enum": ["em_andamento", "concluido", "parcial", "falhou"],
+             "description": "concluido = todas as etapas + verificação aprovada; parcial = só parte das etapas pedida (ex.: --teste); falhou = ver erros"},
+  "inicio": {"type": "string", "format": "date-time"},
+  "fim": {"type": "string", "format": "date-time"},
+  "etapas": {"type": "array", "items": {"type": "object", "required": ["nome", "status"], "properties": {
+   "nome": {"enum": ["narracao", "trilha", "legendas", "teste", "render", "montagem", "verificacao"]},
+   "status": {"enum": ["ok", "falhou"]}, "duracao_s": {"type": "number"}, "detalhes": {"type": "object"}}}},
+  "artefatos": {"type": "object", "description": "nome -> arquivo. Nomes possíveis: video, narracao, trilha, palavras, legendas_ass, legendas_srt, blend, telemetria, conferencia, relatorio, folha_teste, projeto_filmcraft",
+   "additionalProperties": {"type": "object", "required": ["caminho", "tipo", "sha256"], "properties": {
+    "caminho": {"type": "string"}, "tipo": {"type": "string"}, "bytes": {"type": "integer"}, "sha256": {"type": "string"}}}},
+  "metadados": {"type": "object", "properties": {
+   "duracao_s": {"type": "number"}, "resolucao": {"type": "array"}, "fps": {"type": "number"}, "quadros": {"type": "integer"},
+   "lufs": {"type": "number"}, "pico_dbtp": {"type": "number"}, "codec_video": {"type": "string"}, "codec_audio": {"type": "string"}}},
+  "erros": {"type": "array", "items": {"type": "object", "required": ["etapa", "codigo", "mensagem"], "properties": {
+   "etapa": {"type": "string"},
+   "codigo": {"type": "string", "description": "Ex.: PACOTE_ILEGIVEL, CAMPO_OBRIGATORIO, VOZ_PROIBIDA, AFIRMACAO_SEM_FONTE, CENA_INEXISTENTE, VERIFICACAO_REPROVADA, CalledProcessError, RuntimeError"},
+   "mensagem": {"type": "string"}, "rastro": {"type": "string"}}}}
+ }
+}

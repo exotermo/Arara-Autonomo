@@ -1,0 +1,107 @@
+"""Montagem final: quadros + trilha + legendas -> MP4 H.264/AAC.
+
+Interface única `montar(backend, ...)` para trocar o editor sem mudar a esteira:
+
+- "ffmpeg" (padrão, testado): legendas ASS queimadas com destaque palavra a palavra.
+- "filmcraft" (testado em 2026-12-09 com FilmCraft 0.21.1, CLI headless): monta vídeo +
+  áudio + legendas SRT numa timeline e exporta H.264/AAC. Limitação: as legendas
+  do FilmCraft são por bloco, sem destaque amarelo palavra a palavra; por isso a
+  entrega principal continua no FFmpeg. O FilmCraft também gera um projeto
+  .fcproj editável, útil para ajustes manuais.
+"""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+FILMCRAFT_PADRAO = Path.home() / ".local/opt/craft/filmcraft-0.21.1/app/filmcraft-0.21.1-linux-x86_64/bin/filmcraft-cli"
+
+
+def encoder_h264():
+    enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    if "libx264" in enc:
+        return ["-c:v", "libx264", "-preset", "slow", "-crf", "18", "-profile:v", "high"]
+    return ["-c:v", "libopenh264", "-b:v", "6M", "-maxrate", "8M", "-profile:v", "high"]
+
+
+def montar_ffmpeg(padrao_quadros, trilha, ass, saida, duracao, fps=24):
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-framerate", str(fps), "-i", str(padrao_quadros),
+           "-i", str(trilha), "-filter_complex", f"[0:v]ass={ass}[v]", "-map", "[v]", "-map", "1:a",
+           *encoder_h264(), "-pix_fmt", "yuv420p", "-r", str(fps), "-c:a", "aac", "-b:a", "192k", "-ac", "2",
+           "-ar", "48000", "-t", f"{duracao:.4f}", "-movflags", "+faststart", str(saida)]
+    subprocess.run(cmd, check=True)
+    return {"backend": "ffmpeg", "comando": " ".join(cmd)}
+
+
+def filmcraft_disponivel(cli=None):
+    cli = Path(cli or os.environ.get("FILMCRAFT_CLI", FILMCRAFT_PADRAO))
+    return cli if cli.exists() else None
+
+
+def montar_filmcraft(padrao_quadros, trilha, srt, saida, duracao, fps=24, largura=720, altura=1280, cli=None,
+                     projeto=None, queimar_legendas=True):
+    """Monta no FilmCraft (headless). Usa um vídeo intermediário MJPEG porque, no teste,
+    a sequência de imagens entrou a 30 fps mesmo com a preferência de timebase em 24."""
+    cli = filmcraft_disponivel(cli)
+    if not cli:
+        raise FileNotFoundError("filmcraft-cli não encontrado (ver ferramentas/filmcraft/instalar.sh)")
+    saida = Path(saida).resolve()
+    projeto = Path(projeto or saida.with_suffix(".fcproj")).resolve()
+    inter = saida.with_name(saida.stem + "_intermediario.mov")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-i", str(padrao_quadros), "-c:v", "mjpeg",
+                    "-q:v", "2", "-pix_fmt", "yuvj420p", str(inter)], check=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        dados = Path(tmp) / "dados"          # preferências isoladas: não mexe na configuração do usuário
+        roteiro = Path(tmp) / "montagem.jsonl"
+        linhas = [
+            {"id": "file.newSequence", "params": {"name": saida.stem, "width": largura, "height": altura, "fps": fps,
+                                                  "sampleRate": 48000}},
+            {"id": "file.import", "params": {"paths": [str(inter), str(Path(trilha).resolve())]}},
+        ]
+        roteiro.write_text("\n".join(json.dumps(x) for x in linhas) + "\n")
+        if projeto.exists():
+            projeto.unlink()
+        r = subprocess.run([str(cli), "--data-dir", str(dados), "--save-as", str(projeto), "--compact", "run",
+                            str(roteiro)], capture_output=True, text=True, check=True)
+        itens = []
+        for ln in r.stdout.splitlines():
+            res = json.loads(ln)
+            if res.get("id") == "file.import":
+                itens = res["result"]["items"]
+        if len(itens) != 2:
+            raise RuntimeError(f"FilmCraft: import inesperado: {r.stdout}")
+        seq2 = [{"id": "timeline.place", "params": {"item": itens[0], "track": "V1", "seconds": 0, "insert": False}},
+                {"id": "timeline.place", "params": {"item": itens[1], "track": "A1", "seconds": 0, "insert": False}}]
+        if srt:
+            seq2.append({"id": "captions.import", "params": {"path": str(Path(srt).resolve()), "language": "pt-BR"}})
+            seq2.append({"id": "captions.setStyle", "params": {"track": "C1", "font": "Noto Sans", "fontStyle": "Black",
+                                                               "size": 60, "color": "#ffffff", "outline": 5,
+                                                               "outlineColor": "#141414", "background": False,
+                                                               "anchor": "bottom", "margin": 0.2, "align": "center"}})
+        roteiro.write_text("\n".join(json.dumps(x) for x in seq2) + "\n")
+        subprocess.run([str(cli), "--data-dir", str(dados), "--project", str(projeto), "--save", "--compact", "run",
+                        str(roteiro)], capture_output=True, text=True, check=True)
+        exp = {"path": str(saida), "format": "h264", "audioCodec": "aac", "burnCaptions": bool(srt and queimar_legendas),
+               "bitrateMode": "crf", "crf": 18, "range": "custom", "startSeconds": 0, "endSeconds": duracao,
+               "wait": True}
+        r = subprocess.run([str(cli), "--data-dir", str(dados), "--project", str(projeto), "--compact", "exec",
+                            "file.exportMedia", json.dumps(exp)], capture_output=True, text=True, check=True)
+    return {"backend": "filmcraft", "cli": str(cli), "projeto": str(projeto), "intermediario": str(inter),
+            "exportacao": json.loads(r.stdout)}
+
+
+def montar(backend, **kw):
+    if backend == "ffmpeg":
+        return montar_ffmpeg(kw["padrao_quadros"], kw["trilha"], kw["ass"], kw["saida"], kw["duracao"], kw.get("fps", 24))
+    if backend == "filmcraft":
+        return montar_filmcraft(kw["padrao_quadros"], kw["trilha"], kw.get("srt"), kw["saida"], kw["duracao"],
+                                kw.get("fps", 24), kw.get("largura", 720), kw.get("altura", 1280), kw.get("cli"),
+                                kw.get("projeto"))
+    raise ValueError(f"backend de montagem desconhecido: {backend}")
+
+
+def limpar_quadros(pasta):
+    if Path(pasta).exists():
+        shutil.rmtree(pasta)
