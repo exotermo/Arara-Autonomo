@@ -76,7 +76,9 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 ### Fase 2 — aprovações Pombo
 - [x] Envio ao Pombo por fila opcional e desativado por padrão; callback HMAC v2, deduplicação por ID de entrega, verificação de tenant, integração, canal, contato, estado e versão.
 - [x] Teste integrado com Pombo simulado para tema, produto e link; assinatura e repetição testadas. `202` significa apenas enfileirado no Pombo.
-- [ ] Configurar rede, integração, contato autorizado e callback entre serviços; validar com dois números WhatsApp reais autorizados.
+- [x] Usuário validou `WEBHOOK_TEST` real do Pombo ao Arara, com Access e HMAC, retornando HTTP 202; não houve aprovação real pelo WhatsApp.
+- [ ] Configurar contato autorizado distinto e validar aprovação com dois números WhatsApp reais.
+- [x] Consultar solicitações de aprovação e vencimento efetivo pela API, sem alterar o estado.
 - [ ] Consultar status de entrega, reconciliar a lacuna de callbacks do Pombo, tratar expiração persistida, ajuste/revisão, erros e reenvio seguro. Não habilitar produção enquanto essas lacunas permanecerem.
 - [x] Testar sugestão fictícia aprovada e rejeitada, remetente não autorizado e decisão conflitante posterior com Pombo simulado.
 - [ ] Testar concorrência de decisões, falhas de rede, decisões expiradas e alterações de versão de ponta a ponta.

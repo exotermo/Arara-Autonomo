@@ -73,9 +73,9 @@ A rota aponta para `http://127.0.0.1:18085`, onde `python3 scripts/proxy-callbac
 Para teste manual, iniciar o proxy no Fedora em um terminal; em outro, executar `read -rsp 'Token do túnel dedicado: ' TUNNEL_TOKEN; echo; export TUNNEL_TOKEN; cloudflared tunnel --no-autoupdate run` e manter o terminal aberto. O token não entra nos argumentos nem no repositório; ambiente do processo continua acessível a processos autorizados do mesmo usuário. O token não deve ser compartilhado. O funcionamento completo depende de API Arara, credenciais e callback Pombo configurados; usar token de service auth próprio para o callback. As mudanças no emissor estão na branch `feature/arara-callback-access` do Pombo (commit `5f82b0f`) e ainda não foram implantadas no servidor. O Access é configurado pelo painel por webhook; a configuração global anterior foi removida.
 
 - [x] Proxy de caminho restrito e testes locais.
-- [ ] Criar túnel exclusivo e política Access; validar negação sem credenciais e rota.
-- [ ] Implantar a branch Pombo em ambiente de teste e configurar service token apenas para URL exata.
-- [ ] Configurar secret HMAC, tenant e integração no Arara e testar `WEBHOOK_TEST` real.
+- [x] Túnel exclusivo no Fedora e Access validados; requisição sem credenciais negada.
+- [x] Usuário implantou o Pombo e configurou o service token por webhook.
+- [x] Usuário informou entrega real `WEBHOOK_TEST` com HTTP 202 e estado DONE após configurar HMAC, tenant e integração.
 - [ ] Testar aprovações reais com contato diferente do número conectado e tratar reconciliação e indisponibilidade.
 
 

@@ -30,6 +30,19 @@ class ProjectController {
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return rows.getFirst();
     }
+    @GetMapping("/{id}/approvals")
+    Map<String,Object> approvals(@PathVariable UUID id) {
+        if (Boolean.FALSE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM content_project WHERE id=?)",Boolean.class,id)))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var items=db.queryForList("""
+            SELECT id,kind,status AS stored_status,
+              CASE WHEN status='PENDING' AND expires_at<=now() THEN 'EXPIRED' ELSE status END AS effective_status,
+              expires_at,decided_at,created_at,project_version
+            FROM approval_request WHERE project_id=? ORDER BY created_at DESC,id LIMIT 50
+            """,id);
+        return Map.of("projectId",id,"approvals",items,"limit",50);
+    }
+
     @PostMapping("/{id}/topic-approval") @ResponseStatus(HttpStatus.CREATED) @Transactional
     Map<String,Object> requestApproval(@PathVariable UUID id) {
         int changed = db.update("UPDATE content_project SET status='WAITING_TOPIC_APPROVAL',updated_at=now() WHERE id=? AND status='DRAFT'",id);

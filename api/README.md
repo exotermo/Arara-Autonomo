@@ -17,6 +17,7 @@ As rotas da API de projetos exigem `Authorization: Bearer <ARARA_API_TOKEN>`; o 
 
 - `POST /api/v1/projects` com JSON `{"topic":"..."}` cria rascunho.
 - `GET /api/v1/projects/{id}` consulta.
+- `GET /api/v1/projects/{id}/approvals` lista até 50 solicitações recentes e distingue o status persistido do status efetivo `EXPIRED` calculado pelo prazo. A consulta é somente leitura: vencimento não altera o projeto nem renova o pedido.
 - `POST /api/v1/projects/{id}/topic-approval` cria uma aprovação pendente e um job de notificação; só permite transição a partir de `DRAFT`.
 
 - `POST /api/v1/projects/{id}/candidate` após aprovar o tema: `{"name":"Pano","productUrl":"https://example.com/produto","sourceUrl":"https://example.com/lista","priceText":"R$ 19,90","availabilityText":"Em estoque"}`. Cria pedido de aprovação do produto.
