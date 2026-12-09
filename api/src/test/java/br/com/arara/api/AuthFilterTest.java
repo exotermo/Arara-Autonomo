@@ -14,4 +14,10 @@ class AuthFilterTest {
         assertEquals(401, response.getStatus());
     }
     @Test void rejectsShortToken() { assertThrows(IllegalArgumentException.class, () -> new AuthFilter("short")); }
+    @Test void healthIsExemptOnlyForGet() {
+        var filter=new AuthFilter("01234567890123456789012345678901");
+        assertTrue(filter.shouldNotFilter(new MockHttpServletRequest("GET","/healthz")));
+        assertFalse(filter.shouldNotFilter(new MockHttpServletRequest("POST","/healthz")));
+        assertFalse(filter.shouldNotFilter(new MockHttpServletRequest("GET","/api/v1/projects")));
+    }
 }

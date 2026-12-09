@@ -1,17 +1,35 @@
 # API Arara — marco inicial
 
-Java 21, Spring Boot e PostgreSQL. Cria projeto, candidato e link informado manualmente; cada etapa solicita aprovação e registra auditoria. A fila pode notificar o Pombo e receber callbacks assinados. A integração está **desativada por padrão e foi testada apenas com Pombo simulado**; não conectar a contas reais até validar permissões, rede e operação.
+Java 21, Spring Boot e PostgreSQL. Cria projeto, candidato e link informado manualmente; cada etapa solicita aprovação e registra auditoria. A fila pode notificar o Pombo e receber callbacks assinados. O envio está **desativado por padrão**; o usuário validou um WEBHOOK_TEST real, enquanto aprovações completas com WhatsApp real ainda precisam de validação.
 
-## Executar localmente
+## Executar com Docker no Fedora
 
-Na raiz, ative Java 21 com `sdk env`. Defina `ARARA_DATABASE_PASSWORD` e `ARARA_API_TOKEN` (este com pelo menos 32 caracteres) em variáveis privadas no seu terminal; não salve ou imprima segredos. Use credenciais exclusivas de desenvolvimento. Em seguida:
+Na raiz do projeto, crie `.env` a partir de `.env.example`, proteja com `chmod 600` e preencha senha do banco existente, token local da API e dados do webhook. O secret HMAC, tenant e integração permitem o `WEBHOOK_TEST`; canal e contato são necessários para respostas reais. O envio ao Pombo continua desligado enquanto `ARARA_POMBO_OUTBOUND_ENABLED=false`. Valores existentes no ambiente do terminal têm prioridade sobre `.env` no Compose; use um terminal novo ou remova variáveis antigas antes de iniciar.
+
+Se API e proxy foram iniciados manualmente, interrompa cada um nos respectivos terminais antes de ocupar suas portas com Docker. Para manter a mesma base já criada pelo usuário, use sempre o projeto `arara-dev`:
 
 ```bash
-docker compose -p arara-dev up -d
-mvn -f api/pom.xml spring-boot:run
+docker compose -p arara-dev --profile callback up -d --build
+docker compose -p arara-dev --profile callback ps
+docker compose -p arara-dev --profile callback logs -f api callback-proxy
 ```
 
-PostgreSQL escuta somente em `127.0.0.1:55432` e a API em `127.0.0.1:8085`. Flyway cria as tabelas na primeira partida. Variáveis `ARARA_DATABASE_URL`, `ARARA_DATABASE_USER` e `ARARA_PORT` podem ajustar os padrões. Não reutilize o banco do Pombo. `docker compose -p arara-dev stop` interrompe o banco preservando o volume; **não use `down -v` em dados que queira preservar**.
+A API fica em `127.0.0.1:8085`, o proxy opcional em `127.0.0.1:18085` e o PostgreSQL em `127.0.0.1:55432`. O proxy usa rede do host Linux para alcançar a API sem abrir uma porta na LAN; o tunnel cloudflared do Fedora é outro contêiner e continua independente. A API só aceita conexões pelo mapeamento loopback, e o `GET /healthz` local verifica a conexão ao banco. Outras rotas exigem token, exceto o callback HMAC.
+
+A API, o PostgreSQL e o proxy usam `restart: unless-stopped`; depois de criados, voltam com o serviço Docker no boot, exceto quando parados manualmente. O Docker deve estar habilitado no sistema. A API aguarda a porta do banco na inicialização; se o banco não estiver saudável, o endpoint de saúde falha. `depends_on` só ordena a primeira subida pelo Compose. O container do cloudflared deve estar com sua própria política de reinício e token configurados. Teste o callback real depois da troca; não há garantia de entrega enquanto qualquer componente estiver indisponível.
+
+Comandos operacionais (todos com o mesmo projeto `arara-dev`):
+
+```bash
+docker compose -p arara-dev --profile callback ps
+docker compose -p arara-dev --profile callback restart api
+docker compose -p arara-dev --profile callback restart callback-proxy
+docker compose -p arara-dev --profile callback stop api callback-proxy
+```
+
+`stop` manual impede o reinício automático desses contêineres até um novo `up` ou `start`. O volume existente `arara-dev_arara_postgres` é preservado; não use `down -v`. Trocar `ARARA_DATABASE_PASSWORD` no `.env` não altera a senha já gravada no volume. As migrações executam no boot: a V6 pode encurtar prazos de pedidos pendentes. Faça backup antes de migrar dados que deseja manter. Segredos do `.env` também ficam acessíveis a administradores do Docker por inspeção de contêiner.
+
+Para rodar a API no host para desenvolvimento, defina as mesmas variáveis no terminal e use `mvn -f api/pom.xml spring-boot:run`, deixando as portas livres. Não rode as duas instâncias simultaneamente. Smoke isolado com Docker: `python3 api/tests/docker_smoke.py` (usa nome e volume aleatórios, remove-os ao terminar e não usa o banco arara-dev).
 
 As rotas da API de projetos exigem `Authorization: Bearer <ARARA_API_TOKEN>`; o callback do Pombo usa validação HMAC própria. Contrato inicial:
 
@@ -23,13 +41,13 @@ As rotas da API de projetos exigem `Authorization: Bearer <ARARA_API_TOKEN>`; o 
 - `POST /api/v1/projects/{id}/candidate` após aprovar o tema: `{"name":"Pano","productUrl":"https://example.com/produto","sourceUrl":"https://example.com/lista","priceText":"R$ 19,90","availabilityText":"Em estoque"}`. Cria pedido de aprovação do produto.
 - `POST /api/v1/projects/{id}/affiliate-link` após aprovar o produto: `{"url":"https://example.com/afiliado"}`. Registra o link informado manualmente e cria pedido de aprovação do link. Validar o destino, produto, programa e atribuição é tarefa humana; HTTPS não comprova que um link é afiliado.
 
-`QUEUED_NOT_DELIVERED` significa apenas que o trabalho foi persistido. O worker, quando ativado, envia ao Pombo com chave idempotente; HTTP 202 significa aceito em fila, não entregue. Até agora não há consulta do status final nem reconciliação da falha conhecida de callback do Pombo; notificações podem falhar, e não existe painel nem reenvio administrativo. Expirações são recusadas no callback, mas não são atualizadas automaticamente no banco; solicite intervenção. Não habilite em produção até resolver e testar essas limitações. O endereço loopback e token único são para desenvolvimento local; revisar segurança antes de expor serviços à VM ou a outras máquinas.
+`QUEUED_NOT_DELIVERED` significa apenas que o trabalho foi persistido. O worker, quando ativado, envia ao Pombo com chave idempotente; HTTP 202 significa aceito em fila, não entregue. Até agora não há consulta do status final nem reconciliação da falha conhecida de callback do Pombo; notificações podem falhar, e não existe painel nem reenvio administrativo. O agendador registra expirações no banco e o callback também verifica o prazo. Não habilite em produção até resolver e testar essas limitações. O endereço loopback e token único são para desenvolvimento local; revisar segurança antes de expor serviços à VM ou a outras máquinas.
 
 Testes unitários: `mvn -f api/pom.xml test`. A integração com PostgreSQL e Pombo simulado foi exercitada localmente; ainda faltam testes de falhas, concorrência e WhatsApp real.
 
 ## Pombo: configuração de laboratório
 
-Manter `ARARA_POMBO_OUTBOUND_ENABLED` ausente ou `false` para não enviar mensagens. O endpoint `POST /api/v1/pombo/webhook` só aceita callbacks HMAC v2 com configurações obrigatórias `POMBO_WEBHOOK_SECRET`, `POMBO_TENANT_ID`, `POMBO_INTEGRATION_ID`, `POMBO_CHANNEL_ID` e `POMBO_OPERATOR_CONTACT_ID`. O evento v2 `WEBHOOK_TEST` é aceito após validação de assinatura, tenant e integração, sem alterar aprovações; contato e canal são exigidos para mensagens reais. A aprovação é uma mensagem exata `APROVAR <UUID>` ou `REJEITAR <UUID>` de contato autorizado. Esta versão não implementa ajuste nem renovação.
+Manter `ARARA_POMBO_OUTBOUND_ENABLED` ausente ou `false` para não enviar mensagens. O endpoint `POST /api/v1/pombo/webhook` só aceita callbacks HMAC v2 com configurações obrigatórias `POMBO_WEBHOOK_SECRET`, `POMBO_TENANT_ID`, `POMBO_INTEGRATION_ID`, `POMBO_CHANNEL_ID` e `POMBO_OPERATOR_CONTACT_ID`. O evento v2 `WEBHOOK_TEST` é aceito após validação de assinatura, tenant e integração, sem alterar aprovações; contato e canal são exigidos para mensagens reais. A aprovação é uma mensagem exata `APROVAR <UUID>` ou `REJEITAR <UUID>` de contato autorizado. A renovação está disponível pela API autenticada; ajuste pelo WhatsApp ainda não está implementado.
 
 Para ativar o worker em teste, configurar também `ARARA_POMBO_OUTBOUND_ENABLED=true`, `POMBO_BASE_URL`, `POMBO_CLIENT_ID`, `POMBO_CLIENT_SECRET` e `POMBO_OPERATOR_PHONE` no ambiente privado. A URL precisa estar acessível à API, e o callback precisa ser acessível do Pombo; `127.0.0.1` dentro do contêiner do Pombo não significa o host. Use rede privada e controle de acesso, HTTPS onde aplicável; não exponha a API à internet. O Pombo aceita somente contatos e permissões configurados. Os IDs e segredos devem ser obtidos conforme seu guia oficial e nunca registrados no Git. O token de API é único e local, inadequado para exposição pública.
 

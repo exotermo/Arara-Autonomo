@@ -2,11 +2,14 @@
 """Porta loopback exclusiva para callbacks assinados; não valida HMAC (API valida)."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import http.client
+import os
 import socket
 
 PATH = '/api/v1/pombo/webhook'
 HEADERS = ('Content-Type', 'X-Webhook-Timestamp', 'X-Webhook-Id', 'X-Signature')
 LIMIT = 65536
+UPSTREAM_PORT = int(os.environ.get('ARARA_API_HOST_PORT', '8085'))
+LISTEN_PORT = int(os.environ.get('ARARA_CALLBACK_PROXY_PORT', '18085'))
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
@@ -41,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(body) != length:
                 return self.respond(400)
             headers = {name: self.headers[name] for name in HEADERS}
-            upstream = http.client.HTTPConnection('127.0.0.1', 8085, timeout=10)
+            upstream = http.client.HTTPConnection('127.0.0.1', UPSTREAM_PORT, timeout=10)
             try:
                 upstream.request('POST', PATH, body=body, headers=headers)
                 result = upstream.getresponse()
@@ -60,8 +63,10 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
 if __name__ == '__main__':
-    server = Server(('127.0.0.1', 18085), Handler)
-    print('Proxy de callback ativo em 127.0.0.1:18085', flush=True)
+    if not (1 <= LISTEN_PORT <= 65535 and 1 <= UPSTREAM_PORT <= 65535):
+        raise SystemExit('Porta inválida')
+    server = Server(('127.0.0.1', LISTEN_PORT), Handler)
+    print(f'Proxy de callback ativo em 127.0.0.1:{LISTEN_PORT}', flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -19,7 +19,8 @@ class AuthFilter extends OncePerRequestFilter {
         expected = ("Bearer " + token).getBytes(StandardCharsets.UTF_8);
     }
     @Override protected boolean shouldNotFilter(HttpServletRequest request) {
-        return "POST".equals(request.getMethod()) && "/api/v1/pombo/webhook".equals(request.getRequestURI());
+        return ("POST".equals(request.getMethod()) && "/api/v1/pombo/webhook".equals(request.getRequestURI())) ||
+            ("GET".equals(request.getMethod()) && "/healthz".equals(request.getRequestURI()));
     }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
         String actual = request.getHeader("Authorization");

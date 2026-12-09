@@ -67,7 +67,7 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [ ] Criar VM por último; definir disco, rede, quarentena, backup e restauração; validar isolamento e GPU no host.
 
 ### Fase 1 — API, estado e fila
-- [x] API Java 21, PostgreSQL separado, migrations V1–V3, token local, projeto/tema/candidato/link manual e auditoria inicial.
+- [x] API Java 21 e PostgreSQL no Compose, com reinício automático configurado e proxy opcional; token local, migrations e auditoria. Testados em projeto Docker descartável; migração da instância do usuário ainda depende de configurar `.env` e iniciar os contêineres.
 - [x] Job de notificação em PostgreSQL com reserva por lease, limite de tentativas e chave idempotente; criação do job transacional com pedido de aprovação.
 - [x] Testes Java e teste de integração local com PostgreSQL, transição inválida e repetição em cenário simulado.
 - [ ] Completar autenticação/autorização por identidade, controle de acesso entre serviços e canal seguro para VM; adotar Cloudflare Zero Trust conforme [roteiro Pombo](cloudflare-pombo.md).

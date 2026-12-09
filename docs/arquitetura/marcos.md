@@ -38,3 +38,5 @@ O override do Pombo foi atualizado para o commit `5f82b0f`; a migração 18 foi 
 Marco `marco-024-consulta-aprovacoes`: registro do callback real de teste e consulta de vencimento efetivo; validado em PostgreSQL isolado, sem renovação automática.
 
 Marco `marco-025-prazo-10h`: prazo máximo de dez horas, expiração auditada e renovação idempotente via API, com revisão explícita para produto/link; testes com PostgreSQL isolado e Pombo fictício. A V6 encurta pedidos antigos pendentes; renovação e aviso de vencimento pelo WhatsApp continuam pendentes.
+
+Marco `marco-026-api-docker`: API, PostgreSQL e proxy opcional no Compose com reinício e teste de callback em projeto descartável; migração da instância do usuário ainda pendente.

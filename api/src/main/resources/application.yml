@@ -1,5 +1,5 @@
 server:
-  address: 127.0.0.1
+  address: ${ARARA_BIND_ADDRESS:127.0.0.1}
   port: ${ARARA_PORT:8085}
 spring:
   datasource:
