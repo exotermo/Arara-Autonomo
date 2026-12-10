@@ -11,7 +11,7 @@ from .base import empty, fcurves, link_new, loc
 
 
 class Camera:
-    def __init__(self, tempo, lente=40, fstop=4.0, nome="camera"):
+    def __init__(self, tempo, lente=40, fstop=4.0, nome="camera", planos=None):
         self.F = tempo.F
         self.alvo_cam = empty("alvo_camera")
         self.data = bpy.data.cameras.new(nome)
@@ -28,6 +28,7 @@ class Camera:
         self.foco = empty("foco_camera")
         self.data.dof.focus_object = self.foco
         self._tremores = []
+        self.planos = dict(planos or {})
 
     def pose(self, seg, posicao, alvo, foco=None):
         fr = self.F(seg)
@@ -76,6 +77,20 @@ class Camera:
         """Tremidinha curta (impacto), como na v3."""
         for k, d in enumerate(deslocamentos):
             loc(self.tremor_obj, self.F(seg) + k, 0, 0, d)
+
+    def plano(self, seg, plano, corte=True):
+        """Aplica um plano com nome (de `self.planos`, vindo do preset do cenário) ou um dict
+        {"posicao", "alvo", "lente", "foco"?}. corte=True faz corte seco (a partir do 2º plano)."""
+        if isinstance(plano, str):
+            if plano not in self.planos:
+                raise KeyError(f"plano '{plano}' inexistente; há {sorted(self.planos)}")
+            plano = self.planos[plano]
+        anim = self.obj.animation_data is not None and self.obj.animation_data.action is not None
+        (self.corte if corte and anim else self.pose)(seg, plano["posicao"], plano["alvo"], plano.get("foco"))
+        if "lente" in plano:
+            if anim and corte:
+                self.data.keyframe_insert("lens", frame=self.F(seg) - 1)
+            self.lente(seg, plano["lente"])
 
 
 def mirar(obj, alvo):

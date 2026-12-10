@@ -123,6 +123,14 @@ def prim(kind, name, mat, location=(0, 0, 0), scale=(1, 1, 1), rotation=(0, 0, 0
     return o
 
 
+
+def peca(kind, name, mat, location=(0, 0, 0), scale=(1, 1, 1), rotation=(0, 0, 0), parent=None, **kw):
+    """Como prim, mas a escala vale nos eixos da PRÓPRIA peça (raio, raio, meia-altura de um cilindro)
+    e a rotação fica no objeto. Use quando há rotação com escala não uniforme (rodas, botões, hastes)."""
+    o = prim(kind, name, mat, location, scale, parent=parent, **kw)
+    o.rotation_euler = [math.radians(a) for a in rotation]
+    return o
+
 def bevel(o, width=0.01, segments=3):
     m = o.modifiers.new("chanfro", "BEVEL")
     m.width = width

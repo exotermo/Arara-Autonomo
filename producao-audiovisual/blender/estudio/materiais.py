@@ -276,3 +276,57 @@ def vidro(nome="vidro", alpha=0.22):
     m.surface_render_method = "BLENDED"
     m.use_transparency_overlap = True
     return m
+
+
+def mat_azulejo(nome, cor, rejunte=(0.82, 0.82, 0.8), escala=8.0, rough=0.32, eixo="XZ"):
+    """Azulejo quadrado com rejunte (textura de tijolo com deslocamento zero) e brilho de esmalte."""
+    m = principled(nome, cor, rough, coat=0.12)
+    n, l, b = nos(m)
+    tc = n.new("ShaderNodeTexCoord")
+    sep = n.new("ShaderNodeSeparateXYZ")
+    comb = n.new("ShaderNodeCombineXYZ")
+    l.new(tc.outputs["Object"], sep.inputs[0])
+    # parede no plano XZ (fundo) ou YZ (lateral): usa os dois eixos que variam
+    a, c = {"XZ": ("X", "Z"), "YZ": ("Y", "Z"), "XY": ("X", "Y")}[eixo]
+    l.new(sep.outputs[a], comb.inputs["X"])
+    l.new(sep.outputs[c], comb.inputs["Y"])
+    br = n.new("ShaderNodeTexBrick")
+    br.offset = 0.0
+    br.inputs["Scale"].default_value = escala
+    br.inputs["Mortar Size"].default_value = 0.012
+    br.inputs["Brick Width"].default_value = 1.0
+    br.inputs["Row Height"].default_value = 1.0
+    br.inputs["Color1"].default_value = (*cor, 1)
+    br.inputs["Color2"].default_value = (*[min(1.0, v * 0.96) for v in cor], 1)
+    br.inputs["Mortar"].default_value = (*rejunte, 1)
+    l.new(comb.outputs[0], br.inputs["Vector"])
+    l.new(br.outputs["Color"], b.inputs["Base Color"])
+    bp = n.new("ShaderNodeBump")
+    bp.inputs["Strength"].default_value = 0.3
+    bp.invert = True
+    l.new(br.outputs["Fac"], bp.inputs["Height"])
+    l.new(bp.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+def mat_ruido_cor(nome, cor_a, cor_b, escala=6.0, rough=0.8, relevo=0.2):
+    """Duas cores misturadas por ruído (grama, cimento, terra, casca)."""
+    m = principled(nome, cor_a, rough)
+    n, l, b = nos(m)
+    tc = n.new("ShaderNodeTexCoord")
+    rz = n.new("ShaderNodeTexNoise")
+    rz.inputs["Scale"].default_value = escala
+    rz.inputs["Detail"].default_value = 6.0
+    l.new(tc.outputs["Object"], rz.inputs["Vector"])
+    mix = n.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.inputs["A"].default_value = (*cor_a, 1)
+    mix.inputs["B"].default_value = (*cor_b, 1)
+    l.new(rz.outputs["Fac"], mix.inputs["Factor"])
+    l.new(mix.outputs["Result"], b.inputs["Base Color"])
+    if relevo:
+        bp = n.new("ShaderNodeBump")
+        bp.inputs["Strength"].default_value = relevo
+        l.new(rz.outputs["Fac"], bp.inputs["Height"])
+        l.new(bp.outputs["Normal"], b.inputs["Normal"])
+    return m

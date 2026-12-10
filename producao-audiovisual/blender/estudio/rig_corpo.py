@@ -618,10 +618,18 @@ def _avental(p):
     alca = prim("torus", "avental_alca", M["avental_tira"], (0, -0.04, 0.47), (1.0, 0.95, 1.0), parent=q,
                 rotation=(-28, 0, 0), major_radius=0.1, minor_radius=0.007)
     _pai_osso(alca, rig, "peito")
-    faixa = prim("torus", "avental_faixa", M["avental_tira"], (0, 0, z_cintura), (1.0, 0.75, 1.0), parent=q,
-                 major_radius=0.212, minor_radius=0.008)
+    # a faixa acompanha a seção real do tronco na cintura (o tronco muda com o figurino)
+    bpy.context.view_layer.update()
+    m = q.matrix_world.inverted() @ tr.matrix_world
+    sec = [m @ v.co for v in tr.data.vertices]
+    sec = [c for c in sec if abs(c.z - z_cintura) < 0.03] or [Vector((0.212, 0.159, 0)), Vector((-0.212, -0.159, 0))]
+    cx, cy = (max(c.x for c in sec) + min(c.x for c in sec)) / 2, (max(c.y for c in sec) + min(c.y for c in sec)) / 2
+    rx = (max(c.x for c in sec) - min(c.x for c in sec)) / 2 + 0.01
+    ry = (max(c.y for c in sec) - min(c.y for c in sec)) / 2 + 0.01
+    faixa = prim("torus", "avental_faixa", M["avental_tira"], (cx, cy, z_cintura), (rx / 0.212, ry / 0.212, 1.0),
+                 parent=q, major_radius=0.212, minor_radius=0.008)
     _pai_osso(faixa, rig, "coluna_1")
     for k, sx in enumerate((-1, 1)):
-        laco = prim("sphere", f"avental_laco_{k}", M["avental_tira"], (0.035 * sx, 0.165, z_cintura),
+        laco = prim("sphere", f"avental_laco_{k}", M["avental_tira"], (cx + 0.035 * sx, cy + ry + 0.004, z_cintura),
                     (0.035, 0.012, 0.022), parent=q, rotation=(0, 25 * sx, 0))
         _pai_osso(laco, rig, "coluna_1")

@@ -169,7 +169,15 @@ def apontar_para(p, lado, seg, ponto, alcance=0.44):
 @acao("mostrar_produto", "maos", "Segura o produto diante do peito com a frente (-Y do objeto) virada para a câmera.",
       None, {"obj": "objeto (raiz do produto)", "seg": "s", "camera": "posição (mundo)", "lado": "d",
              "distancia": 0.34})
-def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.34, altura=1.18):
+def _meio_z(obj):
+    """Meia altura do objeto (com os filhos) no espaço dele: o ativo tem origem na base."""
+    inv = obj.matrix_world.inverted()
+    zs = [(inv @ (o.matrix_world @ Vector(c))).z for o in [obj, *obj.children_recursive] if o.type == "MESH"
+          for c in o.bound_box]
+    return (min(zs) + max(zs)) / 2 if zs else 0.0
+
+
+def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.34, altura=1.12):
     """O objeto é posicionado no MUNDO (sem pai) e a mão vai até a borda dele. A pose atual do
     objeto é chaveada 8 quadros antes (ele sai de onde estava, sem 'vazar' para trás)."""
     fr0 = p.t.F(seg) - 8
@@ -187,8 +195,9 @@ def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.34, altura=1.18):
     z = (z - y * z.dot(y)).normalized()
     x = y.cross(z)
     fr = p.t.F(seg)
-    obj.location = pos
-    obj.rotation_euler = Matrix((x, y, z)).transposed().to_euler("XYZ")
+    rot = Matrix((x, y, z)).transposed()
+    obj.location = pos - rot @ Vector((0, 0, _meio_z(obj)))     # o MEIO do objeto fica diante do peito
+    obj.rotation_euler = rot.to_euler("XYZ")
     obj.keyframe_insert("location", frame=fr)
     obj.keyframe_insert("rotation_euler", frame=fr)
     inv = p.raiz.matrix_world.inverted()
