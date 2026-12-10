@@ -1,0 +1,500 @@
+{
+ "versao": 1,
+ "convencao": "origem no centro da base, frente para -Y, metros; âncoras em coordenadas locais",
+ "uso": "acervo.construir(nome, M, pos=(x,y,z), rot_z=graus, **params) ou acervo.montar_cenario(spec, M)",
+ "ativos": [
+  {
+   "nome": "quarto_noite",
+   "categoria": "comodo",
+   "descricao": "Quarto à noite: piso de tacos, parede do fundo (y=1,25) com janela, céu, lua e estrelas, cortinas roxas, parede lateral esquerda (x=-1,75) com tomada a 0,30 m, rodapés. Sem móveis.",
+   "dims": [
+    8.0,
+    4.0,
+    4.0
+   ],
+   "ancoras": {
+    "tomada": [
+     -1.749,
+     0.55,
+     0.3
+    ],
+    "parede_fundo": [
+     0.0,
+     1.25,
+     0.0
+    ],
+    "parede_esq": [
+     -1.75,
+     0.0,
+     0.0
+    ]
+   },
+   "params": {},
+   "medido": [
+    8.0,
+    8.0,
+    4.1
+   ]
+  },
+  {
+   "nome": "sala_dia",
+   "categoria": "comodo",
+   "descricao": "Sala diurna da v3: parede laranja (y=1,6) com lambri, janela com morros, prateleira com livros e vasinho, quadro, vaso de chão. Sem mesa (use o ativo 'mesa').",
+   "dims": [
+    10.0,
+    5.0,
+    4.0
+   ],
+   "ancoras": {
+    "parede_fundo": [
+     0.0,
+     1.6,
+     0.0
+    ]
+   },
+   "params": {},
+   "medido": [
+    10.0,
+    10.0,
+    4.11
+   ]
+  },
+  {
+   "nome": "abajur",
+   "categoria": "decoracao",
+   "descricao": "Abajur de mesa (base turquesa, cúpula laranja emissiva) com luz pontual quente.",
+   "dims": [
+    0.24,
+    0.24,
+    0.38
+   ],
+   "ancoras": {
+    "cupula": [
+     0.0,
+     0.0,
+     0.31
+    ]
+   },
+   "params": {
+    "luz": true,
+    "energia": 35
+   },
+   "medido": [
+    0.24,
+    0.24,
+    0.38
+   ]
+  },
+  {
+   "nome": "pilha_livros",
+   "categoria": "decoracao",
+   "descricao": "Livros deitados empilhados (capas lisas, sem texto).",
+   "dims": [
+    0.16,
+    0.12,
+    0.06
+   ],
+   "ancoras": {
+    "topo": [
+     0.0,
+     0.0,
+     0.058
+    ]
+   },
+   "params": {
+    "cores": [
+     "livro_q1",
+     "livro_q2"
+    ]
+   },
+   "medido": [
+    0.18,
+    0.135,
+    0.058
+   ]
+  },
+  {
+   "nome": "quadro_abstrato",
+   "categoria": "decoracao",
+   "descricao": "Quadro de parede sem texto (céu noturno e lua). Origem no centro do verso, encostado na parede; frente para −Y.",
+   "dims": [
+    0.52,
+    0.05,
+    0.38
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.52,
+    0.054,
+    0.38
+   ]
+  },
+  {
+   "nome": "suculenta",
+   "categoria": "decoracao",
+   "descricao": "Vasinho branco de mesa com suculenta (6 folhas).",
+   "dims": [
+    0.1,
+    0.1,
+    0.14
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.09,
+    0.09,
+    0.134
+   ]
+  },
+  {
+   "nome": "tapete_redondo",
+   "categoria": "decoracao",
+   "descricao": "Tapete oval xadrez turquesa.",
+   "dims": [
+    0.84,
+    1.2,
+    0.012
+   ],
+   "ancoras": {},
+   "params": {
+    "rx": 0.42,
+    "ry": 0.6
+   },
+   "medido": [
+    0.84,
+    1.2,
+    0.012
+   ]
+  },
+  {
+   "nome": "vaso_planta",
+   "categoria": "decoracao",
+   "descricao": "Vaso cilíndrico de chão com folhagem alongada (planta de canto).",
+   "dims": [
+    0.4,
+    0.4,
+    0.8
+   ],
+   "ancoras": {},
+   "params": {
+    "raio": 0.14,
+    "altura": 0.34,
+    "folhas": 9,
+    "anel": [
+     0.1,
+     0.08
+    ],
+    "folha": [
+     0.06,
+     0.06,
+     0.2
+    ],
+    "z_folha": 0.55,
+    "var_z": 0.12,
+    "passo": 5,
+    "mat_vaso": "vaso_q",
+    "mat_folha": "planta_q",
+    "prefixo": "q"
+   },
+   "medido": [
+    0.313,
+    0.28,
+    0.868
+   ]
+  },
+  {
+   "nome": "cabo_enrolado",
+   "categoria": "eletronicos",
+   "descricao": "Cabo trançado turquesa enrolado em espiral (plano de produto).",
+   "dims": [
+    0.15,
+    0.15,
+    0.01
+   ],
+   "ancoras": {},
+   "params": {
+    "raio": 0.07,
+    "voltas": 6,
+    "plana": true
+   },
+   "medido": [
+    0.144,
+    0.14,
+    0.012
+   ]
+  },
+  {
+   "nome": "carregador",
+   "categoria": "eletronicos",
+   "descricao": "Fonte de tomada branca com pinos; origem na face dos pinos (−Y).",
+   "dims": [
+    0.042,
+    0.05,
+    0.042
+   ],
+   "ancoras": {
+    "saida_cabo": [
+     0.0,
+     0.046,
+     0.0
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.042,
+    0.052,
+    0.042
+   ]
+  },
+  {
+   "nome": "celular",
+   "categoria": "eletronicos",
+   "descricao": "Celular genérico 8,5 x 17 cm, capinha coral; tela com ícone de bateria ('baixa' vermelha ou 'carregando' verde). deitado=True: tela para cima, apoiado na mesa.",
+   "dims": [
+    0.085,
+    0.17,
+    0.012
+   ],
+   "ancoras": {},
+   "params": {
+    "estado": "baixa",
+    "deitado": true,
+    "luz_tela": true
+   },
+   "medido": [
+    0.085,
+    0.183,
+    0.04
+   ]
+  },
+  {
+   "nome": "tomada",
+   "categoria": "eletronicos",
+   "descricao": "Tomada de parede genérica (espelho branco, dois furos). Face para −Y: encoste a origem na parede e gire com rot.",
+   "dims": [
+    0.08,
+    0.01,
+    0.12
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.08,
+    0.016,
+    0.12
+   ]
+  },
+  {
+   "nome": "cama_solteiro",
+   "categoria": "moveis",
+   "descricao": "Cama de solteiro de madeira com colchão, lençol, cabeceira com friso e peseira baixa.",
+   "dims": [
+    0.95,
+    2.07,
+    0.95
+   ],
+   "ancoras": {
+    "colchao": [
+     0.0,
+     0.0,
+     0.5
+    ],
+    "travesseiro": [
+     0.0,
+     0.78,
+     0.555
+    ],
+    "borda_esq": [
+     -0.475,
+     0.0,
+     0.5
+    ],
+    "borda_dir": [
+     0.475,
+     0.0,
+     0.5
+    ]
+   },
+   "params": {
+    "largura": 0.95,
+    "comprimento": 2.0,
+    "colchao_z": 0.5,
+    "cabeceira_z": 0.95
+   },
+   "medido": [
+    0.95,
+    2.07,
+    0.95
+   ]
+  },
+  {
+   "nome": "criado_mudo",
+   "categoria": "moveis",
+   "descricao": "Criado-mudo de madeira com uma gaveta e puxador metálico.",
+   "dims": [
+    0.4,
+    0.43,
+    0.55
+   ],
+   "ancoras": {
+    "tampo": [
+     0.0,
+     0.0,
+     0.55
+    ]
+   },
+   "params": {
+    "largura": 0.4,
+    "prof": 0.4,
+    "altura": 0.55
+   },
+   "medido": [
+    0.4,
+    0.437,
+    0.55
+   ]
+  },
+  {
+   "nome": "mesa",
+   "categoria": "moveis",
+   "descricao": "Mesa de madeira da v3 (tampo 1,32 x 0,76 m), pernas torneadas.",
+   "dims": [
+    1.32,
+    0.76,
+    0.76
+   ],
+   "ancoras": {
+    "tampo": [
+     0.0,
+     0.0,
+     0.76
+    ]
+   },
+   "params": {
+    "altura": 0.76,
+    "mx": 0.66,
+    "my": 0.38
+   },
+   "medido": [
+    1.32,
+    0.76,
+    0.76
+   ]
+  },
+  {
+   "nome": "cobertor",
+   "categoria": "textil",
+   "descricao": "Cobertor xadrez que cobre um retângulo e cai pelas bordas; origem no centro, z = topo do apoio (ex.: âncora 'colchao' da cama).",
+   "dims": [
+    1.25,
+    1.5,
+    0.05
+   ],
+   "ancoras": {},
+   "params": {
+    "largura": 0.93,
+    "comprimento": 1.2,
+    "sobra": 0.16
+   },
+   "medido": [
+    1.281,
+    1.544,
+    0.384
+   ]
+  },
+  {
+   "nome": "meia",
+   "categoria": "textil",
+   "descricao": "Meia largada no chão (xadrez amarelo/azul).",
+   "dims": [
+    0.18,
+    0.07,
+    0.04
+   ],
+   "ancoras": {},
+   "params": {
+    "prefixo": "meia_chao"
+   },
+   "medido": [
+    0.18,
+    0.07,
+    0.04
+   ]
+  },
+  {
+   "nome": "travesseiro",
+   "categoria": "textil",
+   "descricao": "Travesseiro fofo amarelo-claro (elipsoide).",
+   "dims": [
+    0.6,
+    0.38,
+    0.12
+   ],
+   "ancoras": {},
+   "params": {
+    "escala": [
+     0.3,
+     0.19,
+     0.06
+    ]
+   },
+   "medido": [
+    0.6,
+    0.38,
+    0.12
+   ]
+  },
+  {
+   "nome": "copo",
+   "categoria": "utensilios",
+   "descricao": "Copo de vidro liso, aberto em cima.",
+   "dims": [
+    0.075,
+    0.075,
+    0.12
+   ],
+   "ancoras": {
+    "boca": [
+     0.0,
+     0.0,
+     0.12
+    ]
+   },
+   "params": {
+    "raio": 0.035,
+    "altura": 0.12
+   },
+   "medido": [
+    0.07,
+    0.07,
+    0.12
+   ]
+  },
+  {
+   "nome": "xicara",
+   "categoria": "utensilios",
+   "descricao": "Xícara de cerâmica com alça, sobre pires branco.",
+   "dims": [
+    0.15,
+    0.15,
+    0.08
+   ],
+   "ancoras": {
+    "boca": [
+     0.0,
+     0.0,
+     0.078
+    ]
+   },
+   "params": {
+    "cor": "ceramica_cor"
+   },
+   "medido": [
+    0.15,
+    0.15,
+    0.079
+   ]
+  }
+ ]
+}
