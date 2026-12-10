@@ -10,16 +10,30 @@ p = Protagonista(M, T, figurino="social")                # rig completo sempre
 p = Protagonista(M, T, figurino="camiseta_bermuda", avental=True, raiz=(0.4, 0.2, 0))
 ```
 
-## Nome (a escolher)
+## Nome: apelido por episódio
 
-| Sugestão | Fonemas no Kokoro `pm_santa` | Observação |
-|---|---|---|
-| **Dinho** | `/dʒˈiɲʊ/` | Pronúncia certa sem ajuste. Curto, simpático. |
-| **Beto** | `/bˈɛtʊ/` | Pronúncia certa sem ajuste ("Béto"). |
-| **Juca** | `/ʒˈukæ/` | O "a" final sai aberto demais; precisa de `"pronuncia": {"Juca": "ʒˈukɐ"}` no pacote. |
+Ele não tem nome fixo. Cada episódio o apresenta com um apelido cômico, de preferência ligado ao
+produto ou à situação: "Encosto de Air Fryer" no episódio da air fryer, "Tranca-Rua do Wi-Fi" no do
+roteador. A lista aprovada fica em `elenco/apelidos.json`, com:
 
-Para ouvir: `elenco/nomes/{Dinho,Beto,Juca}.wav`, com a frase "Oi, eu sou o ___. E o meu cabo é curto demais!".
-Esses arquivos ficam fora do Git. Até a escolha, o código usa o nome "protagonista".
+- `artigo`: "o" ou "a", para a narração ("a Alma Penada do Serasa", "o Encosto de Air Fryer");
+- `pronuncia`: ajuste de fonemas para o Kokoro `pm_santa`, copiado para o campo `pronuncia` do pacote;
+- `tema` e `cenario`: o produto e o preset que combinam com o apelido, quando há;
+- `cautela`: o que confirmar antes de usar (marca registrada, referência religiosa).
+
+Apelidos novos seguem o mesmo molde: entidade assombrada ou bicho folclórico + "do/de" + um diminutivo,
+um lugar ou um objeto do cotidiano. Números vão por extenso ("Oito Minutos"), porque o Kokoro exige.
+
+Pronúncia testada com a frase "Prazer, ___!" (arquivos em `elenco/apelidos/`, fora do Git):
+
+| Apelido | Ajuste |
+|---|---|
+| Encosto de Air Fryer | `Air` → `ˈɛɾ`, `Fryer` → `fɾˈajeɾ` (sem ajuste sai "a-ír frier") |
+| Tranca-Rua do Wi-Fi | `Wi-Fi` → `wˌajfˈaj` (sem ajuste sai "uífi") |
+| Assombração do Bluetooth | `Bluetooth` → `blutˈutʃi` (sem ajuste sai "blue-to-ót") |
+| Poltergeist do Pedrinho | `Poltergeist` → `pˈowteɾɡˌajstʃ` (sem ajuste sai "polter-jeist") |
+| Inominável do Grupo da Família | `Inominável` → `ˌinominˈavɛʊ` ("vél" aberto) |
+| os outros 15 | Saem certos sem ajuste. |
 
 ## O que não muda (identidade)
 

@@ -1,8 +1,5 @@
 # Plano de commits do marco atual (usado por commit_marco.sh). Uma linha por commit:
 #   mensagem :: caminhos (pastas ou arquivos, separados por espaço)
-# Marco 035: cenários reutilizáveis.
-feat: luzes por cenario, planos de camera com nome e ajustes do estudio :: producao-audiovisual/blender/estudio
-feat: ativos e presets dos seis cenarios novos :: producao-audiovisual/blender/acervo
-test: presets de cenario validados contra o catalogo :: producao-audiovisual/testes/test_cenarios.py
-feat: vitrine dos cenarios :: experimentos/vitrine/cenarios.py
-docs: cenarios na biblia, no guia e no marco 035 :: producao-audiovisual/BIBLIA.md producao-audiovisual/README.md producao-audiovisual/ferramentas/git docs/arquitetura/marcos.md
+# Marco 037: apelidos do protagonista.
+feat: apelidos do protagonista com pronuncia para o Kokoro :: producao-audiovisual/elenco/apelidos.json producao-audiovisual/blender/estudio/protagonista.py producao-audiovisual/testes/test_elenco.py
+docs: apelidos na ficha, na biblia e no marco 037 :: producao-audiovisual/elenco/protagonista.md producao-audiovisual/BIBLIA.md producao-audiovisual/ferramentas/git docs/arquitetura/marcos.md

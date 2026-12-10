@@ -16,7 +16,7 @@ Fonte da coesão entre episódios. O que dá para virar número está em
   | Calor, parque, garagem e sala de estar | `camiseta_bermuda` |
   | Resto | `moletom` (padrão) |
 
-- Nome: ainda a escolher (Dinho, Beto ou Juca). Até lá, os roteiros não citam o nome.
+- Nome: um apelido por episódio, de `elenco/apelidos.json` (ex.: "Encosto de Air Fryer"), ligado ao produto quando der. Use o `artigo` e a `pronuncia` do arquivo.
 
 ## Personalidade em movimento
 
