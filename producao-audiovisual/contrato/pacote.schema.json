@@ -1,0 +1,85 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "arara/producao-audiovisual/pacote/0.2",
+ "title": "Pacote de episódio aprovado (contrato PROPOSTO v0.2; aceita 0.1)",
+ "description": "Entrada da esteira audiovisual. Campos omitidos usam os padrões de esteira/pacote.py. Caminhos relativos são resolvidos a partir da pasta do pacote.",
+ "type": "object",
+ "required": ["versao_contrato", "id", "versao", "roteiro", "visual"],
+ "properties": {
+  "versao_contrato": {"enum": ["0.1", "0.2"]},
+  "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Também é o nome do MP4 final."},
+  "versao": {"type": "integer", "minimum": 1},
+  "aprovacao": {
+   "type": "object",
+   "description": "Só referência. A aprovação acontece em outra frente; a esteira não aprova nem publica.",
+   "properties": {"id": {"type": ["string", "null"]}, "aprovado_por": {"type": ["string", "null"]},
+                  "em": {"type": ["string", "null"], "format": "date-time"}, "observacao": {"type": ["string", "null"]}}
+  },
+  "roteiro": {
+   "type": "object",
+   "required": ["texto_narracao"],
+   "properties": {
+    "titulo": {"type": "string"},
+    "texto_narracao": {"type": "string", "minLength": 1, "description": "Texto exato aprovado. Palavrões só se estiverem aqui."},
+    "beats": {"type": "array", "items": {"type": "object", "properties": {
+      "ancora": {"type": "string", "description": "Palavra da narração que dispara o beat"},
+      "descricao": {"type": "string"}, "t": {"type": "number", "description": "Opcional: instante (s) para a folha de conferência"}}}}
+   }
+  },
+  "narracao": {
+   "type": "object",
+   "properties": {
+    "motor": {"enum": ["kokoro", "arquivo"], "default": "kokoro"},
+    "voz": {"type": "string", "default": "pm_santa"},
+    "velocidade": {"type": "number", "default": 1.0},
+    "idioma": {"type": "string", "default": "pt-br"},
+    "pronuncia": {"type": "object", "additionalProperties": {"type": "string"}, "description": "palavra -> fonemas IPA do espeak/Kokoro"},
+    "arquivo": {"type": ["string", "null"], "description": "Com motor=arquivo: WAV já aprovado; a esteira confere se bate com a síntese"},
+    "pausas": {"type": "array", "default": [], "description": "v0.2: silêncio extra depois de uma palavra (ênfase), sem ressintetizar",
+     "items": {"type": "object", "required": ["apos", "segundos"], "properties": {
+      "apos": {"type": "string"}, "n": {"type": "integer", "minimum": 0, "default": 0, "description": "ocorrência da palavra (0 = primeira)"},
+      "segundos": {"type": "number", "exclusiveMinimum": 0, "maximum": 5}}}}
+   }
+  },
+  "censura": {"type": "object", "properties": {
+   "palavras": {"type": "array", "items": {"type": "string"}, "description": "Recebem bipe no áudio e máscara na legenda"},
+   "estilo": {"enum": ["bipe"], "default": "bipe"},
+   "bipe": {"type": "object", "description": "v0.2: parcial = só o miolo da palavra (ca-BIP-lho); bipe limpo somado depois do estouro",
+    "properties": {"modo": {"enum": ["parcial", "inteiro"], "default": "parcial"},
+     "de": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.28}, "ate": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.55},
+     "db": {"type": "number", "default": -16}}}}},
+  "audio": {"type": "object", "properties": {
+   "lufs": {"type": "number", "default": -16},
+   "ganho_voz_db": {"type": "number", "default": 0},
+   "efeitos": {"type": "array", "items": {"type": "object", "required": ["tipo", "palavra"], "properties": {
+     "tipo": {"enum": ["impacto", "ploc", "bonk", "boing", "whoosh"]}, "palavra": {"type": "string"},
+     "n": {"type": "integer", "default": 0}, "desloc": {"type": "number", "default": 0}, "ganho_db": {"type": "number"}}}},
+   "estouro": {"type": "array", "items": {"type": "object", "required": ["de", "ate"], "properties": {
+     "de": {"type": "string"}, "ate": {"type": "string"}, "folga": {"type": "number"}}},
+     "description": "Trechos com saturação proposital (o pico final continua limitado)"}}},
+  "produto": {"type": "object", "properties": {
+   "nome_generico": {"type": "string"}, "marca": {"type": ["string", "null"]},
+   "afirmacoes": {"type": "array", "items": {"type": "object", "required": ["texto", "fontes"], "properties": {
+     "texto": {"type": "string"}, "fontes": {"type": "array", "minItems": 1, "items": {"type": "string"}}}}},
+   "observacao": {"type": "string"}},
+   "not": {"anyOf": [{"required": ["preco"]}, {"required": ["preço"]}, {"required": ["link"]}]},
+   "description": "Preço, link e disponibilidade não entram no vídeo; ficam na publicação, com aprovação."},
+  "visual": {"type": "object", "required": ["cena"], "properties": {
+   "cena": {"type": "string", "description": "Script Blender do episódio (usa producao-audiovisual/blender/estudio)"},
+   "resolucao": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "default": [720, 1280]},
+   "fps": {"type": "integer", "default": 24}, "amostras": {"type": "integer", "default": 48},
+   "atraso": {"type": "number", "default": 0.35, "description": "s de imagem antes da 1ª palavra"},
+   "cauda": {"type": "number", "default": 0.9, "description": "s de imagem após a última palavra"},
+   "quadros_teste": {"type": "array", "items": {"type": "integer"}}}},
+  "legendas": {"type": "object", "properties": {
+   "max_car": {"type": "integer", "default": 15}, "base_frac": {"type": "number", "default": 0.8},
+   "fonte": {"type": "string", "default": "Noto Sans Black"},
+   "blocos": {"type": ["array", "null"], "description": "Quebra manual: lista de blocos, cada um uma lista de nº de palavras por linha"}}},
+  "montagem": {"type": "object", "properties": {
+   "backend": {"enum": ["ffmpeg", "filmcraft"], "default": "ffmpeg"},
+   "projeto_filmcraft": {"type": "boolean", "default": false},
+   "destaque_filmcraft": {"enum": ["graficos", "bloco"], "default": "graficos", "description": "v0.2: graficos = texto nativo com a palavra falada em amarelo"}}},
+  "saida": {"type": "object", "properties": {
+   "diretorio": {"type": "string", "default": "saida"}, "manter_quadros": {"type": "boolean", "default": false}}}
+ }
+}

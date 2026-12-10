@@ -5,5 +5,18 @@ updates:
     target-branch: develop
     schedule:
       interval: weekly
-  # Ativar Maven e pip nos diretórios que contiverem pom.xml e requirements/pyproject
-  # quando os respectivos componentes forem adicionados ao repositório.
+  - package-ecosystem: pip
+    directory: /worker-pesquisa
+    target-branch: develop
+    schedule:
+      interval: weekly
+  - package-ecosystem: maven
+    directory: /api
+    target-branch: develop
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly

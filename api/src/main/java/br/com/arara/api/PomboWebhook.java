@@ -1,0 +1,88 @@
+package br.com.arara.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.UUID;
+
+@RestController
+class PomboWebhook {
+    private final JdbcTemplate db;
+    private final ObjectMapper mapper;
+    private final String secret, tenant, integration, channel, contact;
+    PomboWebhook(JdbcTemplate db, ObjectMapper mapper,
+                 @Value("${POMBO_WEBHOOK_SECRET:}") String secret,
+                 @Value("${POMBO_TENANT_ID:}") String tenant,
+                 @Value("${POMBO_INTEGRATION_ID:}") String integration,
+                 @Value("${POMBO_CHANNEL_ID:}") String channel,
+                 @Value("${POMBO_OPERATOR_CONTACT_ID:}") String contact) {
+        this.db=db; this.mapper=mapper; this.secret=secret; this.tenant=tenant;
+        this.integration=integration; this.channel=channel; this.contact=contact;
+    }
+    static boolean verify(String secret, String timestamp, String signature, byte[] body, long now) {
+        if (secret == null || secret.isBlank() || timestamp == null || signature == null) return false;
+        try {
+            long sent = Long.parseLong(timestamp);
+            if (sent < now - 300 || sent > now + 300) return false;
+            Mac mac=Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+            mac.update((timestamp+".").getBytes(StandardCharsets.UTF_8));
+            byte[] expected=mac.doFinal(body);
+            if (!signature.startsWith("sha256=")) return false;
+            return MessageDigest.isEqual(expected,HexFormat.of().parseHex(signature.substring(7)));
+        } catch (Exception e) { return false; }
+    }
+    @PostMapping(value="/api/v1/pombo/webhook", consumes="application/json")
+    @Transactional
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void receive(@RequestBody byte[] body, HttpServletRequest request) throws Exception {
+        if (secret.isBlank() || tenant.isBlank() || integration.isBlank())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Webhook não configurado");
+        String timestamp=request.getHeader("X-Webhook-Timestamp"), signature=request.getHeader("X-Signature"), delivery=request.getHeader("X-Webhook-Id");
+        if (delivery == null || delivery.isBlank() || delivery.length()>200 || !verify(secret,timestamp,signature,body,Instant.now().getEpochSecond()))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        JsonNode event=mapper.readTree(body);
+        String eventId=event.path("eventId").asText();
+        if (eventId.isBlank() || eventId.length()>200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!tenant.equals(event.path("tenantId").asText()) || !integration.equals(event.path("integrationId").asText()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if ("WEBHOOK_TEST".equals(event.path("eventType").asText())) {
+            db.update("INSERT INTO pombo_inbox(webhook_id,event_id,result) VALUES(?,?,'TESTED') ON CONFLICT DO NOTHING",delivery,eventId);
+            return;
+        }
+        if (channel.isBlank() || contact.isBlank())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Contato ou canal não configurado");
+        if (!"MESSAGE_RECEIVED".equals(event.path("eventType").asText()) ||
+            !channel.equals(event.path("channel").path("id").asText()) || !"WHATSAPP".equals(event.path("channel").path("type").asText()) ||
+            !contact.equals(event.path("contact").path("id").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        int inserted=db.update("INSERT INTO pombo_inbox(webhook_id,event_id,result) VALUES(?,?,'IGNORED') ON CONFLICT DO NOTHING",delivery,eventId);
+        if (inserted==0) return;
+        String[] parts=event.path("message").path("text").asText().trim().split("\\s+");
+        if (parts.length!=2) return;
+        String action=parts[0].toUpperCase(Locale.ROOT);
+        if (!action.equals("APROVAR") && !action.equals("REJEITAR")) return;
+        UUID approval;
+        try { approval=UUID.fromString(parts[1]); } catch (IllegalArgumentException e) { return; }
+        String status=action.equals("APROVAR") ? "APPROVED" : "REJECTED";
+        var rows=db.queryForList("UPDATE approval_request a SET status=?,decided_at=now(),decided_by=? FROM content_project p WHERE a.id=? AND a.project_id=p.id AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' END RETURNING a.project_id,a.kind",status,contact,approval);
+        if (rows.isEmpty()) return;
+        UUID project=(UUID)rows.getFirst().get("project_id");
+        String kind=(String)rows.getFirst().get("kind");
+        db.update("UPDATE content_project SET status=?,updated_at=now() WHERE id=?",action.equals("APROVAR")?kind+"_APPROVED":"REJECTED",project);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",project,kind+"_"+status);
+        db.update("UPDATE pombo_inbox SET result=? WHERE webhook_id=?",status,delivery);
+    }
+}

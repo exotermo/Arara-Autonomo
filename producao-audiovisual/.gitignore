@@ -1,0 +1,7 @@
+# gerados por blender/acervo/catalogo.py (regeneráveis em ~10 s)
+blender/acervo/catalogo.png
+*.blend
+*.blend1
+# gerados por elenco/ficha.py e pelo teste de nomes (regeneráveis)
+elenco/*.png
+elenco/nomes/

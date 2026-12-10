@@ -1,0 +1,55 @@
+package br.com.arara.api;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.net.URI;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/projects/{projectId}")
+class ProductController {
+    private final JdbcTemplate db;
+    ProductController(JdbcTemplate db) { this.db=db; }
+    record Candidate(@NotBlank @Size(max=300) String name,@NotBlank @Size(max=2048) String productUrl,
+                     @Size(max=100) String priceText,@Size(max=150) String availabilityText,
+                     @NotBlank @Size(max=2048) String sourceUrl) {}
+    record Link(@NotBlank @Size(max=2048) String url) {}
+    static void validateUrl(String value) {
+        try {
+            var u=URI.create(value);
+            if (!"https".equalsIgnoreCase(u.getScheme()) || u.getHost()==null || u.getUserInfo()!=null)
+                throw new IllegalArgumentException();
+        } catch (IllegalArgumentException e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"URL deve ser HTTPS e sem credenciais"); }
+    }
+    @PostMapping("/candidate") @ResponseStatus(HttpStatus.CREATED) @Transactional
+    Map<String,Object> candidate(@PathVariable UUID projectId,@Valid @RequestBody Candidate c) {
+        validateUrl(c.productUrl());validateUrl(c.sourceUrl());
+        advance(projectId,"TOPIC_APPROVED","WAITING_PRODUCT_APPROVAL");
+        db.update("INSERT INTO product_candidate(id,project_id,name,product_url,price_text,availability_text,source_url) VALUES(?,?,?,?,?,?,?)",UUID.randomUUID(),projectId,c.name().trim(),c.productUrl(),c.priceText(),c.availabilityText(),c.sourceUrl());
+        return enqueue(projectId,"PRODUCT");
+    }
+    @PostMapping("/affiliate-link") @ResponseStatus(HttpStatus.CREATED) @Transactional
+    Map<String,Object> link(@PathVariable UUID projectId,@Valid @RequestBody Link link) {
+        validateUrl(link.url()); advance(projectId,"PRODUCT_APPROVED","WAITING_LINK_APPROVAL");
+        db.update("INSERT INTO affiliate_link(id,project_id,url) VALUES(?,?,?)",UUID.randomUUID(),projectId,link.url());
+        return enqueue(projectId,"LINK");
+    }
+    private void advance(UUID id,String before,String after) {
+        if(db.update("UPDATE content_project SET status=?,updated_at=now() WHERE id=? AND status=?",after,id,before)!=1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Etapa anterior ainda não aprovada");
+    }
+    private Map<String,Object> enqueue(UUID id,String kind) {
+        int version=db.queryForObject("SELECT version FROM content_project WHERE id=?",Integer.class,id); UUID approvalId=UUID.randomUUID();
+        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) VALUES(?,?,?,'PENDING',now()+interval '10 hours',?)",approvalId,id,version,kind);
+        db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))",UUID.randomUUID(),"approval:"+approvalId,approvalId,id);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",id,kind+"_APPROVAL_REQUESTED");
+        return Map.of("approvalId",approvalId,"projectId",id,"kind",kind,"status","PENDING","notification","QUEUED_NOT_DELIVERED");
+    }
+}

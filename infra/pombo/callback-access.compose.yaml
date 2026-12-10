@@ -1,0 +1,4 @@
+# Aplicar junto ao docker-compose.yml do Pombo. A imagem deve ser carregada antes.
+services:
+  messaging-core:
+    image: arara-pombo-core:5f82b0f

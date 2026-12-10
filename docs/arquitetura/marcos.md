@@ -1,0 +1,57 @@
+# Marcos de implementação
+
+Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e branches de trabalho; tags de desenvolvimento não são lançamentos de produção.
+
+| Marco | Tag | Conteúdo | Verificação |
+|---|---|---|---|
+| 001 | `marco-001-worker-pesquisa` | Worker Playwright em página fictícia | Testes de validação e extração local com Chromium |
+| 002 | `marco-002-api-postgres` | API Java 21, PostgreSQL, cadastro de tema e job | Testes Java e integração local com PostgreSQL |
+| 003 | `marco-003-aprovacao-afiliado` | Pombo simulado, aprovações de tema/produto/link manual e submissão selecionada pelo worker | Testes Java/Python e fluxo simulado com PostgreSQL |
+| 004 | `marco-004-fontes-tendencias` | Google Trends RSS, conectores YouTube/GA4 e análise explicável | Testes simulados e consulta real ao feed Google |
+| 005 | `marco-005-filtro-compras` | Filtro auditável para assuntos com possível relação com compras | Testes unitários e consulta real ao feed Google |
+| 006 | `marco-006-produtos-mencionados` | Distinguir contexto de produto citado e agrupar referências | Testes com exemplos reais e deduplicação |
+| 007 | `marco-007-status-arquitetura` | Atualização da fase 0 e checklists | Revisão documental do código e dos testes registrados |
+| 008 | `marco-008-lumi-evidencias` | Evidências e análise Lumi local em aprovação | CPU real, PostgreSQL e Pombo simulado |
+| 009 | `marco-009-revisao-youtube-lumi` | Revisão de políticas YouTube e licença Lumi | Fontes oficiais consultadas; implementação pendente |
+| 010 | `marco-010-aprovacao-avaliacao` | Cenários simulados de aprovação e avaliação exploratória Lumi | PostgreSQL e Pombo simulado; execução real do Lumi pendente no terminal do operador |
+| 011 | `marco-011-criterios-lumi` | Critérios de relevância e cautela do Lumi | Quatro casos com modelo real; ressalva sobre datas requer novo teste |
+| 012 | `marco-012-relevancia-lumi` | Análise sem datas e métricas na entrada do modelo | Quatro casos fictícios com Lumi real e testes do worker |
+| 013 | `marco-013-conectividade-zero-trust` | Decisão e pendências de conectividade Cloudflare Zero Trust | Revisão documental; rede ainda não implantada |
+| 014 | `marco-014-access-pombo` | Credenciais Access opcionais para API do Pombo e roteiro de rede | Testes Java; túnel e callback ainda não validados |
+| 015 | `marco-015-dashboard-pombo` | Preparação do dashboard Pombo para acesso pelo túnel | Configuração e teste local do encaminhamento |
+| 016 | `marco-016-cors-pombo` | Configuração de CORS para o dashboard | Validação local de origem e acesso |
+| 017 | `marco-017-teste-acesso-pombo` | Diagnóstico autenticado do acesso ao Pombo | Usuário validou Access, OAuth e identidade sem envio |
+| 018 | `marco-018-identificacao-arara` | Identificação e configuração da integração Arara | Configuração de integração para chamadas autenticadas |
+| 019 | `marco-019-teste-callback` | Aceitar teste HMAC do Pombo sem decisão | Testes Java; rota de retorno real pendente |
+| 020 | `marco-020-proxy-callback` | Proxy loopback exclusivo ao webhook para túnel dedicado | Testes Python locais; túnel e callback reais pendentes |
+| 021 | `marco-021-compose-cloudflared` | Compose para túnel dedicado no Fedora | Usuário confirmou conector ativo |
+| 022 | `marco-022-config-callback` | Configuração de acesso ao callback | Preparação de credenciais e rota protegida |
+| 023 | `marco-023-imagens-pombo` | Preparação de imagens atualizadas do Pombo | Usuário implantou core e confirmou migração 18 |
+| 024 | `marco-024-consulta-aprovacoes` | Consulta de aprovações e vencimento efetivo | Testes isolados; usuário confirmou callback WEBHOOK_TEST real com 202 |
+| 025 | `marco-025-prazo-10h` | Expiração de dez horas e renovação via API | PostgreSQL isolado e Pombo fictício; renovação WhatsApp pendente |
+| 026 | `marco-026-api-docker` | API, PostgreSQL e proxy no Compose | Teste isolado com callback e recuperação; migração do ambiente do usuário a confirmar |
+| 027 | `marco-027-documentacao-progresso` | README e visão de progresso | Revisão documental |
+| 028 | `marco-028-status-notificacao` | ID da mensagem Pombo e consulta do job por aprovação | Testes Java e integração isolada; entrega real ainda não consultada |
+| 029 | `marco-029-esteira-audiovisual` | Esteira audiovisual (Blender/Kokoro/legendas/montagem/verificação), contrato proposto com o Arara e episódio-teste "cabo curto" | Testes unitários, regressão com a v3 e execução local completa do episódio; integração com a API não implementada; nada publicado |
+| 030 | `marco-030-rig-acervo-worker` | Rig completo do personagem e queda com ragdoll, acervo de ativos com catálogo, pausas e bipe parcial, destaque amarelo nativo no FilmCraft, worker audiovisual com API falsa, termos de uso e contexto para o Codex | 25 testes unitários, regressões do quarto e da v3 (SSIM ≥ 0,998), worker de ponta a ponta contra a API falsa e render completo do episódio 01 v2; endpoints na API real não implementados; nada publicado |
+| 031 | `marco-031-api-producao` | Aprovação de roteiro, reserva, heartbeat e resultado persistidos pela API | PostgreSQL descartável e Pombo simulado, incluindo concorrência e expiração |
+| 032 | `marco-032-documentacao-producao` | Documentação da integração e do piloto pendente | Conferência dos links locais e histórico Git |
+| 033 | `marco-033-protagonista` | Protagonista fixo: cotovelo articulado (fim do "boneco de posto"), pulso e punho limitado, 5 figurinos (moletom, pijama, camiseta e bermuda, social, avental), ficha visual e sugestões de nome testadas no Kokoro | 31 testes unitários, regressão da v3 idêntica (SSIM 1,0 contra o marco 030), folhas da ficha inspecionadas, quadros do episódio 01 conferidos com o rig novo |
+| 034 | `marco-034-biblioteca-animacao` | Biblioteca de animação do protagonista: fala com visemas, piscadas, respiração e microssacadas automáticas; 8 reações cômicas; andar com pés plantados, virar, sentar, levantar e deitar; mãos e objetos (episódio 01 migrado); bíblia de estilo; ações no catálogo | 41 testes unitários, episódio 01 idêntico depois da migração (SSIM ≥ 0,99998), regressão da v3 idêntica, vitrine animada de 9,6 s com fala sincronizada e folha das 12 ações conferidas |
+| 035 | `marco-035-cenarios` | Cenários reutilizáveis: 42 ativos novos (cozinha, home office, sala de estar, banheiro, garagem, parque) com âncoras de assento; casca genérica de cômodo; 7 presets com luz, figurino, marcas e planos de câmera com nome (`Camera.plano`); presets de luz `dia_interno`, `noite_interna`, `externo_sol`; avental ajustado ao tronco; `mostrar_produto` centraliza o objeto | 46 testes unitários (presets validados contra o catálogo), 62 ativos construídos sem erro, folhas dos 7 cenários em plano geral e médio conferidas, regressão da v3 idêntica (SSIM 1,000) |
+| 036 | `marco-036-aprovacao-whatsapp-real` | Decisão de tema no chat próprio com o sidecar Pombo `8bfb11a` | Pedido aprovado e projeto em `TOPIC_APPROVED` no PostgreSQL em 10/12/2026 às 15:23:12 (São Paulo) |
+| 037 | `marco-037-apelidos` | Protagonista sem nome fixo: 20 apelidos aprovados pelo usuário (um por episódio, ligado ao produto) com artigo, tema, cenário sugerido, cautelas e ajustes de pronúncia para o Kokoro `pm_santa` | 48 testes unitários (lista e campos validados contra os presets), pronúncia dos 20 apelidos gerada e conferida pelos fonemas |
+
+A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
+
+## Comandos usados para registrar o marco 003
+
+```bash
+git add api worker-pesquisa docs/arquitetura/marcos.md
+git commit -m 'feat: integrar aprovacoes e link manual de afiliado'
+git tag -s marco-003-aprovacao-afiliado -m 'Marco 003: aprovacoes e link manual'
+```
+
+Verificar assinaturas com a configuração de `gpg.ssh.allowedSignersFile` adequada; o GitHub exige chave de assinatura cadastrada e regras de proteção para impor assinaturas no servidor.
+
+Marco `marco-039-verificacao-produto`: consulta do anúncio direto com Chromium/Playwright e comparação do nome com Lumi local antes da submissão pelo worker Python. O anúncio do piloto caiu em revisão manual. A validação positiva de uma oferta real da Shopee continua pendente.

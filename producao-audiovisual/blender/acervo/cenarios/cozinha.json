@@ -1,0 +1,185 @@
+{
+ "descricao": "Cozinha de dia: geladeira à esquerda, pia sob a janela, fogão com panela e chaleira, armário aéreo, micro-ondas e fruteira na bancada.",
+ "comodo": {
+  "ativo": "cozinha"
+ },
+ "objetos": [
+  {
+   "ativo": "geladeira",
+   "pos": [
+    -1.35,
+    1.12,
+    0
+   ]
+  },
+  {
+   "ativo": "pia_bancada",
+   "nome": "pia",
+   "pos": [
+    0.25,
+    1.2,
+    0
+   ]
+  },
+  {
+   "ativo": "fogao",
+   "nome": "fogao",
+   "pos": [
+    1.45,
+    1.2,
+    0
+   ]
+  },
+  {
+   "ativo": "armario_aereo",
+   "pos": [
+    1.75,
+    1.32,
+    1.55
+   ],
+   "params": {
+    "largura": 1.0
+   }
+  },
+  {
+   "ativo": "micro_ondas",
+   "sobre": "pia.bancada",
+   "deslocar": [
+    0.15,
+    0.03,
+    0
+   ]
+  },
+  {
+   "ativo": "fruteira",
+   "nome": "fruteira",
+   "sobre": "pia.bancada",
+   "deslocar": [
+    -0.32,
+    -0.05,
+    0
+   ]
+  },
+  {
+   "ativo": "panela",
+   "sobre": "fogao.boca_fd"
+  },
+  {
+   "ativo": "chaleira",
+   "nome": "chaleira",
+   "sobre": "fogao.boca_te"
+  },
+  {
+   "ativo": "vaso_planta",
+   "pos": [
+    -1.75,
+    0.2,
+    0
+   ]
+  }
+ ],
+ "luz": {
+  "preset": "dia_interno",
+  "params": {
+   "foco": [
+    0.25,
+    0.5,
+    1.1
+   ],
+   "janela": [
+    -0.1,
+    1.5,
+    1.55
+   ],
+   "fundo": 1.5
+  }
+ },
+ "figurino": "camiseta_bermuda",
+ "avental": true,
+ "marcas": {
+  "protagonista": {
+   "pos": [
+    0.25,
+    0.55
+   ],
+   "rumo": [
+    0,
+    -1
+   ]
+  },
+  "fogao": {
+   "pos": [
+    1.45,
+    0.6
+   ],
+   "rumo": [
+    0,
+    1
+   ]
+  },
+  "geladeira": {
+   "pos": [
+    -1.2,
+    0.5
+   ],
+   "rumo": [
+    0,
+    1
+   ]
+  }
+ },
+ "planos": {
+  "geral": {
+   "posicao": [
+    0.3,
+    -3.4,
+    1.5
+   ],
+   "alvo": [
+    0.2,
+    0.6,
+    1.1
+   ],
+   "lente": 26
+  },
+  "medio": {
+   "posicao": [
+    0.25,
+    -1.5,
+    1.45
+   ],
+   "alvo": [
+    0.25,
+    0.5,
+    1.2
+   ],
+   "lente": 35
+  },
+  "close": {
+   "posicao": [
+    0.25,
+    -0.55,
+    1.5
+   ],
+   "alvo": [
+    0.25,
+    0.55,
+    1.45
+   ],
+   "lente": 50
+  },
+  "produto": {
+   "posicao": [
+    0.35,
+    -0.45,
+    1.25
+   ],
+   "alvo": [
+    0.3,
+    0.3,
+    1.15
+   ],
+   "lente": 50
+  }
+ }
+}
