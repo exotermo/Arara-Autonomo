@@ -1,0 +1,279 @@
+"""Worker audiovisual: consulta a API local do Arara, reserva um pacote de produção aprovado,
+roda a esteira (esteira/executar.py) e devolve o resultado. Nunca publica nada.
+
+Mesmo padrão do worker de pesquisa: só biblioteca padrão, API em http://127.0.0.1:8085,
+token em ARARA_API_TOKEN (≥ 32 caracteres) enviado como Bearer.
+
+Endpoints (PROPOSTOS ao Codex — ver contrato/CONTRATO.md §API e CONTEXTO_CODEX.md):
+  GET  /api/v1/production-packages?status=APPROVED&limit=1
+  POST /api/v1/production-packages/{id}/claim       {"workerId", "leaseSeconds"}  -> 200 {lease + package} | 409
+  POST /api/v1/production-packages/{id}/heartbeat   {"leaseId"}                   -> 200 | 409 (lease perdido)
+  POST /api/v1/production-packages/{id}/result      {"leaseId", "result"}         -> 200 (idempotente por chave)
+
+Uso:
+  ARARA_API_TOKEN=... python3 producao-audiovisual/worker/worker.py --uma-vez
+  ARARA_API_TOKEN=... python3 producao-audiovisual/worker/worker.py --intervalo 60
+"""
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+PRODUCAO = AQUI.parent
+sys.path.insert(0, str(PRODUCAO / "esteira"))
+import caminhos  # noqa: E402
+
+RAIZ = caminhos.RAIZ
+EXECUTAR = PRODUCAO / "esteira" / "executar.py"
+API_PADRAO = "http://127.0.0.1:8085"
+LEASE_S = 1800
+
+
+class ErroApi(Exception):
+    def __init__(self, status, corpo):
+        super().__init__(f"HTTP {status}: {str(corpo)[:300]}")
+        self.status, self.corpo = status, corpo
+
+
+class Api:
+    def __init__(self, base, token, tempo_limite=15):
+        if len(token or "") < 32:
+            raise ValueError("ARARA_API_TOKEN ausente ou inválido (mínimo de 32 caracteres)")
+        self.base, self.token, self.tempo_limite = base.rstrip("/"), token, tempo_limite
+
+    def _req(self, metodo, rota, corpo=None, chave=None):
+        cab = {"Authorization": "Bearer " + self.token, "Accept": "application/json"}
+        dados = None
+        if corpo is not None:
+            dados = json.dumps(corpo, ensure_ascii=False).encode()
+            cab["Content-Type"] = "application/json"
+        if chave:
+            cab["Idempotency-Key"] = chave
+        req = urllib.request.Request(self.base + rota, data=dados, headers=cab, method=metodo)
+        try:
+            with urllib.request.urlopen(req, timeout=self.tempo_limite) as r:
+                txt = r.read().decode() or "null"
+                return json.loads(txt)
+        except urllib.error.HTTPError as e:
+            txt = e.read().decode(errors="replace")
+            try:
+                txt = json.loads(txt)
+            except ValueError:
+                pass
+            raise ErroApi(e.code, txt) from None
+
+    def aprovados(self, limite=1):
+        r = self._req("GET", f"/api/v1/production-packages?status=APPROVED&limit={limite}")
+        return r.get("items", []) if isinstance(r, dict) else []
+
+    def reservar(self, pid, worker_id, lease_s=LEASE_S):
+        return self._req("POST", f"/api/v1/production-packages/{pid}/claim",
+                         {"workerId": worker_id, "leaseSeconds": lease_s}, chave=f"claim-{pid}-{worker_id}")
+
+    def renovar(self, pid, lease_id):
+        return self._req("POST", f"/api/v1/production-packages/{pid}/heartbeat", {"leaseId": lease_id})
+
+    def entregar(self, pid, lease_id, resultado, chave):
+        return self._req("POST", f"/api/v1/production-packages/{pid}/result",
+                         {"leaseId": lease_id, "result": resultado}, chave=chave)
+
+
+def com_tentativas(fn, tentativas=4, espera=2.0, log=print):
+    """Repete em erro de rede ou 5xx (com a mesma chave de idempotência); 4xx não se repete."""
+    for n in range(1, tentativas + 1):
+        try:
+            return fn()
+        except ErroApi as e:
+            if e.status < 500 or n == tentativas:
+                raise
+            log(f"  tentativa {n} falhou ({e}); de novo em {espera * n:.0f} s")
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if n == tentativas:
+                raise
+            log(f"  tentativa {n} falhou ({e}); de novo em {espera * n:.0f} s")
+        time.sleep(espera * n)
+
+
+def _dentro(base, p):
+    try:
+        p.resolve().relative_to(base.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def preparar_pacote(pacote, pasta):
+    """Grava o pacote recebido em <pasta>/pacote.json. Caminhos relativos do pacote (visual.cena,
+    narracao.arquivo) são relativos à RAIZ do repositório e precisam ficar em experimentos/ (o
+    worker só roda cenas versionadas no repositório). A saída vai para <pasta>/saida."""
+    pk = json.loads(json.dumps(pacote))
+    exp = RAIZ / "experimentos"
+    cena = Path(pk.get("visual", {}).get("cena", ""))
+    cena = cena if cena.is_absolute() else RAIZ / cena
+    if not (cena.suffix == ".py" and cena.is_file() and _dentro(exp, cena)):
+        raise ValueError(f"CENA_FORA_DO_REPOSITORIO: {pk.get('visual', {}).get('cena')!r} (precisa existir em experimentos/)")
+    pk["visual"]["cena"] = str(cena.resolve())
+    arq = pk.get("narracao", {}).get("arquivo")
+    if arq:
+        a = Path(arq) if Path(arq).is_absolute() else RAIZ / arq
+        if not (a.is_file() and _dentro(exp, a)):
+            raise ValueError(f"NARRACAO_FORA_DO_REPOSITORIO: {arq!r}")
+        pk["narracao"]["arquivo"] = str(a.resolve())
+    pk.setdefault("saida", {})["diretorio"] = str((pasta / "saida").resolve())
+    rec = cena.parent / "recursos.json"
+    pasta.mkdir(parents=True, exist_ok=True)
+    if rec.exists():
+        (pasta / "recursos.json").write_text(rec.read_text(encoding="utf-8"), encoding="utf-8")
+    (pasta / "pacote.json").write_text(json.dumps(pk, ensure_ascii=False, indent=1), encoding="utf-8")
+    return pasta / "pacote.json", Path(pk["saida"]["diretorio"])
+
+
+def resultado_falha(pid, versao, codigo, mensagem):
+    agora = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return {"versao_contrato": "0.2", "pacote_id": pid, "pacote_versao": versao, "status": "falhou", "inicio": agora,
+            "fim": agora, "etapas": [], "artefatos": {}, "erros": [{"etapa": "worker", "codigo": codigo,
+                                                                    "mensagem": mensagem[:2000]}]}
+
+
+class Batimento(threading.Thread):
+    """Renova o lease a cada `periodo` s enquanto a esteira roda; marca `perdido` se a API disser 409/404."""
+
+    def __init__(self, api, pid, lease_id, periodo, log):
+        super().__init__(daemon=True)
+        self.api, self.pid, self.lease_id, self.periodo, self.log = api, pid, lease_id, periodo, log
+        self.parar, self.perdido, self.batidas = threading.Event(), False, 0
+
+    def run(self):
+        while not self.parar.wait(self.periodo):
+            try:
+                self.api.renovar(self.pid, self.lease_id)
+                self.batidas += 1
+            except ErroApi as e:
+                if e.status in (404, 409, 410):
+                    self.perdido = True
+                    self.log(f"  lease perdido ({e}); a esteira será interrompida")
+                    return
+                self.log(f"  heartbeat falhou ({e}); tento de novo no próximo ciclo")
+            except Exception as e:  # rede: tenta no próximo ciclo
+                self.log(f"  heartbeat falhou ({e}); tento de novo no próximo ciclo")
+
+
+def processar(api, item, args, log=print):
+    pid = item["id"]
+    try:
+        reserva = api.reservar(pid, args.worker_id, args.lease)
+    except ErroApi as e:
+        if e.status == 409:
+            log(f"{pid}: já reservado por outro worker")
+            return "ocupado"
+        raise
+    lease_id = reserva["leaseId"]
+    pacote = reserva["package"]
+    versao = int(reserva.get("version") or pacote.get("versao") or 1)
+    pasta = Path(args.trabalho).expanduser() / f"{pid}-v{versao}"
+    chave = f"result-{pid}-v{versao}-{lease_id}"
+    log(f"{pid} v{versao}: reservado (lease {lease_id}); pasta {pasta}")
+    pasta.mkdir(parents=True, exist_ok=True)
+    batimento = Batimento(api, pid, lease_id, max(1.0, args.lease / 3), log)
+    batimento.start()
+    try:
+        try:
+            pacote_json, saida = preparar_pacote(pacote, pasta)
+        except ValueError as e:
+            resultado = resultado_falha(pid, versao, str(e).split(":")[0], str(e))
+        else:
+            cmd = [sys.executable, str(EXECUTAR), str(pacote_json), *args.executar_args]
+            log("  " + " ".join(cmd))
+            try:
+                with open(pasta / "esteira.log", "w", encoding="utf-8") as lg:
+                    proc = subprocess.Popen(cmd, stdout=lg, stderr=subprocess.STDOUT, cwd=str(RAIZ))
+                    inicio = time.time()
+                    while proc.poll() is None:
+                        if batimento.perdido or time.time() - inicio > args.tempo_limite:
+                            proc.kill()
+                            proc.wait()
+                            break
+                        time.sleep(1)
+            except OSError as e:
+                proc = None
+                log(f"  não consegui iniciar a esteira: {e}")
+            res_arq = saida / "resultado.json"
+            if batimento.perdido:
+                resultado = resultado_falha(pid, versao, "LEASE_PERDIDO", "a API retirou a reserva durante o render")
+            elif proc is not None and proc.returncode is not None and proc.returncode < 0:
+                resultado = resultado_falha(pid, versao, "TEMPO_ESGOTADO", f"esteira passou de {args.tempo_limite} s")
+            elif res_arq.exists():
+                resultado = json.loads(res_arq.read_text(encoding="utf-8"))
+            else:
+                cauda = (pasta / "esteira.log").read_text(encoding="utf-8", errors="replace")[-1500:] \
+                    if (pasta / "esteira.log").exists() else ""
+                resultado = resultado_falha(pid, versao, "SEM_RESULTADO", cauda or "esteira não gerou resultado.json")
+    finally:
+        batimento.parar.set()
+        batimento.join(timeout=5)
+    (pasta / "resultado_enviado.json").write_text(json.dumps(resultado, ensure_ascii=False, indent=1), encoding="utf-8")
+    if batimento.perdido:
+        log(f"{pid}: lease perdido; resultado guardado só localmente")
+        return "lease_perdido"
+    com_tentativas(lambda: api.entregar(pid, lease_id, resultado, chave), log=log)
+    log(f"{pid}: resultado entregue ({resultado['status']}, {batimento.batidas} heartbeats)")
+    return resultado["status"]
+
+
+def ciclo(api, args, log=print):
+    itens = com_tentativas(lambda: api.aprovados(1), log=log)
+    if not itens:
+        log("nenhum pacote aprovado")
+        return None
+    return processar(api, itens[0], args, log)
+
+
+def argumentos(argv=None):
+    ap = argparse.ArgumentParser(description="Worker audiovisual do Arara (consulta a API; nunca publica)")
+    ap.add_argument("--api", default=os.environ.get("ARARA_API_URL", API_PADRAO))
+    modo = ap.add_mutually_exclusive_group()
+    modo.add_argument("--uma-vez", action="store_true", help="um ciclo e sai")
+    modo.add_argument("--intervalo", type=float, default=60.0, help="segundos entre consultas (modo contínuo)")
+    ap.add_argument("--trabalho", default=os.environ.get("ARARA_PRODUCAO_DIR", "~/arara-producao"))
+    ap.add_argument("--lease", type=int, default=LEASE_S, help="segundos de reserva pedidos à API")
+    ap.add_argument("--tempo-limite", type=float, default=4 * 3600, help="segundos máximos da esteira")
+    ap.add_argument("--worker-id", default=f"audiovisual-{socket.gethostname()}-{os.getpid()}")
+    ap.add_argument("executar_args", nargs="*", help="repasse para executar.py depois de --, ex.: -- --teste")
+    return ap.parse_args(argv)
+
+
+def main(argv=None):
+    args = argumentos(argv)
+    try:
+        api = Api(args.api, os.environ.get("ARARA_API_TOKEN", ""))
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
+    if args.uma_vez:
+        st = ciclo(api, args)
+        return 1 if st == "falhou" else 0
+    print(f"worker {args.worker_id}: consultando {args.api} a cada {args.intervalo:.0f} s (Ctrl+C para sair)")
+    while True:
+        try:
+            ciclo(api, args)
+        except KeyboardInterrupt:
+            return 0
+        except Exception as e:  # nunca derruba o loop por um erro de rede/API
+            print(f"erro no ciclo: {e}", file=sys.stderr)
+        try:
+            time.sleep(args.intervalo)
+        except KeyboardInterrupt:
+            return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

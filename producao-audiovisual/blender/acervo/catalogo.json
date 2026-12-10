@@ -1,0 +1,2170 @@
+{
+ "versao": 3,
+ "convencao": "origem no centro da base, frente para -Y, metros; âncoras em coordenadas locais",
+ "uso": "acervo.construir(nome, M, pos=(x,y,z), rot_z=graus, **params) ou acervo.montar_cenario(spec, M)",
+ "protagonista": "estudio.protagonista.Protagonista(M, T, figurino=..., avental=False); M = Protagonista.paleta(figurino). Ver producao-audiovisual/elenco/protagonista.md",
+ "figurinos": {
+  "moletom": {
+   "descricao": "Moletom laranja com capuz, calça jeans e tênis (o visual da v3). Padrão do dia a dia.",
+   "manga": "longa",
+   "perna": "calca",
+   "gola": "capuz",
+   "calcado": "tenis",
+   "extras": [
+    "bolso"
+   ]
+  },
+  "pijama": {
+   "descricao": "Pijama listrado azul e branco, gola azul-marinho com botões, meias xadrez. Cenas de cama e noite.",
+   "manga": "longa",
+   "perna": "calca",
+   "gola": "redonda",
+   "calcado": "meias",
+   "extras": [
+    "botoes"
+   ]
+  },
+  "camiseta_bermuda": {
+   "descricao": "Camiseta mostarda, bermuda cáqui e chinelo azul: casual de casa, sala, parque e garagem.",
+   "manga": "curta",
+   "perna": "bermuda",
+   "gola": "careca",
+   "calcado": "chinelo",
+   "extras": []
+  },
+  "social": {
+   "descricao": "Camisa social azul-clara com colarinho e gravata vermelha, calça grafite, sapato marrom: trabalho e home office.",
+   "manga": "longa",
+   "perna": "calca",
+   "gola": "colarinho",
+   "calcado": "sapato",
+   "extras": [
+    "botoes",
+    "gravata"
+   ]
+  },
+  "+avental": {
+   "descricao": "Avental xadrez vermelho e branco com alças, por cima de qualquer figurino.",
+   "uso": "Personagem(..., avental=True)"
+  }
+ },
+ "acoes_uso": "from estudio.animacao import base, reacoes, locomocao, maos, poses; tempos em s; base.vida(p) por último",
+ "acoes": [
+  {
+   "nome": "fala",
+   "modulo": "base",
+   "descricao": "Lábios sincronizados com o palavras.json (visemas A/E/I/O/U/M/F somados à emoção).",
+   "duracao_tipica_s": null,
+   "params": {
+    "palavras": "T.palavras",
+    "atraso": "T.atraso",
+    "intensidade": 1.0,
+    "de": null,
+    "ate": null
+   }
+  },
+  {
+   "nome": "microsacadas",
+   "modulo": "base",
+   "descricao": "Pequenos saltos do olhar (±2,5°) para os olhos não ficarem parados.",
+   "duracao_tipica_s": null,
+   "params": {
+    "ini": 0.0,
+    "fim": "T.fim",
+    "semente": 3
+   }
+  },
+  {
+   "nome": "olhar_para",
+   "modulo": "base",
+   "descricao": "Os olhos miram um ponto do mundo (ex.: produto, câmera); cada olho converge.",
+   "duracao_tipica_s": null,
+   "params": {
+    "seg": "s",
+    "ponto": "(x, y, z) mundo"
+   }
+  },
+  {
+   "nome": "piscar_auto",
+   "modulo": "base",
+   "descricao": "Piscadas naturais a cada 2–5 s, sem apagar pálpebras manuais nem piscar de olho fechado.",
+   "duracao_tipica_s": null,
+   "params": {
+    "ini": 0.0,
+    "fim": "T.fim",
+    "semente": 1
+   }
+  },
+  {
+   "nome": "respirar",
+   "modulo": "base",
+   "descricao": "Peito sobe e desce (escala sutil do tronco). agitada=True acelera (susto, esforço).",
+   "duracao_tipica_s": null,
+   "params": {
+    "ini": 0.0,
+    "fim": "T.fim",
+    "agitada": false
+   }
+  },
+  {
+   "nome": "vida",
+   "modulo": "base",
+   "descricao": "Liga fala + piscadas + respiração + microsacadas de uma vez (chamar por último).",
+   "duracao_tipica_s": null,
+   "params": {
+    "fala": true,
+    "piscar": true,
+    "respirar": true,
+    "microsacadas": true,
+    "semente": 1
+   }
+  },
+  {
+   "nome": "andar",
+   "modulo": "locomocao",
+   "descricao": "Caminha por uma polilinha no chão com pés plantados, balanço do quadril, braços em contrafase; fecha os pés no fim e devolve o instante de chegada.",
+   "duracao_tipica_s": null,
+   "params": {
+    "ini": "s",
+    "caminho": "[(x, y), ...] mundo",
+    "passo": 0.42,
+    "tempo_passo": 0.5,
+    "bracos": true
+   }
+  },
+  {
+   "nome": "deitar",
+   "modulo": "locomocao",
+   "descricao": "Põe o personagem deitado com a cabeça num ponto (ex.: âncora 'travesseiro' da cama). de_costas=True: rosto para cima.",
+   "duracao_tipica_s": 0.0,
+   "params": {
+    "seg": "s",
+    "cabeca": "(x, y, z) mundo",
+    "direcao_pes": "(dx, dy, dz)",
+    "de_costas": true
+   }
+  },
+  {
+   "nome": "levantar",
+   "modulo": "locomocao",
+   "descricao": "Levanta do assento (inverso de sentar): inclina, sobe, fica de pé.",
+   "duracao_tipica_s": 0.7,
+   "params": {
+    "seg": "s",
+    "duracao": 0.7
+   }
+  },
+  {
+   "nome": "sentar",
+   "modulo": "locomocao",
+   "descricao": "Senta num assento (âncora 'assento' do acervo): inclina, desce com os pés plantados, assenta. Começa de pé, de costas para o assento.",
+   "duracao_tipica_s": 0.8,
+   "params": {
+    "seg": "s",
+    "assento": "(x, y, z) mundo (topo do assento)",
+    "rumo_frente": "(dx, dy) para onde fica virado",
+    "duracao": 0.7
+   }
+  },
+  {
+   "nome": "virar",
+   "modulo": "locomocao",
+   "descricao": "Gira no lugar para um rumo (passinhos curtos).",
+   "duracao_tipica_s": 0.5,
+   "params": {
+    "seg": "s",
+    "para": "(dx, dy) direção ou ângulo em graus",
+    "duracao": 0.5
+   }
+  },
+  {
+   "nome": "apontar_para",
+   "modulo": "maos",
+   "descricao": "Estica o braço e aponta o indicador para um ponto do mundo.",
+   "duracao_tipica_s": null,
+   "params": {
+    "lado": "e|d",
+    "seg": "s",
+    "ponto": "(x, y, z) mundo",
+    "alcance": 0.44
+   }
+  },
+  {
+   "nome": "celular_na_mao",
+   "modulo": "maos",
+   "descricao": "Celular diante do rosto, tela para ele, seguro pela borda (capinha visível).",
+   "duracao_tipica_s": null,
+   "params": {
+    "seg": "s",
+    "lado": "e",
+    "dist": 0.27,
+    "dz": -0.17,
+    "dx": -0.15,
+    "rolagem": 0.0
+   }
+  },
+  {
+   "nome": "mostrar_produto",
+   "modulo": "maos",
+   "descricao": "Segura o produto diante do peito com a frente (-Y do objeto) virada para a câmera.",
+   "duracao_tipica_s": null,
+   "params": {
+    "obj": "objeto (raiz do produto)",
+    "seg": "s",
+    "camera": "posição (mundo)",
+    "lado": "d",
+    "distancia": 0.34
+   }
+  },
+  {
+   "nome": "pegar",
+   "modulo": "maos",
+   "descricao": "Prende o objeto na mão a partir do instante (Child Of com inversa calculada: sem salto).",
+   "duracao_tipica_s": null,
+   "params": {
+    "obj": "objeto",
+    "lado": "e|d",
+    "seg": "s"
+   }
+  },
+  {
+   "nome": "segurar",
+   "modulo": "maos",
+   "descricao": "Mão segura um objeto plano (celular) por baixo ou pela borda (lateral).",
+   "duracao_tipica_s": null,
+   "params": {
+    "seg": "s",
+    "lado": "e|d",
+    "pos/cima/alvo": "espaço da raiz",
+    "grip": "(4 curvas)",
+    "lateral": null
+   }
+  },
+  {
+   "nome": "soltar",
+   "modulo": "maos",
+   "descricao": "Solta o objeto: ele fica exatamente onde estava naquele quadro (depois anime a queda).",
+   "duracao_tipica_s": null,
+   "params": {
+    "obj": "objeto",
+    "lado": "e|d",
+    "seg": "s"
+   }
+  },
+  {
+   "nome": "parado",
+   "modulo": "poses",
+   "descricao": "De pé, braços soltos, mãos relaxadas, coluna reta. Partida e chegada de toda ação.",
+   "duracao_tipica_s": 0.0,
+   "params": {
+    "bracos": true,
+    "pernas": true,
+    "corpo": true
+   }
+  },
+  {
+   "nome": "cochilar",
+   "modulo": "reacoes",
+   "descricao": "Pálpebras pesando, cabeça tomba, mãos amolecem; acorda=True dá o tranco de volta.",
+   "duracao_tipica_s": 1.8,
+   "params": {
+    "seg": "início",
+    "duracao": 1.5,
+    "acorda": false
+   }
+  },
+  {
+   "nome": "comemorar",
+   "modulo": "reacoes",
+   "descricao": "Soco no ar com pulinho e grito ('yes!'); repete o soco duas vezes.",
+   "duracao_tipica_s": 1.3,
+   "params": {
+    "seg": "pico",
+    "lado": "d",
+    "volta": true
+   }
+  },
+  {
+   "nome": "desmaiar",
+   "modulo": "reacoes",
+   "descricao": "Desmaio dramático: costas da mão na testa, cabeça para trás, joelhos cedendo. Termina na pose (combine com ragdoll.Ragdoll para a queda).",
+   "duracao_tipica_s": 1.0,
+   "params": {
+    "seg": "pico"
+   }
+  },
+  {
+   "nome": "facepalm",
+   "modulo": "reacoes",
+   "descricao": "Mão na cara, cabeça baixa, olhos fechando: 'não acredito'.",
+   "duracao_tipica_s": 1.4,
+   "params": {
+    "seg": "pico",
+    "lado": "d",
+    "volta": true
+   }
+  },
+  {
+   "nome": "olhar_camera",
+   "modulo": "reacoes",
+   "descricao": "Vira a cabeça e os olhos para a câmera e segura (a gag recorrente da série).",
+   "duracao_tipica_s": 1.0,
+   "params": {
+    "seg": "pico",
+    "camera": "posição (mundo)",
+    "duracao": 0.8,
+    "expressao": "malicia",
+    "volta": true
+   }
+  },
+  {
+   "nome": "raiva",
+   "modulo": "reacoes",
+   "descricao": "Punhos cerrados, corpo travado tremendo, sobrancelhas para baixo.",
+   "duracao_tipica_s": 1.2,
+   "params": {
+    "seg": "pico",
+    "duracao": 1.0,
+    "volta": true
+   }
+  },
+  {
+   "nome": "sei_la",
+   "modulo": "reacoes",
+   "descricao": "Dá de ombros com as palmas para cima e a cabeça inclinada: 'sei lá'.",
+   "duracao_tipica_s": 1.2,
+   "params": {
+    "seg": "pico",
+    "volta": true
+   }
+  },
+  {
+   "nome": "susto",
+   "modulo": "reacoes",
+   "descricao": "Pula de susto: agacha, salta com braços para cima e dedos espalhados, olhos arregalados.",
+   "duracao_tipica_s": 1.0,
+   "params": {
+    "seg": "pico",
+    "intensidade": 1.0,
+    "volta": true,
+    "partida": true
+   }
+  }
+ ],
+ "cenarios_uso": "objs, spec = acervo.preset.montar(nome, M); cam = Camera(T, planos=spec['planos']); cam.plano(seg, 'geral'|'medio'|'close'|...); marcas = posições do protagonista",
+ "cenarios": [
+  {
+   "nome": "banheiro",
+   "descricao": "Banheiro azulejado: pia com espelho ao centro-esquerda, vaso sanitário, box com chuveiro à direita, toalha e escovas.",
+   "comodo": "banheiro",
+   "luz": "dia_interno",
+   "figurino": "moletom",
+   "avental": false,
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ],
+   "marcas": {
+    "protagonista": [
+     0.05,
+     0.35
+    ],
+    "espelho": [
+     -0.4,
+     0.55
+    ]
+   },
+   "instancias": [
+    "pia",
+    "espelho",
+    "escova_dentes",
+    "vaso",
+    "box_chuveiro",
+    "toalha"
+   ]
+  },
+  {
+   "nome": "cozinha",
+   "descricao": "Cozinha de dia: geladeira à esquerda, pia sob a janela, fogão com panela e chaleira, armário aéreo, micro-ondas e fruteira na bancada.",
+   "comodo": "cozinha",
+   "luz": "dia_interno",
+   "figurino": "camiseta_bermuda",
+   "avental": true,
+   "planos": [
+    "close",
+    "geral",
+    "medio",
+    "produto"
+   ],
+   "marcas": {
+    "protagonista": [
+     0.25,
+     0.55
+    ],
+    "fogao": [
+     1.45,
+     0.6
+    ],
+    "geladeira": [
+     -1.2,
+     0.5
+    ]
+   },
+   "instancias": [
+    "geladeira",
+    "pia",
+    "fogao",
+    "armario_aereo",
+    "micro_ondas",
+    "fruteira",
+    "panela",
+    "chaleira",
+    "vaso_planta"
+   ]
+  },
+  {
+   "nome": "escritorio",
+   "descricao": "Home office de dia: escrivaninha virada para a câmera (o protagonista senta atrás dela), notebook, monitor, luminária, prateleira e janela à esquerda.",
+   "comodo": "escritorio",
+   "luz": "dia_interno",
+   "figurino": "social",
+   "avental": false,
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ],
+   "marcas": {
+    "protagonista": [
+     0.9,
+     0.3
+    ],
+    "cadeira": [
+     0.2,
+     1.12
+    ]
+   },
+   "instancias": [
+    "mesa",
+    "cadeira",
+    "notebook",
+    "monitor",
+    "luminaria_mesa",
+    "vaso_planta"
+   ]
+  },
+  {
+   "nome": "garagem",
+   "descricao": "Garagem de dia: carro vermelho de lado na frente do portão, bancada de ferramentas no fundo à esquerda, estante com caixas e bicicleta na lateral.",
+   "comodo": "garagem",
+   "luz": "dia_interno",
+   "figurino": "camiseta_bermuda",
+   "avental": false,
+   "planos": [
+    "carro",
+    "close",
+    "geral",
+    "medio"
+   ],
+   "marcas": {
+    "protagonista": [
+     -1.1,
+     0.75
+    ],
+    "bancada": [
+     -1.4,
+     1.3
+    ],
+    "porta_carro": [
+     0.9,
+     -0.05
+    ]
+   },
+   "instancias": [
+    "carro",
+    "bancada",
+    "estante_caixas",
+    "bicicleta",
+    "galao"
+   ]
+  },
+  {
+   "nome": "parque",
+   "descricao": "Passeio no parque de dia: caminho de terra cruzando o quadro (y=0), banco de praça, árvores, arbustos, poste, lixeira e flores.",
+   "comodo": "parque",
+   "luz": "externo_sol",
+   "figurino": "camiseta_bermuda",
+   "avental": false,
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ],
+   "marcas": {
+    "protagonista": [
+     -0.4,
+     0.0
+    ],
+    "entrada": [
+     -3.5,
+     0.0
+    ],
+    "saida": [
+     3.5,
+     0.0
+    ],
+    "banco": [
+     0.5,
+     1.07
+    ]
+   },
+   "instancias": [
+    "arvore",
+    "arvore_2",
+    "arbusto",
+    "arbusto_2",
+    "banco",
+    "poste",
+    "lixeira",
+    "flores"
+   ]
+  },
+  {
+   "nome": "quarto",
+   "descricao": "Quarto à noite (o do episódio 01): cama de solteiro, criado-mudo com abajur e livros, tapete, quadro, vaso de planta.",
+   "comodo": "quarto_noite",
+   "luz": "noite_interna",
+   "figurino": "pijama",
+   "avental": false,
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ],
+   "marcas": {
+    "protagonista": [
+     0.35,
+     0.2
+    ],
+    "beira_cama": [
+     0.1,
+     -0.2
+    ]
+   },
+   "instancias": [
+    "quadro_abstrato",
+    "cama",
+    "tapete_redondo",
+    "criado",
+    "abajur",
+    "pilha_livros",
+    "vaso_planta"
+   ]
+  },
+  {
+   "nome": "sala",
+   "descricao": "Sala de estar de dia (casca da v3): sofá de frente para a câmera, mesa de centro com controle, rack e TV na lateral esquerda.",
+   "comodo": "sala_dia",
+   "luz": "dia_interno",
+   "figurino": "camiseta_bermuda",
+   "avental": false,
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ],
+   "marcas": {
+    "protagonista": [
+     0.0,
+     -0.45
+    ],
+    "sofa": [
+     0.95,
+     1.0
+    ]
+   },
+   "instancias": [
+    "sofa",
+    "almofada",
+    "mesa_centro",
+    "controle",
+    "rack",
+    "tv"
+   ]
+  }
+ ],
+ "ativos": [
+  {
+   "nome": "box_chuveiro",
+   "categoria": "banheiro",
+   "descricao": "Box de vidro com chuveiro de inox e piso rebaixado (0,9 x 0,9 m).",
+   "dims": [
+    0.9,
+    0.9,
+    2.1
+   ],
+   "ancoras": {
+    "piso": [
+     0.0,
+     0.0,
+     0.03
+    ],
+    "chuveiro": [
+     0.0,
+     0.3,
+     1.95
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.9,
+    0.907,
+    2.0
+   ]
+  },
+  {
+   "nome": "escova_dentes",
+   "categoria": "banheiro",
+   "descricao": "Copo com duas escovas de dente (cabos coloridos).",
+   "dims": [
+    0.07,
+    0.07,
+    0.19
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.066,
+    0.064,
+    0.19
+   ]
+  },
+  {
+   "nome": "espelho",
+   "categoria": "banheiro",
+   "descricao": "Espelho retangular com moldura de madeira (pendurar: pos z≈1,1, encostado à parede).",
+   "dims": [
+    0.6,
+    0.04,
+    0.8
+   ],
+   "ancoras": {
+    "centro": [
+     0.0,
+     -0.02,
+     0.4
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.6,
+    0.045,
+    0.8
+   ]
+  },
+  {
+   "nome": "gabinete_pia",
+   "categoria": "banheiro",
+   "descricao": "Gabinete branco com cuba de porcelana sobreposta e torneira de inox.",
+   "dims": [
+    0.8,
+    0.48,
+    0.95
+   ],
+   "ancoras": {
+    "bancada": [
+     0.25,
+     -0.05,
+     0.85
+    ],
+    "cuba": [
+     0.0,
+     0.0,
+     0.85
+    ],
+    "torneira": [
+     0.0,
+     0.15,
+     0.97
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.82,
+    0.51,
+    0.893
+   ]
+  },
+  {
+   "nome": "toalha",
+   "categoria": "banheiro",
+   "descricao": "Toalha rosa pendurada num toalheiro de inox (pendurar: pos z≈1,2).",
+   "dims": [
+    0.55,
+    0.08,
+    0.6
+   ],
+   "ancoras": {
+    "barra": [
+     0.0,
+     0.0,
+     0.6
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.6,
+    0.085,
+    0.49
+   ]
+  },
+  {
+   "nome": "vaso_sanitario",
+   "categoria": "banheiro",
+   "descricao": "Vaso sanitário branco com caixa acoplada e tampa. Frente para -Y.",
+   "dims": [
+    0.4,
+    0.68,
+    0.8
+   ],
+   "ancoras": {
+    "assento": [
+     0.0,
+     -0.12,
+     0.42
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.4,
+    0.72,
+    0.841
+   ]
+  },
+  {
+   "nome": "banheiro",
+   "categoria": "comodo",
+   "descricao": "Banheiro: azulejo azul-claro até 2,6 m, piso cerâmico, janela basculante alta (x 0,8..1,4, z 1,8..2,3). Fundo em y=1,3.",
+   "dims": [
+    5.0,
+    3.5,
+    4.0
+   ],
+   "ancoras": {
+    "parede_fundo": [
+     0.0,
+     1.3,
+     0.0
+    ],
+    "parede_esq": [
+     -1.6,
+     0.0,
+     0.0
+    ]
+   },
+   "params": {},
+   "medido": [
+    8.2,
+    10.0,
+    4.0
+   ]
+  },
+  {
+   "nome": "cozinha",
+   "categoria": "comodo",
+   "descricao": "Cozinha: piso cerâmico, parede amarela com faixa de azulejo branco até 1,45 m, janela sobre a pia (x -0,6..0,4), céu de dia ou noite. Fundo em y=1,5; lateral em x=-2,0.",
+   "dims": [
+    6.0,
+    4.0,
+    4.0
+   ],
+   "ancoras": {
+    "parede_fundo": [
+     0.0,
+     1.5,
+     0.0
+    ],
+    "parede_esq": [
+     -2.0,
+     0.0,
+     0.0
+    ],
+    "janela": [
+     -0.1,
+     1.5,
+     1.55
+    ]
+   },
+   "params": {
+    "noite": false
+   },
+   "medido": [
+    9.0,
+    10.0,
+    4.0
+   ]
+  },
+  {
+   "nome": "escritorio",
+   "categoria": "comodo",
+   "descricao": "Home office: assoalho, parede verde-clara com janela à esquerda (x -1,6..-0,7) e prateleira com livros e vasinho na parede do fundo. Fundo em y=1,5.",
+   "dims": [
+    6.0,
+    4.0,
+    4.0
+   ],
+   "ancoras": {
+    "parede_fundo": [
+     0.0,
+     1.5,
+     0.0
+    ],
+    "parede_esq": [
+     -2.0,
+     0.0,
+     0.0
+    ],
+    "prateleira": [
+     0.5,
+     1.37,
+     1.62
+    ]
+   },
+   "params": {
+    "noite": false
+   },
+   "medido": [
+    9.0,
+    10.0,
+    4.0
+   ]
+  },
+  {
+   "nome": "garagem",
+   "categoria": "comodo",
+   "descricao": "Garagem: piso de cimento, paredes de bloco, portão basculante de metal no fundo (x -0,5..2,7, z 0..2,3; a parte esquerda do fundo fica livre para bancada) com a rua clara atrás. Fundo em y=2,2; lateral em x=-2,6.",
+   "dims": [
+    7.0,
+    5.0,
+    4.0
+   ],
+   "ancoras": {
+    "parede_fundo": [
+     0.0,
+     2.2,
+     0.0
+    ],
+    "parede_esq": [
+     -2.6,
+     0.0,
+     0.0
+    ]
+   },
+   "params": {
+    "aberto": false
+   },
+   "medido": [
+    10.4,
+    10.0,
+    5.0
+   ]
+  },
+  {
+   "nome": "parque",
+   "categoria": "comodo",
+   "descricao": "Parque de dia (externo): gramado amplo, caminho de terra em curva leve, morros ao longe e céu. Sem paredes; o caminho passa por y=0 entre x=-3 e x=3.",
+   "dims": [
+    30.0,
+    30.0,
+    0.0
+   ],
+   "ancoras": {
+    "caminho_centro": [
+     0,
+     0,
+     0
+    ]
+   },
+   "params": {},
+   "medido": [
+    80.0,
+    60.0,
+    14.6
+   ]
+  },
+  {
+   "nome": "quarto_noite",
+   "categoria": "comodo",
+   "descricao": "Quarto à noite: piso de tacos, parede do fundo (y=1,25) com janela, céu, lua e estrelas, cortinas roxas, parede lateral esquerda (x=-1,75) com tomada a 0,30 m, rodapés. Sem móveis.",
+   "dims": [
+    8.0,
+    4.0,
+    4.0
+   ],
+   "ancoras": {
+    "tomada": [
+     -1.749,
+     0.55,
+     0.3
+    ],
+    "parede_fundo": [
+     0.0,
+     1.25,
+     0.0
+    ],
+    "parede_esq": [
+     -1.75,
+     0.0,
+     0.0
+    ]
+   },
+   "params": {},
+   "medido": [
+    8.0,
+    8.0,
+    4.1
+   ]
+  },
+  {
+   "nome": "sala_dia",
+   "categoria": "comodo",
+   "descricao": "Sala diurna da v3: parede laranja (y=1,6) com lambri, janela com morros, prateleira com livros e vasinho, quadro, vaso de chão. Sem mesa (use o ativo 'mesa').",
+   "dims": [
+    10.0,
+    5.0,
+    4.0
+   ],
+   "ancoras": {
+    "parede_fundo": [
+     0.0,
+     1.6,
+     0.0
+    ]
+   },
+   "params": {},
+   "medido": [
+    10.0,
+    10.0,
+    4.11
+   ]
+  },
+  {
+   "nome": "armario_aereo",
+   "categoria": "cozinha",
+   "descricao": "Armário aéreo verde-água de 2 portas (pendurar com pos z≈1,5).",
+   "dims": [
+    1.2,
+    0.35,
+    0.7
+   ],
+   "ancoras": {
+    "embaixo": [
+     0,
+     0,
+     0
+    ]
+   },
+   "params": {
+    "largura": 1.2
+   },
+   "medido": [
+    1.2,
+    0.39,
+    0.7
+   ]
+  },
+  {
+   "nome": "chaleira",
+   "categoria": "cozinha",
+   "descricao": "Chaleira vermelha arredondada com bico e alça preta.",
+   "dims": [
+    0.26,
+    0.18,
+    0.24
+   ],
+   "ancoras": {
+    "alca": [
+     0.0,
+     0.0,
+     0.22
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.236,
+    0.18,
+    0.239
+   ]
+  },
+  {
+   "nome": "fogao",
+   "categoria": "cozinha",
+   "descricao": "Fogão branco de 4 bocas com mesa de inox, botões e forno com visor escuro.",
+   "dims": [
+    0.6,
+    0.62,
+    0.9
+   ],
+   "ancoras": {
+    "mesa": [
+     0.0,
+     0.0,
+     0.9
+    ],
+    "boca_fe": [
+     -0.13,
+     -0.12,
+     0.92
+    ],
+    "boca_fd": [
+     0.13,
+     -0.12,
+     0.92
+    ],
+    "boca_te": [
+     -0.13,
+     0.13,
+     0.92
+    ],
+    "boca_td": [
+     0.13,
+     0.13,
+     0.92
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.6,
+    0.66,
+    0.918
+   ]
+  },
+  {
+   "nome": "fruteira",
+   "categoria": "cozinha",
+   "descricao": "Fruteira de madeira com maçãs, laranjas e banana.",
+   "dims": [
+    0.3,
+    0.3,
+    0.14
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.28,
+    0.28,
+    0.178
+   ]
+  },
+  {
+   "nome": "geladeira",
+   "categoria": "cozinha",
+   "descricao": "Geladeira branca duplex (freezer em cima), puxadores de inox.",
+   "dims": [
+    0.7,
+    0.7,
+    1.8
+   ],
+   "ancoras": {
+    "topo": [
+     0.0,
+     0.0,
+     1.8
+    ],
+    "porta": [
+     0.0,
+     -0.35,
+     1.0
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.7,
+    0.75,
+    1.8
+   ]
+  },
+  {
+   "nome": "micro_ondas",
+   "categoria": "cozinha",
+   "descricao": "Micro-ondas branco com visor escuro e painel de botões.",
+   "dims": [
+    0.5,
+    0.38,
+    0.3
+   ],
+   "ancoras": {
+    "topo": [
+     0.0,
+     0.0,
+     0.3
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.5,
+    0.394,
+    0.3
+   ]
+  },
+  {
+   "nome": "panela",
+   "categoria": "cozinha",
+   "descricao": "Panela de inox com tampa e duas alças.",
+   "dims": [
+    0.3,
+    0.24,
+    0.16
+   ],
+   "ancoras": {
+    "tampa": [
+     0.0,
+     0.0,
+     0.15
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.306,
+    0.23,
+    0.164
+   ]
+  },
+  {
+   "nome": "pia_bancada",
+   "categoria": "cozinha",
+   "descricao": "Bancada de pedra escura sobre armário verde-água, com cuba de inox e torneira gooseneck. A cuba fica à esquerda; a direita é tampo livre.",
+   "dims": [
+    1.6,
+    0.6,
+    0.9
+   ],
+   "ancoras": {
+    "bancada": [
+     0.4,
+     0.0,
+     0.9
+    ],
+    "cuba": [
+     -0.35,
+     0.0,
+     0.9
+    ],
+    "torneira": [
+     -0.35,
+     0.22,
+     1.2
+    ]
+   },
+   "params": {
+    "largura": 1.6
+   },
+   "medido": [
+    1.6,
+    0.61,
+    1.302
+   ]
+  },
+  {
+   "nome": "abajur",
+   "categoria": "decoracao",
+   "descricao": "Abajur de mesa (base turquesa, cúpula laranja emissiva) com luz pontual quente.",
+   "dims": [
+    0.24,
+    0.24,
+    0.38
+   ],
+   "ancoras": {
+    "cupula": [
+     0.0,
+     0.0,
+     0.31
+    ]
+   },
+   "params": {
+    "luz": true,
+    "energia": 35,
+    "especular": 1.0
+   },
+   "medido": [
+    0.24,
+    0.24,
+    0.38
+   ]
+  },
+  {
+   "nome": "pilha_livros",
+   "categoria": "decoracao",
+   "descricao": "Livros deitados empilhados (capas lisas, sem texto).",
+   "dims": [
+    0.16,
+    0.12,
+    0.06
+   ],
+   "ancoras": {
+    "topo": [
+     0.0,
+     0.0,
+     0.058
+    ]
+   },
+   "params": {
+    "cores": [
+     "livro_q1",
+     "livro_q2"
+    ]
+   },
+   "medido": [
+    0.18,
+    0.135,
+    0.058
+   ]
+  },
+  {
+   "nome": "quadro_abstrato",
+   "categoria": "decoracao",
+   "descricao": "Quadro de parede sem texto (céu noturno e lua). Origem no centro do verso, encostado na parede; frente para −Y.",
+   "dims": [
+    0.52,
+    0.05,
+    0.38
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.52,
+    0.054,
+    0.38
+   ]
+  },
+  {
+   "nome": "suculenta",
+   "categoria": "decoracao",
+   "descricao": "Vasinho branco de mesa com suculenta (6 folhas).",
+   "dims": [
+    0.1,
+    0.1,
+    0.14
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.09,
+    0.09,
+    0.134
+   ]
+  },
+  {
+   "nome": "tapete_redondo",
+   "categoria": "decoracao",
+   "descricao": "Tapete oval xadrez turquesa.",
+   "dims": [
+    0.84,
+    1.2,
+    0.012
+   ],
+   "ancoras": {},
+   "params": {
+    "rx": 0.42,
+    "ry": 0.6
+   },
+   "medido": [
+    0.84,
+    1.2,
+    0.012
+   ]
+  },
+  {
+   "nome": "vaso_planta",
+   "categoria": "decoracao",
+   "descricao": "Vaso cilíndrico de chão com folhagem alongada (planta de canto).",
+   "dims": [
+    0.4,
+    0.4,
+    0.8
+   ],
+   "ancoras": {},
+   "params": {
+    "raio": 0.14,
+    "altura": 0.34,
+    "folhas": 9,
+    "anel": [
+     0.1,
+     0.08
+    ],
+    "folha": [
+     0.06,
+     0.06,
+     0.2
+    ],
+    "z_folha": 0.55,
+    "var_z": 0.12,
+    "passo": 5,
+    "mat_vaso": "vaso_q",
+    "mat_folha": "planta_q",
+    "prefixo": "q"
+   },
+   "medido": [
+    0.313,
+    0.28,
+    0.868
+   ]
+  },
+  {
+   "nome": "cabo_enrolado",
+   "categoria": "eletronicos",
+   "descricao": "Cabo trançado turquesa enrolado em espiral (plano de produto).",
+   "dims": [
+    0.15,
+    0.15,
+    0.01
+   ],
+   "ancoras": {},
+   "params": {
+    "raio": 0.07,
+    "voltas": 6,
+    "plana": true
+   },
+   "medido": [
+    0.144,
+    0.14,
+    0.012
+   ]
+  },
+  {
+   "nome": "carregador",
+   "categoria": "eletronicos",
+   "descricao": "Fonte de tomada branca com pinos; origem na face dos pinos (−Y).",
+   "dims": [
+    0.042,
+    0.05,
+    0.042
+   ],
+   "ancoras": {
+    "saida_cabo": [
+     0.0,
+     0.046,
+     0.0
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.042,
+    0.052,
+    0.042
+   ]
+  },
+  {
+   "nome": "celular",
+   "categoria": "eletronicos",
+   "descricao": "Celular genérico 8,5 x 17 cm, capinha coral; tela com ícone de bateria ('baixa' vermelha ou 'carregando' verde). deitado=True: tela para cima, apoiado na mesa.",
+   "dims": [
+    0.085,
+    0.17,
+    0.012
+   ],
+   "ancoras": {},
+   "params": {
+    "estado": "baixa",
+    "deitado": true,
+    "luz_tela": true
+   },
+   "medido": [
+    0.085,
+    0.183,
+    0.04
+   ]
+  },
+  {
+   "nome": "tomada",
+   "categoria": "eletronicos",
+   "descricao": "Tomada de parede genérica (espelho branco, dois furos). Face para −Y: encoste a origem na parede e gire com rot.",
+   "dims": [
+    0.08,
+    0.01,
+    0.12
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.08,
+    0.016,
+    0.12
+   ]
+  },
+  {
+   "nome": "cadeira_escritorio",
+   "categoria": "escritorio",
+   "descricao": "Cadeira giratória preta com encosto em tela, base estrela de 5 pés e rodízios. Frente para -Y.",
+   "dims": [
+    0.62,
+    0.62,
+    1.05
+   ],
+   "ancoras": {
+    "assento": [
+     0.0,
+     0.02,
+     0.48
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.612,
+    0.569,
+    1.05
+   ]
+  },
+  {
+   "nome": "escrivaninha",
+   "categoria": "escritorio",
+   "descricao": "Escrivaninha de madeira clara com pés pretos e gaveteiro à direita.",
+   "dims": [
+    1.2,
+    0.6,
+    0.75
+   ],
+   "ancoras": {
+    "tampo": [
+     0.0,
+     0.0,
+     0.75
+    ]
+   },
+   "params": {
+    "largura": 1.2
+   },
+   "medido": [
+    1.2,
+    0.62,
+    0.75
+   ]
+  },
+  {
+   "nome": "luminaria_mesa",
+   "categoria": "escritorio",
+   "descricao": "Luminária de mesa articulada amarela com luz quente pontual.",
+   "dims": [
+    0.2,
+    0.3,
+    0.5
+   ],
+   "ancoras": {
+    "cupula": [
+     0.0,
+     -0.18,
+     0.42
+    ]
+   },
+   "params": {
+    "luz": true,
+    "energia": 25
+   },
+   "medido": [
+    0.14,
+    0.386,
+    0.475
+   ]
+  },
+  {
+   "nome": "monitor",
+   "categoria": "escritorio",
+   "descricao": "Monitor de 24\" com tela ligada, pé preto.",
+   "dims": [
+    0.56,
+    0.2,
+    0.45
+   ],
+   "ancoras": {
+    "tela": [
+     0.0,
+     0.0,
+     0.3
+    ]
+   },
+   "params": {
+    "ligado": true
+   },
+   "medido": [
+    0.56,
+    0.18,
+    0.46
+   ]
+  },
+  {
+   "nome": "notebook",
+   "categoria": "escritorio",
+   "descricao": "Notebook prata aberto com tela ligada (azul) e teclado escuro.",
+   "dims": [
+    0.34,
+    0.25,
+    0.24
+   ],
+   "ancoras": {
+    "tela": [
+     0.0,
+     0.11,
+     0.13
+    ]
+   },
+   "params": {
+    "ligado": true
+   },
+   "medido": [
+    0.34,
+    0.301,
+    0.217
+   ]
+  },
+  {
+   "nome": "teclado_mouse",
+   "categoria": "escritorio",
+   "descricao": "Teclado sem fio cinza e mouse (o mouse à direita).",
+   "dims": [
+    0.55,
+    0.15,
+    0.03
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.522,
+    0.13,
+    0.04
+   ]
+  },
+  {
+   "nome": "almofada",
+   "categoria": "estar",
+   "descricao": "Almofada amarela fofa (encostar no sofá: rot e pos à mão).",
+   "dims": [
+    0.4,
+    0.14,
+    0.4
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.4,
+    0.14,
+    0.4
+   ]
+  },
+  {
+   "nome": "controle_remoto",
+   "categoria": "estar",
+   "descricao": "Controle remoto preto com botões coloridos.",
+   "dims": [
+    0.05,
+    0.17,
+    0.02
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.048,
+    0.17,
+    0.021
+   ]
+  },
+  {
+   "nome": "mesa_centro",
+   "categoria": "estar",
+   "descricao": "Mesa de centro baixa de madeira com tampo arredondado.",
+   "dims": [
+    0.9,
+    0.5,
+    0.4
+   ],
+   "ancoras": {
+    "tampo": [
+     0.0,
+     0.0,
+     0.4
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.9,
+    0.5,
+    0.4
+   ]
+  },
+  {
+   "nome": "rack",
+   "categoria": "estar",
+   "descricao": "Rack baixo de madeira clara com dois nichos e portas.",
+   "dims": [
+    1.6,
+    0.42,
+    0.5
+   ],
+   "ancoras": {
+    "tampo": [
+     0.0,
+     0.0,
+     0.5
+    ]
+   },
+   "params": {
+    "largura": 1.6
+   },
+   "medido": [
+    1.6,
+    0.44,
+    0.5
+   ]
+  },
+  {
+   "nome": "sofa",
+   "categoria": "estar",
+   "descricao": "Sofá azul de 3 lugares com almofadas de assento, encosto e braços arredondados. Frente para -Y.",
+   "dims": [
+    1.9,
+    0.88,
+    0.85
+   ],
+   "ancoras": {
+    "assento": [
+     0.0,
+     -0.05,
+     0.45
+    ],
+    "assento_e": [
+     -0.55,
+     -0.05,
+     0.45
+    ],
+    "assento_d": [
+     0.55,
+     -0.05,
+     0.45
+    ]
+   },
+   "params": {
+    "largura": 1.9
+   },
+   "medido": [
+    1.9,
+    0.82,
+    0.85
+   ]
+  },
+  {
+   "nome": "tv",
+   "categoria": "estar",
+   "descricao": "TV de 50\" com moldura fina e pé central; tela ligada (azul) ou desligada.",
+   "dims": [
+    1.12,
+    0.25,
+    0.72
+   ],
+   "ancoras": {
+    "tela": [
+     0.0,
+     -0.03,
+     0.42
+    ]
+   },
+   "params": {
+    "ligada": false
+   },
+   "medido": [
+    1.12,
+    0.22,
+    0.72
+   ]
+  },
+  {
+   "nome": "bancada_ferramentas",
+   "categoria": "garagem",
+   "descricao": "Bancada de madeira com painel perfurado e ferramentas penduradas (martelo, chave, serrote).",
+   "dims": [
+    1.5,
+    0.6,
+    1.8
+   ],
+   "ancoras": {
+    "tampo": [
+     0.3,
+     0.0,
+     0.9
+    ]
+   },
+   "params": {},
+   "medido": [
+    1.5,
+    0.6,
+    1.8
+   ]
+  },
+  {
+   "nome": "bicicleta",
+   "categoria": "garagem",
+   "descricao": "Bicicleta azul de quadro clássico (de lado: eixo das rodas em X).",
+   "dims": [
+    0.1,
+    1.7,
+    1.0
+   ],
+   "ancoras": {
+    "selim": [
+     0.0,
+     0.25,
+     0.92
+    ],
+    "guidao": [
+     0.0,
+     -0.5,
+     1.0
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.54,
+    1.784,
+    1.02
+   ]
+  },
+  {
+   "nome": "carro",
+   "categoria": "garagem",
+   "descricao": "Carro compacto cartoon vermelho (frente para -Y): carroceria arredondada, cabine com vidros escuros, rodas, faróis acesos e para-choques.",
+   "dims": [
+    1.7,
+    3.4,
+    1.45
+   ],
+   "ancoras": {
+    "porta_e": [
+     -0.85,
+     0.1,
+     0.75
+    ],
+    "porta_d": [
+     0.85,
+     0.1,
+     0.75
+    ],
+    "capo": [
+     0.0,
+     -1.2,
+     0.85
+    ],
+    "porta_malas": [
+     0.0,
+     1.65,
+     0.9
+    ]
+   },
+   "params": {
+    "faroes": true
+   },
+   "medido": [
+    1.8,
+    3.51,
+    1.42
+   ]
+  },
+  {
+   "nome": "estante_caixas",
+   "categoria": "garagem",
+   "descricao": "Estante de metal com 4 prateleiras e caixas de papelão.",
+   "dims": [
+    1.0,
+    0.45,
+    1.9
+   ],
+   "ancoras": {
+    "prateleira_1": [
+     0.0,
+     0.0,
+     0.5
+    ]
+   },
+   "params": {},
+   "medido": [
+    1.0,
+    0.44,
+    1.9
+   ]
+  },
+  {
+   "nome": "galao",
+   "categoria": "garagem",
+   "descricao": "Galão de combustível vermelho (20 L) com alça.",
+   "dims": [
+    0.18,
+    0.35,
+    0.45
+   ],
+   "ancoras": {
+    "alca": [
+     0.0,
+     0.0,
+     0.45
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.18,
+    0.34,
+    0.46
+   ]
+  },
+  {
+   "nome": "cama_solteiro",
+   "categoria": "moveis",
+   "descricao": "Cama de solteiro de madeira com colchão, lençol, cabeceira com friso e peseira baixa.",
+   "dims": [
+    0.95,
+    2.07,
+    0.95
+   ],
+   "ancoras": {
+    "colchao": [
+     0.0,
+     0.0,
+     0.5
+    ],
+    "travesseiro": [
+     0.0,
+     0.78,
+     0.555
+    ],
+    "borda_esq": [
+     -0.475,
+     0.0,
+     0.5
+    ],
+    "borda_dir": [
+     0.475,
+     0.0,
+     0.5
+    ]
+   },
+   "params": {
+    "largura": 0.95,
+    "comprimento": 2.0,
+    "colchao_z": 0.5,
+    "cabeceira_z": 0.95
+   },
+   "medido": [
+    0.95,
+    2.07,
+    0.95
+   ]
+  },
+  {
+   "nome": "criado_mudo",
+   "categoria": "moveis",
+   "descricao": "Criado-mudo de madeira com uma gaveta e puxador metálico.",
+   "dims": [
+    0.4,
+    0.43,
+    0.55
+   ],
+   "ancoras": {
+    "tampo": [
+     0.0,
+     0.0,
+     0.55
+    ]
+   },
+   "params": {
+    "largura": 0.4,
+    "prof": 0.4,
+    "altura": 0.55
+   },
+   "medido": [
+    0.4,
+    0.437,
+    0.55
+   ]
+  },
+  {
+   "nome": "mesa",
+   "categoria": "moveis",
+   "descricao": "Mesa de madeira da v3 (tampo 1,32 x 0,76 m), pernas torneadas.",
+   "dims": [
+    1.32,
+    0.76,
+    0.76
+   ],
+   "ancoras": {
+    "tampo": [
+     0.0,
+     0.0,
+     0.76
+    ]
+   },
+   "params": {
+    "altura": 0.76,
+    "mx": 0.66,
+    "my": 0.38
+   },
+   "medido": [
+    1.32,
+    0.76,
+    0.76
+   ]
+  },
+  {
+   "nome": "arbusto",
+   "categoria": "parque",
+   "descricao": "Arbusto redondo (3 esferas).",
+   "dims": [
+    0.9,
+    0.7,
+    0.6
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    1.1,
+    0.7,
+    0.595
+   ]
+  },
+  {
+   "nome": "arvore",
+   "categoria": "parque",
+   "descricao": "Árvore cartoon: tronco cônico e copa de esferas agrupadas.",
+   "dims": [
+    2.4,
+    2.4,
+    4.2
+   ],
+   "ancoras": {
+    "copa": [
+     0.0,
+     0.0,
+     3.0
+    ]
+   },
+   "params": {
+    "altura": 4.2,
+    "semente": 1
+   },
+   "medido": [
+    2.95,
+    2.378,
+    4.195
+   ]
+  },
+  {
+   "nome": "banco_praca",
+   "categoria": "parque",
+   "descricao": "Banco de praça com ripas de madeira e pés de ferro. Frente para -Y.",
+   "dims": [
+    1.6,
+    0.6,
+    0.85
+   ],
+   "ancoras": {
+    "assento": [
+     0.0,
+     -0.03,
+     0.45
+    ],
+    "assento_e": [
+     -0.45,
+     -0.03,
+     0.45
+    ],
+    "assento_d": [
+     0.45,
+     -0.03,
+     0.45
+    ]
+   },
+   "params": {},
+   "medido": [
+    1.6,
+    0.525,
+    0.85
+   ]
+  },
+  {
+   "nome": "flores",
+   "categoria": "parque",
+   "descricao": "Canteiro com flores rosa e amarelas (≈0,8 m).",
+   "dims": [
+    0.8,
+    0.5,
+    0.3
+   ],
+   "ancoras": {},
+   "params": {},
+   "medido": [
+    0.84,
+    0.54,
+    0.25
+   ]
+  },
+  {
+   "nome": "lixeira",
+   "categoria": "parque",
+   "descricao": "Lixeira verde de praça com aro de metal.",
+   "dims": [
+    0.45,
+    0.45,
+    0.85
+   ],
+   "ancoras": {
+    "boca": [
+     0.0,
+     0.0,
+     0.85
+    ]
+   },
+   "params": {},
+   "medido": [
+    0.43,
+    0.43,
+    0.865
+   ]
+  },
+  {
+   "nome": "poste",
+   "categoria": "parque",
+   "descricao": "Poste de praça com luminária (luz opcional para cena de fim de tarde).",
+   "dims": [
+    0.4,
+    0.4,
+    3.2
+   ],
+   "ancoras": {
+    "luminaria": [
+     0.0,
+     0.0,
+     3.0
+    ]
+   },
+   "params": {
+    "luz": false,
+    "energia": 150
+   },
+   "medido": [
+    0.44,
+    0.44,
+    3.36
+   ]
+  },
+  {
+   "nome": "cobertor",
+   "categoria": "textil",
+   "descricao": "Cobertor xadrez que cobre um retângulo e cai pelas bordas; origem no centro, z = topo do apoio (ex.: âncora 'colchao' da cama).",
+   "dims": [
+    1.25,
+    1.5,
+    0.05
+   ],
+   "ancoras": {},
+   "params": {
+    "largura": 0.93,
+    "comprimento": 1.2,
+    "sobra": 0.16
+   },
+   "medido": [
+    1.281,
+    1.544,
+    0.384
+   ]
+  },
+  {
+   "nome": "meia",
+   "categoria": "textil",
+   "descricao": "Meia largada no chão (xadrez amarelo/azul).",
+   "dims": [
+    0.18,
+    0.07,
+    0.04
+   ],
+   "ancoras": {},
+   "params": {
+    "prefixo": "meia_chao"
+   },
+   "medido": [
+    0.18,
+    0.07,
+    0.04
+   ]
+  },
+  {
+   "nome": "travesseiro",
+   "categoria": "textil",
+   "descricao": "Travesseiro fofo amarelo-claro (elipsoide).",
+   "dims": [
+    0.6,
+    0.38,
+    0.12
+   ],
+   "ancoras": {},
+   "params": {
+    "escala": [
+     0.3,
+     0.19,
+     0.06
+    ]
+   },
+   "medido": [
+    0.6,
+    0.38,
+    0.12
+   ]
+  },
+  {
+   "nome": "copo",
+   "categoria": "utensilios",
+   "descricao": "Copo de vidro liso, aberto em cima.",
+   "dims": [
+    0.075,
+    0.075,
+    0.12
+   ],
+   "ancoras": {
+    "boca": [
+     0.0,
+     0.0,
+     0.12
+    ]
+   },
+   "params": {
+    "raio": 0.035,
+    "altura": 0.12
+   },
+   "medido": [
+    0.07,
+    0.07,
+    0.12
+   ]
+  },
+  {
+   "nome": "xicara",
+   "categoria": "utensilios",
+   "descricao": "Xícara de cerâmica com alça, sobre pires branco.",
+   "dims": [
+    0.15,
+    0.15,
+    0.08
+   ],
+   "ancoras": {
+    "boca": [
+     0.0,
+     0.0,
+     0.078
+    ]
+   },
+   "params": {
+    "cor": "ceramica_cor"
+   },
+   "medido": [
+    0.15,
+    0.15,
+    0.079
+   ]
+  }
+ ]
+}

@@ -1,0 +1,245 @@
+"""Executa um pacote de episódio de ponta a ponta e grava resultado.json.
+
+Etapas: narracao -> trilha -> legendas -> teste (quadros) -> render -> montagem -> verificacao.
+
+  python3 producao-audiovisual/esteira/executar.py experimentos/episodio-01-cabo-curto/pacote.json
+  python3 .../executar.py pacote.json --teste            # só quadros de teste + folha de conferência
+  python3 .../executar.py pacote.json --etapas verificacao  # refaz só uma etapa (reaproveita o resto)
+
+Saída (contrato proposto v0.1): <saida>/resultado.json com status, etapas, artefatos (caminho + SHA-256),
+metadados e erros. Não publica, não envia mensagens e não chama serviços pagos.
+"""
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+import traceback
+from datetime import datetime, timezone
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI))
+
+import audio as m_audio  # noqa: E402
+import caminhos  # noqa: E402
+import legendas as m_legendas  # noqa: E402
+import montagem as m_montagem  # noqa: E402
+import pacote as m_pacote  # noqa: E402
+import verificar as m_verificar  # noqa: E402
+
+RAIZ = AQUI.parents[1]
+PY_KOKORO = caminhos.py_kokoro()
+OCIO_SH = RAIZ / "producao-audiovisual/blender/ocio.sh"
+ETAPAS = ["narracao", "trilha", "legendas", "teste", "render", "montagem", "verificacao"]
+
+
+def sha256(caminho):
+    h = hashlib.sha256()
+    with open(caminho, "rb") as f:
+        for bloco in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloco)
+    return h.hexdigest()
+
+
+class Execucao:
+    def __init__(self, pk, saida):
+        self.pk, self.saida = pk, saida
+        self.res = {"versao_contrato": m_pacote.VERSAO_CONTRATO, "pacote_id": pk["id"], "pacote_versao": pk["versao"],
+                    "status": "em_andamento", "inicio": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "etapas": [], "artefatos": {}, "metadados": {}, "erros": []}
+
+    def etapa(self, nome, fn):
+        t = time.time()
+        reg = {"nome": nome, "status": "ok"}
+        try:
+            reg["detalhes"] = fn() or {}
+        except Exception as e:  # registra e interrompe
+            reg["status"] = "falhou"
+            codigo = getattr(e, "codigo", type(e).__name__)
+            msg = str(e)
+            if isinstance(e, subprocess.CalledProcessError):
+                msg += "\n" + ((e.stderr or "") if isinstance(e.stderr, str) else "")[-1500:]
+            self.res["erros"].append({"etapa": nome, "codigo": codigo, "mensagem": msg[-2000:],
+                                      "rastro": traceback.format_exc()[-1500:]})
+            raise
+        finally:
+            reg["duracao_s"] = round(time.time() - t, 2)
+            self.res["etapas"].append(reg)
+            self.gravar()
+        return reg["detalhes"]
+
+    def artefato(self, nome, caminho, tipo):
+        if Path(caminho).exists():
+            self.res["artefatos"][nome] = {"caminho": str(Path(caminho).resolve()), "tipo": tipo,
+                                           "bytes": Path(caminho).stat().st_size, "sha256": sha256(caminho)}
+
+    def gravar(self):
+        Path(self.saida, "resultado.json").write_text(json.dumps(self.res, ensure_ascii=False, indent=1))
+
+
+def blender(cena, args_extra, env):
+    cmd = ["blender", "-b", "--factory-startup", "--python", str(cena), "--", *args_extra]
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=str(Path(cena).parent))
+    erros = [ln for ln in (r.stdout + r.stderr).splitlines() if "Traceback" in ln or "Error" in ln and "OpenColorIO" not in ln]
+    if r.returncode != 0 or any("Traceback" in e for e in erros):
+        raise RuntimeError("Blender falhou:\n" + "\n".join((r.stdout + r.stderr).splitlines()[-40:]))
+    total = [ln.split("=")[1] for ln in r.stdout.splitlines() if ln.startswith("TOTAL_QUADROS=")]
+    return int(total[-1]) if total else None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("pacote")
+    ap.add_argument("--teste", action="store_true", help="só quadros de teste")
+    ap.add_argument("--etapas", default="", help="lista separada por vírgulas (padrão: todas)")
+    a = ap.parse_args()
+
+    pk = m_pacote.carregar(a.pacote)
+    saida = m_pacote.caminho(pk, pk["saida"]["diretorio"])
+    saida.mkdir(parents=True, exist_ok=True)
+    ex = Execucao(pk, saida)
+    escolhidas = [e for e in a.etapas.split(",") if e] or (ETAPAS[:4] if a.teste else
+                                                           [e for e in ETAPAS if e != "teste"])
+    v, leg, aud, n = pk["visual"], pk["legendas"], pk["audio"], pk["narracao"]
+    wav, palavras_json = saida / "narracao.wav", saida / "palavras.json"
+    trilha, ass, srt = saida / "trilha.wav", saida / "legendas.ass", saida / "legendas.srt"
+    eventos_json = saida / "legendas_eventos.json"
+    mp4 = saida / f"{pk['id']}.mp4"
+    blend = saida / f"{pk['id']}.blend"
+    quadros = saida / "frames"
+    tel = saida / "telemetria.json"
+    cena = m_pacote.caminho(pk, v["cena"])
+    env = dict(os.environ)
+    env["BLENDER_OCIO"] = subprocess.run([str(OCIO_SH)], capture_output=True, text=True, check=True).stdout.strip()
+
+    def duracao():
+        d = json.loads(palavras_json.read_text())["duracao"]
+        total = round((v["atraso"] + d + v["cauda"]) * v["fps"])
+        return total, total / v["fps"]
+
+    def e_narracao():
+        texto = " ".join(pk["roteiro"]["texto_narracao"].split())
+        cmd = [str(PY_KOKORO), "-I", str(AQUI / "narracao.py"), "--texto", texto, "--voz", n["voz"],
+               "--velocidade", str(n["velocidade"]), "--lang", n["idioma"], "--pronuncia",
+               json.dumps(n["pronuncia"], ensure_ascii=False), "--pausas", json.dumps(n.get("pausas", [])), "--wav", str(wav), "--palavras", str(palavras_json)]
+        if n["motor"] == "arquivo":
+            cmd += ["--conferir", str(m_pacote.caminho(pk, n["arquivo"]))]
+        r = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        d = json.loads(palavras_json.read_text())
+        return {"duracao_fala_s": d["duracao"], "palavras": len(d["palavras"]), "fonemas": d["fonemas"],
+                "log": r.stdout.splitlines()[-3:]}
+
+    def e_trilha():
+        _, dur = duracao()
+        reg = m_audio.construir(palavras_json, trilha, dur, v["atraso"], pk["censura"]["palavras"], aud["efeitos"],
+                                aud["estouro"], aud["lufs"], aud.get("ganho_voz_db", 0.0), pk["censura"].get("bipe"))
+        return reg
+
+    def e_legendas():
+        _, dur = duracao()
+        d = json.loads(palavras_json.read_text())
+        texto_ass, info = m_legendas.gerar(d["palavras"], v["atraso"], dur, v["resolucao"][0],
+                                           pk["censura"]["palavras"], leg.get("blocos"), leg["max_car"], leg["fonte"],
+                                           leg["base_frac"])
+        ass.write_text(texto_ass, encoding="utf-8")
+        srt.write_text(m_legendas.srt(d["palavras"], v["atraso"], pk["censura"]["palavras"], leg.get("blocos"),
+                                      leg["max_car"]), encoding="utf-8")
+        eventos_json.write_text(json.dumps(m_legendas.eventos_destaque(
+            d["palavras"], v["atraso"], dur, pk["censura"]["palavras"], leg.get("blocos"), leg["max_car"]),
+            ensure_ascii=False, indent=1), encoding="utf-8")
+        return info
+
+    def e_teste():
+        total, _ = duracao()
+        qs = v.get("quadros_teste") or [max(1, round(total * k / 11)) for k in range(12)]
+        pasta = saida / "teste"
+        blender(cena, ["--palavras", str(palavras_json), "--atraso", str(v["atraso"]), "--cauda", str(v["cauda"]),
+                       "--out", str(pasta), "--res", str(v["resolucao"][0]), "--samples", str(max(16, v["amostras"] // 2)),
+                       "--frames", ",".join(map(str, qs))], env)
+        folha = saida / "folha_teste.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-pattern_type", "glob", "-i", str(pasta / "*.png"), "-vf",
+                        f"scale=240:-1,tile={min(6, len(qs))}x{(len(qs) + 5) // 6}", "-frames:v", "1", str(folha)],
+                       check=True)
+        ex.artefato("folha_teste", folha, "image/png")
+        return {"quadros": qs}
+
+    def e_render():
+        total, _ = duracao()
+        extra = ["--palavras", str(palavras_json), "--atraso", str(v["atraso"]), "--cauda", str(v["cauda"]),
+                 "--res", str(v["resolucao"][0]), "--samples", str(v["amostras"])]
+        # 1) .blend + telemetria (sem render), 2) quadros
+        blender(cena, extra + ["--no-render", "--blend", str(blend), "--telemetria", str(tel)], env)
+        m_montagem.limpar_quadros(quadros)
+        t = time.time()
+        blender(cena, extra + ["--out", str(quadros)], env)
+        n_q = len(list(quadros.glob("*.png")))
+        if n_q != total:
+            raise RuntimeError(f"{n_q} quadros renderizados, esperado {total}")
+        ex.artefato("blend", blend, "application/x-blender")
+        return {"quadros": n_q, "segundos_por_quadro": round((time.time() - t) / n_q, 2)}
+
+    def e_montagem():
+        total, dur = duracao()
+        destaque = pk["montagem"].get("destaque_filmcraft", "graficos")
+        eventos = json.loads(eventos_json.read_text()) if eventos_json.exists() else None
+        det = m_montagem.montar(pk["montagem"]["backend"], padrao_quadros=quadros / "%04d.png", trilha=trilha, ass=ass,
+                                srt=srt, saida=mp4, duracao=dur, fps=v["fps"], largura=v["resolucao"][0],
+                                altura=v["resolucao"][1], destaque=destaque, eventos=eventos, base_frac=leg["base_frac"])
+        if pk["montagem"].get("projeto_filmcraft") and m_montagem.filmcraft_disponivel():
+            extra = m_montagem.montar_filmcraft(quadros / "%04d.png", trilha, srt, saida / f"{pk['id']}_filmcraft.mp4",
+                                                dur, v["fps"], v["resolucao"][0], v["resolucao"][1],
+                                                projeto=saida / f"{pk['id']}.fcproj", destaque=destaque,
+                                                eventos=eventos, base_frac=leg["base_frac"])
+            det["filmcraft"] = extra
+            Path(extra["intermediario"]).unlink(missing_ok=True)
+        if not pk["saida"].get("manter_quadros"):
+            m_montagem.limpar_quadros(quadros)
+            det["quadros_apagados"] = True
+        return det
+
+    def e_verificacao():
+        total, dur = duracao()
+        rec = Path(pk["_base"]) / "recursos.json"
+        marcas = [b["t"] for b in pk["roteiro"].get("beats", []) if "t" in b]
+        rel = m_verificar.verificar(mp4, palavras_json, ass, v["atraso"], tel if tel.exists() else None,
+                                    rec if rec.exists() else None, pk["_base"], total, v["resolucao"][0],
+                                    v["resolucao"][1], v["fps"], aud["lufs"], marcas, saida / "conferencia.png")
+        (saida / "relatorio.json").write_text(json.dumps(rel, ensure_ascii=False, indent=1))
+        it = rel["itens"]
+        ex.res["metadados"] = {"duracao_s": it["duracao"]["video_s"], "resolucao": it["video"]["resolucao"],
+                               "fps": it["video"]["fps"], "quadros": it["quadros"]["medido"],
+                               "lufs": it["loudness"]["lufs"], "pico_dbtp": it["loudness"]["pico_verdadeiro_dbtp"],
+                               "codec_video": it["video"]["codec"], "codec_audio": it["audio"]["codec"]}
+        if not rel["aprovado"]:
+            falhas = [k for k, x in it.items() if x.get("ok") is False]
+            raise m_pacote.ErroPacote("VERIFICACAO_REPROVADA", ", ".join(falhas))
+        return {"aprovado": rel["aprovado"], "itens": {k: x.get("ok") for k, x in it.items()}}
+
+    fns = {"narracao": e_narracao, "trilha": e_trilha, "legendas": e_legendas, "teste": e_teste, "render": e_render,
+           "montagem": e_montagem, "verificacao": e_verificacao}
+    try:
+        for e in escolhidas:
+            ex.etapa(e, fns[e])
+        ex.res["status"] = "concluido" if "verificacao" in escolhidas else "parcial"
+    except Exception:
+        ex.res["status"] = "falhou"
+    finally:
+        for nome, cam, tipo in (("video", mp4, "video/mp4"), ("narracao", wav, "audio/wav"), ("trilha", trilha, "audio/wav"),
+                                ("palavras", palavras_json, "application/json"), ("legendas_ass", ass, "text/x-ass"),
+                                ("legendas_srt", srt, "application/x-subrip"), ("blend", blend, "application/x-blender"),
+                                ("telemetria", tel, "application/json"), ("conferencia", saida / "conferencia.png", "image/png"),
+                                ("relatorio", saida / "relatorio.json", "application/json"),
+                                ("projeto_filmcraft", saida / f"{pk['id']}.fcproj", "application/json")):
+            ex.artefato(nome, cam, tipo)
+        ex.res["fim"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        ex.gravar()
+    print(json.dumps({"status": ex.res["status"], "erros": [e["codigo"] + ": " + e["mensagem"][:300] for e in ex.res["erros"]],
+                      "resultado": str(saida / "resultado.json")}, ensure_ascii=False, indent=1))
+    sys.exit(0 if ex.res["status"] in ("concluido", "parcial") else 1)
+
+
+if __name__ == "__main__":
+    main()

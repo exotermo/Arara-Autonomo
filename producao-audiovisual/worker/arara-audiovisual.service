@@ -1,0 +1,21 @@
+# Unidade systemd --user do worker audiovisual. DOCUMENTADA, NÃO INSTALADA.
+# Instalar só com autorização (roda Blender/GPU em segundo plano):
+#   mkdir -p ~/.config/systemd/user && cp arara-audiovisual.service ~/.config/systemd/user/
+#   mkdir -p ~/.config/arara && printf 'ARARA_API_TOKEN=...\n' > ~/.config/arara/audiovisual.env && chmod 600 ~/.config/arara/audiovisual.env
+#   systemctl --user daemon-reload && systemctl --user enable --now arara-audiovisual
+# Remover: systemctl --user disable --now arara-audiovisual && rm ~/.config/systemd/user/arara-audiovisual.service
+[Unit]
+Description=Arara: worker audiovisual (consulta pacotes aprovados; nunca publica)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/videos-compras-afiliados
+EnvironmentFile=%h/.config/arara/audiovisual.env
+ExecStart=/usr/bin/bash -c 'export BLENDER_OCIO=$(producao-audiovisual/blender/ocio.sh); exec /usr/bin/python3 producao-audiovisual/worker/worker.py --intervalo 60'
+Restart=on-failure
+RestartSec=60
+Nice=10
+
+[Install]
+WantedBy=default.target
