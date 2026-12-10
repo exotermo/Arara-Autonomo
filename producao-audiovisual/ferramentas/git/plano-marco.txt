@@ -1,6 +1,8 @@
 # Plano de commits do marco atual (usado por commit_marco.sh). Uma linha por commit:
 #   mensagem :: caminhos (pastas ou arquivos, separados por espaço)
-# Marco 033: protagonista fixo (cotovelo, pulso, figurinos, ficha).
-feat: cotovelo articulado, pulso e figurinos do protagonista :: producao-audiovisual/blender/estudio
-feat: ficha do protagonista e testes de figurinos :: producao-audiovisual/elenco producao-audiovisual/testes/test_elenco.py producao-audiovisual/.gitignore
-docs: protagonista e marco 033 :: producao-audiovisual/README.md producao-audiovisual/ferramentas/git docs/arquitetura/marcos.md
+# Marco 034: biblioteca de animação do protagonista.
+feat: biblioteca de animacao com fala, reacoes, locomocao e maos :: producao-audiovisual/blender/estudio
+feat: acoes e figurinos no catalogo :: producao-audiovisual/blender/acervo
+test: logica de animacao e folha de acoes :: producao-audiovisual/testes/test_animacao.py producao-audiovisual/testes/demo_acoes.py
+feat: vitrine animada e episodio 01 usando a biblioteca :: experimentos/vitrine experimentos/episodio-01-cabo-curto
+docs: biblia de estilo e marco 034 :: producao-audiovisual/BIBLIA.md producao-audiovisual/README.md producao-audiovisual/ferramentas/git docs/arquitetura/marcos.md

@@ -31,13 +31,15 @@ A v3 não foi alterada; a biblioteca é uma cópia refatorada dela.
 | `esteira/verificar.py` | Verificações automáticas: grava `relatorio.json` e `conferencia.png` |
 | `blender/estudio/` | Biblioteca Blender: `base`, `materiais`, `personagem` (+ `rig_corpo`: coluna, pernas com IK, punhos, falanges, braços de borracha, gestos), `ragdoll` (física Bullet na queda), `camera` (com tremor), `luzes`, `tempo`, `render`, `telemetria`, `liquido`, `cabo`, `objetos`, `cenario_sala` (v3) e `cenario_quarto` |
 | `blender/estudio/protagonista.py` + `figurinos.py` | **Protagonista fixo da série** (identidade travada) e 5 figurinos: moletom, pijama, camiseta e bermuda, social e avental por cima. Ver `elenco/protagonista.md` |
+| `blender/estudio/animacao/` | **Biblioteca de animação**: `base` (fala com visemas, piscadas, respiração, olhar, `vida`), `reacoes` (susto, facepalm, sei_la, comemorar, raiva, cochilar, olhar_camera, desmaiar), `locomocao` (andar com pés plantados, virar, sentar, levantar, deitar), `maos` (segurar, celular, pegar/soltar, apontar, mostrar produto), `poses.parado`; lógica pura em `logica.py` |
+| `blender/estudio/estilo.py` + `BIBLIA.md` | Constantes e regras de estilo (timing, lentes, tremor, figurino por contexto) |
 | `elenco/` | Ficha do protagonista (`protagonista.md`) e `ficha.py`, que gera as folhas de vistas, expressões, gestos, braço e figurinos (PNG fora do Git) |
 | `blender/acervo/` | **Acervo de ativos** (20: cama, criado-mudo, mesa, abajur, vaso de planta, suculenta, livros, tapete, quadro, celular, tomada, carregador, cabo, copo, xícara, travesseiro, cobertor, meia, quarto, sala). `construir(nome, M, pos)` e `montar_cenario(cenario.json)`; índice em `catalogo.json` |
 | `worker/` | `worker.py`: consulta a API, reserva o pacote, roda a esteira e devolve o resultado; `arara-audiovisual.service` (não instalado) |
 | `blender/ocio.sh` | Contorno da configuração de cor (AgX) para o Blender 5.2 do Fedora |
 | `contrato/` | Contrato **proposto** com o Arara: `CONTRATO.md`, esquemas e exemplo |
 | `ferramentas/filmcraft/` | Avaliação do ArtCraft e do FilmCraft, mais a instalação e a remoção (no nível do usuário) |
-| `testes/` | `test_esteira.py` e `test_worker.py` (unitários), `api_falsa.py` (endpoints propostos), `regressao_v3.py` (biblioteca × v3) e `demo_rig.py` (poses do rig) |
+| `testes/` | `test_esteira.py`, `test_worker.py`, `test_elenco.py` e `test_animacao.py` (unitários), `demo_acoes.py` (folha com as ações), `api_falsa.py` (endpoints propostos), `regressao_v3.py` (biblioteca × v3) e `demo_rig.py` (poses do rig) |
 | `ferramentas/git/` | `commit_marco.sh` + `plano-marco.txt`: commits assinados por área e tag de marco, com barreira contra mídia, modelos e arquivos grandes; sem push |
 | `CHECKLIST.md` | Checklist de qualidade, com itens automáticos e humanos |
 | `TERMOS.md` | Licenças e termos de uso dos componentes; pendências de plataforma |
