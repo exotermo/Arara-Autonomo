@@ -45,3 +45,5 @@ git tag -s marco-003-aprovacao-afiliado -m 'Marco 003: aprovacoes e link manual'
 ```
 
 Verificar assinaturas com a configuração de `gpg.ssh.allowedSignersFile` adequada; o GitHub exige chave de assinatura cadastrada e regras de proteção para impor assinaturas no servidor.
+
+Marco `marco-031-api-producao` integra a aprovação humana do roteiro ao contrato audiovisual dos marcos 029 e 030. O teste isolado cobre reserva concorrente, heartbeat, expiração, nova reserva e resultado idempotente.

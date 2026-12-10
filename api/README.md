@@ -74,3 +74,9 @@ A renovação é feita pela API autenticada; ainda não existe comando de renova
 ## Estado local das notificações
 
 `GET /api/v1/projects/{projectId}/approvals/{approvalId}/notification` exige o token local e retorna estado e tentativas do job, além do ID da mensagem retornado pelo Pombo quando disponível. `DONE` indica aceitação pelo Pombo, não entrega; `deliveryStatus` permanece `UNKNOWN`. Jobs antigos concluídos antes da V7 podem não ter ID. Ainda não há consulta automática ao Pombo, reconciliação nem reenvio administrativo. A V7 adiciona uma coluna ao banco.
+
+## Produção audiovisual (contrato 0.1/0.2)
+
+Após a aprovação do link, envie o pacote como corpo de `POST /api/v1/projects/{id}/script-approval`. A API atribui UUID e versão, guarda o JSON e solicita a aprovação do texto exato pelo Pombo. A narração tem limite de 1400 caracteres para caber integralmente na mensagem. A cena e o áudio de entrada usam caminhos relativos em `experimentos/`. Após expiração, submeta o pacote novamente para uma nova revisão. O registro anterior continua disponível no banco.
+
+O worker usa Bearer e consulta `GET /api/v1/production-packages?status=APPROVED&limit=1`. Sob `/api/v1/production-packages/{id}`, envie `POST /claim` com workerId e leaseSeconds, `POST /heartbeat` com leaseId e `POST /result` com leaseId e result. Claim e result exigem Idempotency-Key. Repetir o claim ativo com os mesmos parâmetros devolve a reserva vigente. Depois do vencimento, a mesma chave pode iniciar uma nova reserva. A aprovação humana permite iniciar ou retomar por dez horas após a decisão. Uma execução já iniciada pode continuar enquanto renovar o lease. O resultado terminal admite repetição com chave, lease e conteúdo iguais. A API guarda o JSON do resultado e os arquivos permanecem no host. O serviço systemd do worker é administrado separadamente.

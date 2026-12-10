@@ -72,6 +72,7 @@ class ProjectController {
         var previous=db.queryForList("SELECT id FROM approval_request WHERE renewed_from=?",approvalId);
         if (!previous.isEmpty()) return Map.of("projectId",id,"approvalId",previous.getFirst().get("id"),"replayed",true);
         String kind=(String)old.get("kind");
+        if ("SCRIPT".equals(kind)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Submeta novamente o pacote de roteiro para revisão");
         if (("PRODUCT".equals(kind)||"LINK".equals(kind)) && (input==null || !Boolean.TRUE.equals(input.reviewConfirmed())))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Confirme a revisão do produto, condições e link quando aplicável");
         if (!("EXPIRED".equals(old.get("status")) || ("PENDING".equals(old.get("status")) && Boolean.TRUE.equals(old.get("due")))))

@@ -144,7 +144,50 @@ def main():
         assert webhook(renewed['approvalId'])==202 and api('/api/v1/projects/'+pid)[1]['status']=='PRODUCT_APPROVED'
         status,link=api('/api/v1/projects/'+pid+'/affiliate-link',{'url':'https://example.com/l'}); assert status==201
         expire(link['approvalId']); link_path='/api/v1/projects/'+pid+'/approvals/'+link['approvalId']+'/renew'
-        assert api(link_path,{})[0]==400 and api(link_path,{'reviewConfirmed':True})[0]==201
+        assert api(link_path,{})[0]==400
+        status,new_link=api(link_path,{'reviewConfirmed':True}); assert status==201
+        assert webhook(new_link['approvalId'])==202
+        script='/api/v1/projects/'+pid+'/script-approval'
+        package={'versao_contrato':'0.2','roteiro':{'texto_narracao':'Texto exato.'},'visual':{'cena':'experimentos/../cena.py'}}
+        assert api(script,package)[0]==400
+        package['visual']['cena']='experimentos/ficticio/cena.py'
+        status,submitted=api(script,package); assert status==201
+        listing='/api/v1/production-packages'
+        route=listing+'/'+submitted['id']
+        claim={'workerId':'worker-a','leaseSeconds':1800}
+        key={'Idempotency-Key':'a'}
+        assert not api(listing)[1]['items']
+        assert api(route+'/claim',claim,key)[0]==409
+        assert webhook(submitted['approvalId'])==202
+        assert api(listing)[1]['items'][0]['id']==submitted['id']
+        def reserve(worker):
+            return api(route+'/claim',dict(claim,workerId=worker),{'Idempotency-Key':worker})
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            claims=list(pool.map(reserve,['a','b']))
+        assert sorted(status for status,_ in claims)==[200,409]
+        winner=next(i for i,(status,_) in enumerate(claims) if status==200)
+        first=claims[winner][1]; assert reserve(['a','b'][winner])[1]==first
+        assert first['package']['roteiro']==package['roteiro']
+        def expire_lease():
+            sql("UPDATE production_package SET lease_until=now()-interval '1 second' WHERE id='"+submitted['id']+"'")
+        assert api(route+'/heartbeat',{'leaseId':first['leaseId']})[0]==200
+        expire_lease()
+        assert api(route+'/heartbeat',{'leaseId':first['leaseId']})[0]==409
+        assert api(listing)[1]['items']
+        status,second=reserve(['a','b'][winner]); assert status==200 and second['leaseId']!=first['leaseId']
+        result={'versao_contrato':'0.2','pacote_id':submitted['id'],'pacote_versao':submitted['version'],'status':'parcial','artefatos':{},'erros':[],'etapas':[]}
+        def finish(lease):
+            return api(route+'/result',{'leaseId':lease,'result':result},{'Idempotency-Key':'resultado'})
+        assert finish(first['leaseId'])[0]==409
+        final=finish(second['leaseId']); assert final==(200,{'id':submitted['id'],'status':'PRODUCED_PARTIAL'})
+        assert finish(second['leaseId'])==final
+        result['status']='falhou'; assert finish(second['leaseId'])[0]==409
+        status,later=api(script,package); assert status==201 and later['version']>submitted['version']
+        assert webhook(later['approvalId'])==202
+        sql("UPDATE approval_request SET decided_at=now()-interval '11 hours' WHERE id='"+later['approvalId']+"'")
+        assert not api(listing)[1]['items']
+        assert api(listing+'/'+later['id']+'/claim',claim,key)[0]==409
+        print('OK: roteiro aprovado, disputa de reserva, heartbeat, recuperação, resultado idempotente e limite de início')
         print('OK: prazo de 10 horas, migração de pedidos antigos, aviso simulado, expiração auditada, renovação concorrente e revisão de produto/link')
     finally:
         if process:
