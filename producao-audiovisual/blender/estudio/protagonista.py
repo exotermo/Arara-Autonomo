@@ -12,8 +12,8 @@ ficha gerada por elenco/ficha.py).
 from .personagem import Personagem
 
 IDENTIDADE = {
-    "nome": "protagonista",                       # provisório até o usuário escolher
-    "sugestoes_nome": ["Juca", "Dinho", "Beto"],
+    "nome": "protagonista",                       # sem nome fixo: cada episódio usa um apelido
+    "apelidos": "elenco/apelidos.json",           # lista aprovada, com artigo e pronúncia
     "altura_m": 1.69,                             # pés (z=0 da raiz) ao topo do cabelo
     "cores_lineares": {"pele": (0.85, 0.44, 0.25), "cabelo": (0.13, 0.06, 0.035), "iris": (0.25, 0.55, 0.12),
                        "bochecha": (1.0, 0.45, 0.42)},

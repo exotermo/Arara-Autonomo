@@ -34,7 +34,7 @@ class Figurinos(unittest.TestCase):
 
     def test_identidade_sem_bpy(self):
         texto = (AQUI.parent / "blender/estudio/protagonista.py").read_text()
-        self.assertIn("sugestoes_nome", texto)
+        self.assertIn("elenco/apelidos.json", texto)
         self.assertIn('rig="completo"', texto)
 
 
@@ -46,3 +46,26 @@ class Folha(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Apelidos(unittest.TestCase):
+    def setUp(self):
+        import json
+        self.dados = json.loads((AQUI.parent / "elenco/apelidos.json").read_text())
+        self.lista = self.dados["apelidos"]
+
+    def test_lista_do_usuario(self):
+        self.assertEqual(len(self.lista), 20)
+        nomes = [a["apelido"] for a in self.lista]
+        self.assertEqual(len(set(nomes)), len(nomes))
+        self.assertIn("Encosto de Air Fryer", nomes)
+
+    def test_campos(self):
+        cenarios = {p.stem for p in (AQUI.parent / "blender/acervo/cenarios").glob("*.json")}
+        for a in self.lista:
+            self.assertIn(a["artigo"], ("o", "a"), a["apelido"])
+            self.assertNotRegex(a["apelido"], r"\d", "números por extenso (Kokoro)")
+            for palavra in a.get("pronuncia", {}):
+                self.assertIn(palavra, a["apelido"].split(), a["apelido"])
+            if "cenario" in a:
+                self.assertIn(a["cenario"], cenarios, a["apelido"])
