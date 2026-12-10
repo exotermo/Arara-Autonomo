@@ -1,4 +1,4 @@
-# Contexto para o Codex: frente audiovisual (marco 030)
+# Contexto para o Codex: frente audiovisual (marcos 029–030 e 033–035)
 
 Resumo para quem trabalha na API, nos workers e na infraestrutura. Pelo `AGENTS.md`, **vídeo e
 animação são exclusivos do Claude**. Do lado audiovisual, o Codex só precisa implementar os
@@ -6,7 +6,12 @@ endpoints abaixo e, se quiser, rodar o worker.
 
 ## Onde está
 
-- Branch `feature/producao-audiovisual` (worktree `../videos-compras-afiliados-av`), marcos 029 e 030. Sem push.
+- Branch `feature/producao-audiovisual` (worktree `../videos-compras-afiliados-av`), marcos 029, 030 e 033 a 035. Sem push.
+- Os marcos 033 a 035 são só da parte visual e **não mudam nada para a API**:
+  - 033: protagonista fixo com cotovelo e pulso articulados, além de 4 figurinos e avental;
+  - 034: biblioteca de animação com fala, reações, locomoção e mãos;
+  - 035: 7 cenários prontos e 62 ativos.
+- Índice legível: `blender/acervo/catalogo.json`.
 - `producao-audiovisual/`:
   - `esteira/`: linha de comando `executar.py pacote.json` → `resultado.json`;
   - `worker/`: cliente da API;
@@ -32,7 +37,9 @@ endpoints abaixo e, se quiser, rodar o worker.
   repositório** e precisam ficar em `experimentos/`. O worker recusa outro caminho com
   `CENA_FORA_DO_REPOSITORIO`.
 
-## O que a API precisa ter (proposta; nada disso existe ainda)
+## O que a API precisa ter
+
+A especificação original, que serviu de proposta, está abaixo. O Codex implementou a aprovação de roteiro e as reservas de produção nos marcos 031 e 032 (commit `2a1f7dd`). Antes de ligar o worker na API real, rode-o com `--uma-vez` contra ela. Se houver divergência com `worker/api_falsa.py`, avise o Claude para ajustar o worker.
 
 Mesmo padrão do worker de pesquisa: `http://127.0.0.1:8085`, `Authorization: Bearer <ARARA_API_TOKEN>`.
 
