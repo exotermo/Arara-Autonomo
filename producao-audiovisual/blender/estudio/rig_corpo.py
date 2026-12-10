@@ -7,7 +7,8 @@ Aplicado sobre o personagem "clássico" da v3 (que só tinha braços com IK):
 - rig_pernas (filho da raiz): bacia -> coxa -> canela (IK, polo no joelho) -> pé.
   As pernas viram tubos contínuos com pesos suaves no joelho.
 - Dedos: 3 falanges (polegar: 2) por dedo, malha contínua por dedo.
-- Braço e antebraço com B-bones (6 segmentos): curvatura "de borracha" animável.
+- Braço com cotovelo articulado (pré-dobra + polo), pulso de pele e punho limitado; B-bones
+  (6 segmentos) retos por padrão: a curva "de borracha" só aparece com borracha().
 
 Pose de descanso idêntica à do clássico: sem animação nova, o boneco fica igual.
 Ângulos em graus; tempos em segundos (como o resto da biblioteca).
@@ -113,10 +114,15 @@ def _tubo(nome, pontos, raios, lados=16, tampa=True):
 def aplicar(p):
     """Converte um Personagem clássico em rig completo (chamado no __init__)."""
     _coluna(p)
+    _cotovelo(p)
     _bbones(p)
+    _mangas(p)
     _dedos(p)
+    _limites_punho(p)
     if p.pernas:
         _pernas(p)
+    if getattr(p, "avental", False):
+        _avental(p)
     bpy.context.view_layer.update()
 
 
@@ -158,13 +164,170 @@ def _coluna(p):
     p.ossos_coluna = [n for n, _, _ in COLUNA]
 
 
+# ------------------------------------------------------------------ cotovelo
+POLO_DESCANSO = (0.4, 0.45, 0.05)   # espaço do quadril: cotovelo para trás e um pouco para fora
+PRE_DOBRA = 0.02   # m: cotovelo recuado no descanso (sem isso o IK não dobra a cadeia reta)
+
+
+def _cotovelo(p):
+    """Recua o cotovelo alguns cm no descanso: com a cadeia reta o IK só aponta o braço
+    (o "boneco de posto"); com a pré-dobra ele dobra no cotovelo, para o lado do polo
+    (pole_angle 180° com esta orientação de ossos: o cotovelo aponta PARA o polo)."""
+    _ativar(p.rig, "EDIT")
+    eb = p.rig.data.edit_bones
+    for lado in ("e", "d"):
+        eb[f"ante_{lado}"].head.y += PRE_DOBRA      # conectado: move junto a ponta do braço
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for lado, s in (("e", -1), ("d", 1)):
+        p.rig.pose.bones[f"ante_{lado}"].constraints["IK"].pole_angle = math.pi
+        p.polos[lado].location = POLO_DESCANSO[0] * s, POLO_DESCANSO[1], POLO_DESCANSO[2]
+
+
+# ------------------------------------------------------------------ mangas, cotovelo e pulso
+MISTURA_COTOVELO = 0.025   # m: faixa de transição de pesos no cotovelo (antes 0,09: "mangueira")
+MISTURA_PULSO = 0.018
+CORTE_MANGA_CURTA = 0.13   # m a partir do ombro
+
+
+def _suave(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def _malha_braco(p, nome, lado, x0, x1, raio, mat_de, pesos_de, aneis=40, lados=24, saliencia=None):
+    """Tubo ao longo do braço (espaço do rig/quadril), seguindo a linha dos ossos no descanso.
+
+    raio(x) -> m; mat_de(x) -> índice de material; pesos_de(x) -> {osso: peso};
+    saliencia(x, a) -> fator extra no raio (a = ângulo; a=pi aponta para trás, +Y)."""
+    s = -1 if lado == "e" else 1
+    ombro, cot, pulso = 0.19, 0.19 + p.L_BRACO, 0.19 + p.L_BRACO + p.L_ANTE
+    def eixo_y(x):   # cotovelo recuado PRE_DOBRA (linha dos ossos)
+        if x <= cot:
+            return PRE_DOBRA * max(0.0, (x - ombro) / (cot - ombro))
+        return PRE_DOBRA * max(0.0, (pulso - x) / (pulso - cot))
+    verts, faces, xs = [], [], []
+    for i in range(aneis):
+        x = x0 + (x1 - x0) * i / (aneis - 1)
+        xs.append(x)
+        r = raio(x)
+        for j in range(lados):
+            a = j / lados * math.tau
+            rr = r * (saliencia(x, a) if saliencia else 1.0)
+            verts.append((x * s, eixo_y(x) - rr * math.cos(a), p.OMBRO - rr * math.sin(a)))
+    for i in range(aneis - 1):
+        for j in range(lados):
+            a, b = i * lados + j, i * lados + (j + 1) % lados
+            faces.append((a, b, b + lados, a + lados) if s > 0 else (a + lados, b + lados, b, a))
+    me = bpy.data.meshes.new(nome)
+    me.from_pydata(verts, [], faces)
+    o = link_new(nome, me, p.quadril)
+    mats = [mat_de((xs[i] + xs[i + 1]) / 2) for i in range(aneis - 1)]
+    usados = []
+    for k in mats:
+        if k not in usados:
+            usados.append(k)
+    for k in usados:
+        o.data.materials.append(k)
+    for i in range(aneis - 1):
+        for j in range(lados):
+            o.data.polygons[i * lados + j].material_index = usados.index(mats[i])
+    smooth(o)
+    grupos = {}
+    for i, x in enumerate(xs):
+        for osso, w in pesos_de(x).items():
+            if w <= 1e-4:
+                continue
+            g = grupos.get(osso) or o.vertex_groups.new(name=osso)
+            grupos[osso] = g
+            g.add(list(range(i * lados, (i + 1) * lados)), w, "REPLACE")
+    m = o.modifiers.new("rig", "ARMATURE")
+    m.object = p.rig
+    m.use_deform_preserve_volume = True    # quatérnio duplo: a dobra não afina
+    subsurf(o, 1)
+    return o
+
+
+def _mangas(p):
+    """Troca a manga-mangueira por braço articulado: quina no cotovelo, volume preservado,
+    saliência do cotovelo, pulso de pele visível e palma em 'luva'. Manga curta ou longa."""
+    from .base import bevel, caixa_redonda, prim
+    M = p.M
+    curta = getattr(p, "manga_tipo", "longa") == "curta"
+    ombro, cot, pulso = 0.19, 0.19 + p.L_BRACO, 0.19 + p.L_BRACO + p.L_ANTE
+    corte = ombro + CORTE_MANGA_CURTA
+    for lado in ("e", "d"):
+        for n in (f"manga_{lado}", f"punho_{lado}", f"palma_{lado}"):
+            o = bpy.data.objects.get(n)
+            if o:
+                bpy.data.objects.remove(o, do_unlink=True)
+
+        def pesos(x, lado=lado):
+            w = _suave((x - (cot - MISTURA_COTOVELO / 2)) / MISTURA_COTOVELO)
+            v = _suave((x - (pulso - MISTURA_PULSO / 2)) / MISTURA_PULSO)
+            return {f"braco_{lado}": 1 - w, f"ante_{lado}": w * (1 - v), f"mao_{lado}": v}
+
+        def cotovelo(x, a):
+            # saliência na parte de trás (olecrano) + leve vinco na frente
+            g = math.exp(-((x - cot) / 0.028) ** 2)
+            return 1 + g * (0.16 * max(0.0, -math.cos(a - math.pi)) ** 2 - 0.05 * max(0.0, math.cos(a - math.pi)))
+
+        if curta:
+            def raio(x):
+                if x < corte:
+                    return 0.063 - 0.004 * (x - ombro) / (corte - ombro)
+                if x < corte + 0.004:      # degrau da barra da manga
+                    return 0.044
+                if x <= cot:
+                    return 0.043 - 0.005 * (x - corte) / (cot - corte)
+                return 0.038 - 0.012 * (x - cot) / (pulso - cot)
+            mat = lambda x: M["moletom"] if x < corte + 0.002 else M["pele"]
+            fim = pulso + 0.012
+        else:
+            def raio(x):
+                if x <= cot:
+                    return 0.064 - 0.008 * (x - ombro) / (cot - ombro)
+                if x <= pulso - 0.02:
+                    return 0.056 - 0.01 * (x - cot) / (pulso - 0.02 - cot)
+                return 0.025 + 0.001 * (x - pulso + 0.02) / 0.04      # pulso de pele
+            mat = lambda x: M["moletom"] if x < pulso - 0.021 else M["pele"]
+            fim = pulso + 0.016
+        _malha_braco(p, f"manga_{lado}", lado, 0.17, fim, raio, mat, pesos, aneis=56, saliencia=cotovelo)
+
+        if curta:   # barra da manga curta
+            p._peca_osso("torus", f"barra_manga_{lado}", M["moletom_escuro"], f"braco_{lado}",
+                         (0, -(cot - corte), 0), (1, 1.4, 1), (90, 0, 0), major_radius=0.062, minor_radius=0.008)
+        else:       # punho canelado da manga, antes do pulso
+            p._peca_osso("torus", f"punho_{lado}", M["moletom_escuro"], f"ante_{lado}", (0, -0.026, 0),
+                         (1, 1.8, 1), (90, 0, 0), major_radius=0.046, minor_radius=0.009)
+        # palma em "luva" (caixa arredondada com espessura) e nós dos dedos
+        palma = p._peca_osso("sphere", f"palma_{lado}", M["pele"], f"mao_{lado}", (0, -0.036, 0.0),
+                             (0.045, 0.05, 0.022), pre=caixa_redonda(0.5, 0.75, 0.0))
+        bevel(palma, 0.004)
+        frente = -1 if lado == "e" else 1
+        for k, dx in enumerate((0.027, 0.009, -0.009, -0.027)):
+            p._peca_osso("sphere", f"no_dedo_{lado}_{k}", M["pele"], f"mao_{lado}", (dx * frente, -0.008, 0.011),
+                         (0.012, 0.011, 0.009))
+
+
+def _limites_punho(p):
+    """O punho não 'quebra': flexão ±75°, desvio ±30°, giro ±25° (no espaço local do osso)."""
+    for lado in ("e", "d"):
+        lr = p.rig.pose.bones[f"mao_{lado}"].constraints.new("LIMIT_ROTATION")
+        lr.owner_space = "LOCAL"
+        for eixo, lim in (("x", 75), ("y", 25), ("z", 30)):
+            setattr(lr, f"use_limit_{eixo}", True)
+            setattr(lr, f"min_{eixo}", math.radians(-lim))
+            setattr(lr, f"max_{eixo}", math.radians(lim))
+
+
 # ------------------------------------------------------------------ braços de borracha
 def _bbones(p):
+    """B-bones retos por padrão (dobra no cotovelo); borracha() curva quando chamada."""
     for lado in ("e", "d"):
         for n in (f"braco_{lado}", f"ante_{lado}"):
             b = p.rig.data.bones[n]
             b.bbone_segments = 6
-            b.bbone_easein = b.bbone_easeout = 1.0
+            b.bbone_easein = b.bbone_easeout = 0.0
 
 
 # ------------------------------------------------------------------ dedos
@@ -249,6 +412,10 @@ def _dedos(p):
 
 
 # ------------------------------------------------------------------ pernas
+BARRA_BERMUDA = 0.5          # altura da barra da bermuda (o joelho fica em 0,42)
+CALCADOS = ("tenis_", "sola_", "faixa_tenis_", "pe_", "sapato_", "tira_")
+
+
 def _pernas(p):
     raiz = p.raiz
     arm = bpy.data.armatures.new("rig_pernas")
@@ -280,17 +447,36 @@ def _pernas(p):
         ik.pole_angle = math.radians(-90)
         p.alvos_pe[lado], p.polos_joelho[lado] = alvo, polo
 
-    # tubos das pernas no lugar dos cones
+    # tubos das pernas no lugar dos cones (bermuda: pano até acima do joelho, pele abaixo)
+    bermuda = getattr(p, "perna_tipo", "calca") == "bermuda"
     for lado, s in (("e", -1), ("d", 1)):
         x = 0.095 * s
         cone = bpy.data.objects.get(f"perna_{s}")
-        n = 30
+        n = 40
         zs = [0.735 - (0.735 - 0.115) * i / (n - 1) for i in range(n)]
+        if bermuda:
+            zs = sorted(set(zs) | {BARRA_BERMUDA + 0.002, BARRA_BERMUDA - 0.002}, reverse=True)
         pontos = [Vector((x, -0.012 * (1 - abs(z - 0.42) / 0.31), z)) for z in zs]
-        raios = [0.07 + 0.02 * (z - 0.115) / 0.62 for z in zs]
-        me, _ = _tubo(f"perna_{lado}", pontos, raios, 24, tampa=False)
+        if bermuda:
+            raios = [0.07 + 0.02 * (z - 0.115) / 0.62 if z > BARRA_BERMUDA else
+                     0.047 + 0.012 * max(0.0, z - 0.2) / 0.3 - 0.006 * math.exp(-((z - 0.42) / 0.04) ** 2)
+                     for z in zs]
+        else:
+            raios = [0.07 + 0.02 * (z - 0.115) / 0.62 for z in zs]
+        me, nl = _tubo(f"perna_{lado}", pontos, raios, 24, tampa=False)
         o = link_new(f"perna_{lado}", me, raiz)
         o.data.materials.append(p.M["calca"])
+        if bermuda:
+            o.data.materials.append(p.M["pele"])
+            for i in range(len(zs) - 1):
+                if (zs[i] + zs[i + 1]) / 2 < BARRA_BERMUDA:
+                    for j in range(nl):
+                        o.data.polygons[i * nl + j].material_index = 1
+            barra = bpy.data.objects.get(f"barra_{s}")
+            if barra:
+                barra.location = (x, -0.009, BARRA_BERMUDA)
+                barra.scale = (1.2, 1.2, 1.0)
+                barra.name = f"barra_bermuda_{s}"
         smooth(o)
         gc, gk = o.vertex_groups.new(name=f"coxa_{lado}"), o.vertex_groups.new(name=f"canela_{lado}")
         for v in o.data.vertices:
@@ -303,11 +489,15 @@ def _pernas(p):
         subsurf(o, 1)
         if cone:
             bpy.data.objects.remove(cone, do_unlink=True)
-        for nome, osso in ((f"barra_{s}", f"canela_{lado}"), (f"tenis_{s}", f"pe_{lado}"), (f"sola_{s}", f"pe_{lado}"),
-                           (f"faixa_tenis_{s}", f"pe_{lado}"), (f"pe_{s}", f"pe_{lado}")):
-            ob = bpy.data.objects.get(nome)
-            if ob and ob.parent == raiz:
-                _pai_osso(ob, rig, osso)
+        for ob in list(raiz.children):
+            if not ob.name.endswith(f"_{s}") or ob.parent_type == "BONE":
+                continue
+            if ob.name.startswith("barra_bermuda_"):
+                _pai_osso(ob, rig, f"coxa_{lado}")
+            elif ob.name.startswith("barra_"):
+                _pai_osso(ob, rig, f"canela_{lado}")
+            elif ob.name.startswith(CALCADOS):
+                _pai_osso(ob, rig, f"pe_{lado}")
     q = bpy.data.objects.get("quadril_calca")
     if q and q.parent == raiz:
         _pai_osso(q, rig, "bacia")
@@ -380,3 +570,57 @@ def atraso_secundario(p, lado, ini, fim, ganho=900.0, limite=55.0, passo=2):
         flex = max(-limite, min(limite, -vel.z * ganho))
         desvio = max(-limite, min(limite, vel.x * ganho * (1 if lado == "d" else -1)))
         _rot_osso(p.rig, f"mao_{lado}", f, flex, 0, desvio)
+
+
+# ------------------------------------------------------------------ avental (camada por cima)
+def _avental(p):
+    """Peitilho + saia num painel único: colado ao tronco (shrinkwrap depois do rig) e
+    pendurado abaixo da cintura; alça no pescoço e faixa na cintura com laço nas costas."""
+    from .base import prim
+    M, q, rig, tr = p.M, p.quadril, p.rig, p.tronco
+    linhas, colunas = 34, 18
+    z_baixo, z_cima, z_cintura = -0.24, 0.43, 0.1
+    verts, faces, cola = [], [], []
+    for i in range(linhas):
+        z = z_baixo + (z_cima - z_baixo) * i / (linhas - 1)
+        meia = 0.115 + 0.075 * _suave((z_cintura + 0.03 - z) / 0.08)   # peitilho estreito, saia larga
+        for j in range(colunas):
+            u = -1 + 2 * j / (colunas - 1)
+            y = -0.15 if z > -0.02 else -0.15 - 0.05 * (-0.02 - z) / 0.22
+            verts.append((u * meia, y - 0.02 * (1 - u * u) * (z < -0.02), z))
+            cola.append(_suave((z + 0.05) / 0.05))
+    for i in range(linhas - 1):
+        for j in range(colunas - 1):
+            a = i * colunas + j
+            faces.append((a, a + 1, a + colunas + 1, a + colunas))
+    me = bpy.data.meshes.new("avental")
+    me.from_pydata(verts, [], faces)
+    o = link_new("avental", me, q)
+    o.data.materials.append(M["avental"])
+    smooth(o)
+    grupos = [o.vertex_groups.new(name=n) for n, _, _ in COLUNA]
+    g_cola = o.vertex_groups.new(name="colado")
+    for v in o.data.vertices:
+        for i, w in _pesos_lineares(max(v.co.z, -0.04), CENTROS).items():
+            if w > 1e-4:
+                grupos[i].add([v.index], w, "REPLACE")
+        if cola[v.index] > 1e-4:
+            g_cola.add([v.index], cola[v.index], "REPLACE")
+    _armature_primeiro(o, rig)
+    sw = o.modifiers.new("colar", "SHRINKWRAP")
+    sw.target, sw.wrap_method, sw.offset, sw.vertex_group = tr, "NEAREST_SURFACEPOINT", 0.007, "colado"
+    sol = o.modifiers.new("espessura", "SOLIDIFY")
+    sol.thickness, sol.offset = 0.004, 1.0
+    subsurf(o, 1)
+    p.avental_obj = o
+    # alça do pescoço, faixa da cintura e laço
+    alca = prim("torus", "avental_alca", M["avental_tira"], (0, -0.04, 0.47), (1.0, 0.95, 1.0), parent=q,
+                rotation=(-28, 0, 0), major_radius=0.1, minor_radius=0.007)
+    _pai_osso(alca, rig, "peito")
+    faixa = prim("torus", "avental_faixa", M["avental_tira"], (0, 0, z_cintura), (1.0, 0.75, 1.0), parent=q,
+                 major_radius=0.212, minor_radius=0.008)
+    _pai_osso(faixa, rig, "coluna_1")
+    for k, sx in enumerate((-1, 1)):
+        laco = prim("sphere", f"avental_laco_{k}", M["avental_tira"], (0.035 * sx, 0.165, z_cintura),
+                    (0.035, 0.012, 0.022), parent=q, rotation=(0, 25 * sx, 0))
+        _pai_osso(laco, rig, "coluna_1")

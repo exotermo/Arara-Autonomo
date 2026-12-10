@@ -49,13 +49,34 @@ class Personagem:
     QUADRIL_Z = 0.74
 
     def __init__(self, M, tempo, raiz=(0.0, 0.0, 0.0), nome="personagem", capuz=True, bolso=True,
-                 calcados="tenis", pernas=True, rig="completo"):
-        """rig="completo": coluna, joelhos, punhos e dedos com ossos (rig_corpo.py);
-        rig="classico": o boneco da v3 (só braços com IK), usado na regressão."""
+                 calcados="tenis", pernas=True, rig="completo", figurino=None, avental=False):
+        """rig="completo": coluna, cotovelos, punhos, joelhos e dedos com ossos (rig_corpo.py);
+        rig="classico": o boneco da v3 (só braços com IK), usado na regressão.
+
+        figurino: nome em figurinos.FIGURINOS (manga, perna, gola, calçado, extras); substitui
+        capuz/bolso/calcados. Os materiais vêm de figurinos.vestir(M, nome) (chamado aqui se faltar).
+        avental=True: camada por cima (só no rig completo)."""
         self.M, self.t, self.F = M, tempo, tempo.F
         self.nome = nome
         self.RAIZ0 = Vector(raiz)
         self.raiz = empty(nome, self.RAIZ0)
+        if figurino:
+            from . import figurinos
+            fig = figurinos.ficha(figurino)
+            if M.get("_figurino") != figurino:
+                figurinos.vestir(M, figurino, avental)
+                M["_figurino"] = figurino
+            elif avental and "avental" not in M:
+                figurinos.vestir(M, figurino, avental)
+            capuz, calcados = fig["gola"] == "capuz", fig["calcado"]
+            bolso = "bolso" in fig["extras"]
+            self.gola, self.manga_tipo, self.perna_tipo = fig["gola"], fig["manga"], fig["perna"]
+            self.extras = set(fig["extras"])
+        else:
+            self.gola = "capuz" if capuz else "redonda"
+            self.manga_tipo, self.perna_tipo = "longa", "calca"
+            self.extras = ({"bolso"} if bolso else set()) | (set() if capuz else {"botoes"})
+        self.figurino, self.avental = figurino, avental
         self._corpo(capuz, bolso, calcados, pernas)
         self._cabeca()
         self._boca()
@@ -85,6 +106,20 @@ class Personagem:
                          parent=raiz, pre=caixa_redonda(0.4, 1.0, 0.0))
                     prim("sphere", f"faixa_tenis_{s}", M["tenis_cor"], (0.1 * s + 0.07 * s, -0.04, 0.07),
                          (0.008, 0.08, 0.025), parent=raiz)
+                elif calcados == "sapato":
+                    bevel(prim("sphere", f"sapato_{s}", M["sapato"], (0.1 * s, -0.05, 0.06), (0.07, 0.14, 0.055),
+                               parent=raiz, pre=caixa_redonda(0.6, 0.8, 0.0)), 0.008)
+                    prim("sphere", f"sola_{s}", M["cabelo"], (0.1 * s, -0.05, 0.014), (0.074, 0.145, 0.016),
+                         parent=raiz, pre=caixa_redonda(0.4, 1.0, 0.0))
+                elif calcados == "chinelo":   # pé de pele, sola e tira em V
+                    prim("sphere", f"pe_{s}", M["pele"], (0.1 * s, -0.04, 0.055), (0.062, 0.125, 0.045), parent=raiz)
+                    prim("sphere", f"sola_{s}", M["chinelo"], (0.1 * s, -0.045, 0.01), (0.074, 0.15, 0.012),
+                         parent=raiz, pre=caixa_redonda(0.4, 1.0, 0.0))
+                    for k, sx in enumerate((-1, 1)):
+                        t = prim("cyl", f"chinelo_tira_{k}_{s}", M["chinelo_tira"],
+                                 (0.1 * s + 0.032 * sx, -0.075, 0.07), (0.007, 0.007, 0.055), parent=raiz,
+                                 rotation=(70, 0, 40 * sx), vertices=10)
+                        t.name = f"tira_{k}_{s}"
                 else:   # meias (material "meia" ou calça)
                     prim("sphere", f"pe_{s}", M.get("meia", M["calca"]), (0.1 * s, -0.04, 0.06),
                          (0.068, 0.13, 0.055), parent=raiz)
@@ -106,12 +141,28 @@ class Personagem:
                      rotation=(-12, 0, 0), vertices=10)
                 prim("cyl", f"ponteira_{s}", M["metal"], (0.04 * s, -0.172, 0.31), (0.008, 0.008, 0.014),
                      parent=q, vertices=10)
+        elif self.gola == "colarinho":   # camisa social: colarinho em duas abas + gravata
+            prim("torus", "gola", M["moletom_escuro"], (0, -0.01, 0.5), (1.0, 0.85, 1.0), parent=q,
+                 major_radius=0.07, minor_radius=0.018)
+            for s in (-1, 1):
+                aba = prim("cube", f"colarinho_{s}", M["moletom"], (0.035 * s, -0.085, 0.475), (0.04, 0.006, 0.026),
+                           parent=q, rotation=(-35, 0, -30 * s))
+                bevel(aba, 0.004)
+            if "gravata" in self.extras:
+                prim("sphere", "gravata_no", M["gravata"], (0, -0.112, 0.47), (0.02, 0.012, 0.02), parent=q)
+                prim("cone", "gravata", M["gravata"], (0, -0.148, 0.3), (1.0, 0.25, 1.0), parent=q,
+                     radius1=0.04, radius2=0.012, depth=0.32, vertices=4, rotation=(-6, 0, 45))
+        elif self.gola == "careca":     # camiseta: gola canelada simples
+            prim("torus", "gola", M["moletom_escuro"], (0, -0.01, 0.5), (1.0, 0.85, 1.0), parent=q,
+                 major_radius=0.072, minor_radius=0.014)
         else:   # gola redonda com botões (pijama)
             prim("torus", "gola", M["moletom_escuro"], (0, -0.01, 0.5), (1.0, 0.85, 1.0), parent=q,
                  major_radius=0.075, minor_radius=0.02)
+        if self.gola in ("redonda", "colarinho") and "botoes" in self.extras:
             for k in range(3):
                 prim("cyl", f"botao_{k}", M["cordao"], (0, -0.152 + 0.004 * k, 0.39 - 0.1 * k),
-                     (0.012, 0.012, 0.004), rotation=(90, 0, 0), parent=q, vertices=16)
+                     (0.012 if self.gola == "redonda" else 0.008,) * 2 + (0.004,), rotation=(90, 0, 0),
+                     parent=q, vertices=16)
         prim("cyl", "pescoco", M["pele"], (0, 0, 0.52), (0.058, 0.058, 0.06), parent=q)
 
     def superficie_y(self, x, z, folga=0.0025):
