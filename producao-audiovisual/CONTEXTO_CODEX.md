@@ -9,7 +9,7 @@ endpoints abaixo e, se quiser, rodar o worker.
 ## Onde está
 
 - Branch `feature/producao-audiovisual` (worktree `../videos-compras-afiliados-av`), marcos 029, 030, 033 a 035 e 037. Sem push.
-- **Essa branch ainda não está na `feature/worker-pesquisa`.** Os marcos 033 a 037 só existem nela; a junção das duas fica para quando o usuário decidir.
+- **Juntada à `feature/worker-pesquisa`** no merge `93340b2` (10/12/2026), com autorização do usuário. As duas branches apontam para o mesmo commit; o trabalho audiovisual continua no worktree `../videos-compras-afiliados-av`.
 - Os marcos 033 a 037 são da parte visual e **não mudam nada nos endpoints**:
   - 033: protagonista fixo com cotovelo e pulso articulados, além de 4 figurinos e avental;
   - 034: biblioteca de animação com fala, reações, locomoção e mãos;
@@ -111,7 +111,6 @@ worker, que fica do lado audiovisual.
 
 - Piloto "organizar cabos da mesa": tema e produto aprovados pelo WhatsApp (marcos 036 e 038). Faltam a verificação da oferta na Shopee (marco 039 caiu em revisão manual), o link e o roteiro. Com o roteiro e o apelido aprovados, o Claude escreve a cena e o pacote segue pela `script-approval`.
 - Primeira execução do worker audiovisual contra a API real (`--uma-vez`).
-- Juntar `feature/producao-audiovisual` com a branch da API, quando o usuário autorizar.
 - Termos: ver `TERMOS.md`. Há risco residual na licença dos voicepacks do Kokoro, e o rótulo de
   IA e a identificação de publicidade ficam para a etapa de publicação.
 - O FilmCraft é opcional e instalado no nível do usuário (`ferramentas/filmcraft/`). Sem ele, a
