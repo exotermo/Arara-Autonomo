@@ -1,7 +1,356 @@
 {
- "versao": 1,
+ "versao": 2,
  "convencao": "origem no centro da base, frente para -Y, metros; âncoras em coordenadas locais",
  "uso": "acervo.construir(nome, M, pos=(x,y,z), rot_z=graus, **params) ou acervo.montar_cenario(spec, M)",
+ "protagonista": "estudio.protagonista.Protagonista(M, T, figurino=..., avental=False); M = Protagonista.paleta(figurino). Ver producao-audiovisual/elenco/protagonista.md",
+ "figurinos": {
+  "moletom": {
+   "descricao": "Moletom laranja com capuz, calça jeans e tênis (o visual da v3). Padrão do dia a dia.",
+   "manga": "longa",
+   "perna": "calca",
+   "gola": "capuz",
+   "calcado": "tenis",
+   "extras": [
+    "bolso"
+   ]
+  },
+  "pijama": {
+   "descricao": "Pijama listrado azul e branco, gola azul-marinho com botões, meias xadrez. Cenas de cama e noite.",
+   "manga": "longa",
+   "perna": "calca",
+   "gola": "redonda",
+   "calcado": "meias",
+   "extras": [
+    "botoes"
+   ]
+  },
+  "camiseta_bermuda": {
+   "descricao": "Camiseta mostarda, bermuda cáqui e chinelo azul: casual de casa, sala, parque e garagem.",
+   "manga": "curta",
+   "perna": "bermuda",
+   "gola": "careca",
+   "calcado": "chinelo",
+   "extras": []
+  },
+  "social": {
+   "descricao": "Camisa social azul-clara com colarinho e gravata vermelha, calça grafite, sapato marrom: trabalho e home office.",
+   "manga": "longa",
+   "perna": "calca",
+   "gola": "colarinho",
+   "calcado": "sapato",
+   "extras": [
+    "botoes",
+    "gravata"
+   ]
+  },
+  "+avental": {
+   "descricao": "Avental xadrez vermelho e branco com alças, por cima de qualquer figurino.",
+   "uso": "Personagem(..., avental=True)"
+  }
+ },
+ "acoes_uso": "from estudio.animacao import base, reacoes, locomocao, maos, poses; tempos em s; base.vida(p) por último",
+ "acoes": [
+  {
+   "nome": "fala",
+   "modulo": "base",
+   "descricao": "Lábios sincronizados com o palavras.json (visemas A/E/I/O/U/M/F somados à emoção).",
+   "duracao_tipica_s": null,
+   "params": {
+    "palavras": "T.palavras",
+    "atraso": "T.atraso",
+    "intensidade": 1.0,
+    "de": null,
+    "ate": null
+   }
+  },
+  {
+   "nome": "microsacadas",
+   "modulo": "base",
+   "descricao": "Pequenos saltos do olhar (±2,5°) para os olhos não ficarem parados.",
+   "duracao_tipica_s": null,
+   "params": {
+    "ini": 0.0,
+    "fim": "T.fim",
+    "semente": 3
+   }
+  },
+  {
+   "nome": "olhar_para",
+   "modulo": "base",
+   "descricao": "Os olhos miram um ponto do mundo (ex.: produto, câmera); cada olho converge.",
+   "duracao_tipica_s": null,
+   "params": {
+    "seg": "s",
+    "ponto": "(x, y, z) mundo"
+   }
+  },
+  {
+   "nome": "piscar_auto",
+   "modulo": "base",
+   "descricao": "Piscadas naturais a cada 2–5 s, sem apagar pálpebras manuais nem piscar de olho fechado.",
+   "duracao_tipica_s": null,
+   "params": {
+    "ini": 0.0,
+    "fim": "T.fim",
+    "semente": 1
+   }
+  },
+  {
+   "nome": "respirar",
+   "modulo": "base",
+   "descricao": "Peito sobe e desce (escala sutil do tronco). agitada=True acelera (susto, esforço).",
+   "duracao_tipica_s": null,
+   "params": {
+    "ini": 0.0,
+    "fim": "T.fim",
+    "agitada": false
+   }
+  },
+  {
+   "nome": "vida",
+   "modulo": "base",
+   "descricao": "Liga fala + piscadas + respiração + microsacadas de uma vez (chamar por último).",
+   "duracao_tipica_s": null,
+   "params": {
+    "fala": true,
+    "piscar": true,
+    "respirar": true,
+    "microsacadas": true,
+    "semente": 1
+   }
+  },
+  {
+   "nome": "andar",
+   "modulo": "locomocao",
+   "descricao": "Caminha por uma polilinha no chão com pés plantados, balanço do quadril, braços em contrafase; fecha os pés no fim e devolve o instante de chegada.",
+   "duracao_tipica_s": null,
+   "params": {
+    "ini": "s",
+    "caminho": "[(x, y), ...] mundo",
+    "passo": 0.42,
+    "tempo_passo": 0.5,
+    "bracos": true
+   }
+  },
+  {
+   "nome": "deitar",
+   "modulo": "locomocao",
+   "descricao": "Põe o personagem deitado com a cabeça num ponto (ex.: âncora 'travesseiro' da cama). de_costas=True: rosto para cima.",
+   "duracao_tipica_s": 0.0,
+   "params": {
+    "seg": "s",
+    "cabeca": "(x, y, z) mundo",
+    "direcao_pes": "(dx, dy, dz)",
+    "de_costas": true
+   }
+  },
+  {
+   "nome": "levantar",
+   "modulo": "locomocao",
+   "descricao": "Levanta do assento (inverso de sentar): inclina, sobe, fica de pé.",
+   "duracao_tipica_s": 0.7,
+   "params": {
+    "seg": "s",
+    "duracao": 0.7
+   }
+  },
+  {
+   "nome": "sentar",
+   "modulo": "locomocao",
+   "descricao": "Senta num assento (âncora 'assento' do acervo): inclina, desce com os pés plantados, assenta. Começa de pé, de costas para o assento.",
+   "duracao_tipica_s": 0.8,
+   "params": {
+    "seg": "s",
+    "assento": "(x, y, z) mundo (topo do assento)",
+    "rumo_frente": "(dx, dy) para onde fica virado",
+    "duracao": 0.7
+   }
+  },
+  {
+   "nome": "virar",
+   "modulo": "locomocao",
+   "descricao": "Gira no lugar para um rumo (passinhos curtos).",
+   "duracao_tipica_s": 0.5,
+   "params": {
+    "seg": "s",
+    "para": "(dx, dy) direção ou ângulo em graus",
+    "duracao": 0.5
+   }
+  },
+  {
+   "nome": "apontar_para",
+   "modulo": "maos",
+   "descricao": "Estica o braço e aponta o indicador para um ponto do mundo.",
+   "duracao_tipica_s": null,
+   "params": {
+    "lado": "e|d",
+    "seg": "s",
+    "ponto": "(x, y, z) mundo",
+    "alcance": 0.44
+   }
+  },
+  {
+   "nome": "celular_na_mao",
+   "modulo": "maos",
+   "descricao": "Celular diante do rosto, tela para ele, seguro pela borda (capinha visível).",
+   "duracao_tipica_s": null,
+   "params": {
+    "seg": "s",
+    "lado": "e",
+    "dist": 0.27,
+    "dz": -0.17,
+    "dx": -0.15,
+    "rolagem": 0.0
+   }
+  },
+  {
+   "nome": "mostrar_produto",
+   "modulo": "maos",
+   "descricao": "Segura o produto diante do peito com a frente (-Y do objeto) virada para a câmera.",
+   "duracao_tipica_s": null,
+   "params": {
+    "obj": "objeto (raiz do produto)",
+    "seg": "s",
+    "camera": "posição (mundo)",
+    "lado": "d",
+    "distancia": 0.34
+   }
+  },
+  {
+   "nome": "pegar",
+   "modulo": "maos",
+   "descricao": "Prende o objeto na mão a partir do instante (Child Of com inversa calculada: sem salto).",
+   "duracao_tipica_s": null,
+   "params": {
+    "obj": "objeto",
+    "lado": "e|d",
+    "seg": "s"
+   }
+  },
+  {
+   "nome": "segurar",
+   "modulo": "maos",
+   "descricao": "Mão segura um objeto plano (celular) por baixo ou pela borda (lateral).",
+   "duracao_tipica_s": null,
+   "params": {
+    "seg": "s",
+    "lado": "e|d",
+    "pos/cima/alvo": "espaço da raiz",
+    "grip": "(4 curvas)",
+    "lateral": null
+   }
+  },
+  {
+   "nome": "soltar",
+   "modulo": "maos",
+   "descricao": "Solta o objeto: ele fica exatamente onde estava naquele quadro (depois anime a queda).",
+   "duracao_tipica_s": null,
+   "params": {
+    "obj": "objeto",
+    "lado": "e|d",
+    "seg": "s"
+   }
+  },
+  {
+   "nome": "parado",
+   "modulo": "poses",
+   "descricao": "De pé, braços soltos, mãos relaxadas, coluna reta. Partida e chegada de toda ação.",
+   "duracao_tipica_s": 0.0,
+   "params": {
+    "bracos": true,
+    "pernas": true,
+    "corpo": true
+   }
+  },
+  {
+   "nome": "cochilar",
+   "modulo": "reacoes",
+   "descricao": "Pálpebras pesando, cabeça tomba, mãos amolecem; acorda=True dá o tranco de volta.",
+   "duracao_tipica_s": 1.8,
+   "params": {
+    "seg": "início",
+    "duracao": 1.5,
+    "acorda": false
+   }
+  },
+  {
+   "nome": "comemorar",
+   "modulo": "reacoes",
+   "descricao": "Soco no ar com pulinho e grito ('yes!'); repete o soco duas vezes.",
+   "duracao_tipica_s": 1.3,
+   "params": {
+    "seg": "pico",
+    "lado": "d",
+    "volta": true
+   }
+  },
+  {
+   "nome": "desmaiar",
+   "modulo": "reacoes",
+   "descricao": "Desmaio dramático: costas da mão na testa, cabeça para trás, joelhos cedendo. Termina na pose (combine com ragdoll.Ragdoll para a queda).",
+   "duracao_tipica_s": 1.0,
+   "params": {
+    "seg": "pico"
+   }
+  },
+  {
+   "nome": "facepalm",
+   "modulo": "reacoes",
+   "descricao": "Mão na cara, cabeça baixa, olhos fechando: 'não acredito'.",
+   "duracao_tipica_s": 1.4,
+   "params": {
+    "seg": "pico",
+    "lado": "d",
+    "volta": true
+   }
+  },
+  {
+   "nome": "olhar_camera",
+   "modulo": "reacoes",
+   "descricao": "Vira a cabeça e os olhos para a câmera e segura (a gag recorrente da série).",
+   "duracao_tipica_s": 1.0,
+   "params": {
+    "seg": "pico",
+    "camera": "posição (mundo)",
+    "duracao": 0.8,
+    "expressao": "malicia",
+    "volta": true
+   }
+  },
+  {
+   "nome": "raiva",
+   "modulo": "reacoes",
+   "descricao": "Punhos cerrados, corpo travado tremendo, sobrancelhas para baixo.",
+   "duracao_tipica_s": 1.2,
+   "params": {
+    "seg": "pico",
+    "duracao": 1.0,
+    "volta": true
+   }
+  },
+  {
+   "nome": "sei_la",
+   "modulo": "reacoes",
+   "descricao": "Dá de ombros com as palmas para cima e a cabeça inclinada: 'sei lá'.",
+   "duracao_tipica_s": 1.2,
+   "params": {
+    "seg": "pico",
+    "volta": true
+   }
+  },
+  {
+   "nome": "susto",
+   "modulo": "reacoes",
+   "descricao": "Pula de susto: agacha, salta com braços para cima e dedos espalhados, olhos arregalados.",
+   "duracao_tipica_s": 1.0,
+   "params": {
+    "seg": "pico",
+    "intensidade": 1.0,
+    "volta": true,
+    "partida": true
+   }
+  }
+ ],
  "ativos": [
   {
    "nome": "quarto_noite",

@@ -99,9 +99,19 @@ for i, (nome, a) in enumerate(sorted(REGISTRO.items(), key=lambda kv: (kv[1].cat
         miniatura(nome, a.categoria, lo, hi, pasta_min / f"{i:03d}_{nome}.png")
 
 saida.mkdir(parents=True, exist_ok=True)
+from estudio import figurinos  # noqa: E402
+from estudio.animacao import base as _b, locomocao as _l, maos as _m, poses as _p, reacoes as _r  # noqa: E402,F401
+from estudio.animacao.registro import resumo as acoes_resumo  # noqa: E402
+
 (saida / "catalogo.json").write_text(json.dumps(
-    {"versao": 1, "convencao": "origem no centro da base, frente para -Y, metros; âncoras em coordenadas locais",
+    {"versao": 2, "convencao": "origem no centro da base, frente para -Y, metros; âncoras em coordenadas locais",
      "uso": "acervo.construir(nome, M, pos=(x,y,z), rot_z=graus, **params) ou acervo.montar_cenario(spec, M)",
+     "protagonista": "estudio.protagonista.Protagonista(M, T, figurino=..., avental=False); "
+                     "M = Protagonista.paleta(figurino). Ver producao-audiovisual/elenco/protagonista.md",
+     "figurinos": figurinos.resumo(),
+     "acoes_uso": "from estudio.animacao import base, reacoes, locomocao, maos, poses; tempos em s; "
+                  "base.vida(p) por último",
+     "acoes": acoes_resumo(),
      "ativos": catalogo}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 print("catalogo.json:", len(catalogo), "ativos")
 
