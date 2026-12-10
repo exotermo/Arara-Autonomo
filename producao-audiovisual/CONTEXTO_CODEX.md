@@ -1,6 +1,6 @@
 # Contexto para o Codex: frente audiovisual (marcos 029–030, 033–035 e 037)
 
-Atualizado em 10/12/2026, depois do marco 039 do Codex.
+Atualizado em 10/12/2026, depois do merge do PR #2 na `develop`.
 
 Resumo para quem trabalha na API, nos workers e na infraestrutura. Pelo `AGENTS.md`, **vídeo e
 animação são exclusivos do Claude**. Do lado audiovisual, o Codex só precisa implementar os
@@ -8,8 +8,13 @@ endpoints abaixo e, se quiser, rodar o worker.
 
 ## Onde está
 
-- Branch `feature/producao-audiovisual` (worktree `../videos-compras-afiliados-av`), marcos 029, 030, 033 a 035 e 037. Sem push.
-- **Juntada à `feature/worker-pesquisa`** no merge `93340b2` (10/12/2026), com autorização do usuário. As duas branches apontam para o mesmo commit; o trabalho audiovisual continua no worktree `../videos-compras-afiliados-av`.
+- **Tudo está na `develop`.** O PR #2 (`feature/worker-pesquisa` → `develop`) foi integrado pelo usuário em 10/12/2026 no merge `24ef897`, com os marcos 001 a 039. Antes disso, as duas branches de trabalho foram juntadas localmente (`93340b2`) e enviadas ao GitHub com as tags.
+- Branches de trabalho, ambas mantidas:
+  - `feature/worker-pesquisa`, na checkout principal: Codex (API, workers, infraestrutura);
+  - `feature/producao-audiovisual`, no worktree `../videos-compras-afiliados-av`: Claude (vídeo e animação).
+- Daqui em diante, cada branch volta para a `develop` por PR próprio, só com o que for novo. Para trazer o trabalho do outro lado, faça merge da `develop` na sua branch.
+- No GitHub, integrar com **"Create a merge commit"**: "Squash" e "Rebase" recriam os commits, perdem as assinaturas e tiram as tags dos marcos da história da `develop`. Não apagar as branches depois do merge.
+- A `main` continua no commit inicial; só recebe versão por branch `release/`, quando o usuário decidir.
 - Os marcos 033 a 037 são da parte visual e **não mudam nada nos endpoints**:
   - 033: protagonista fixo com cotovelo e pulso articulados, além de 4 figurinos e avental;
   - 034: biblioteca de animação com fala, reações, locomoção e mãos;
@@ -111,6 +116,8 @@ worker, que fica do lado audiovisual.
 
 - Piloto "organizar cabos da mesa": tema e produto aprovados pelo WhatsApp (marcos 036 e 038). Faltam a verificação da oferta na Shopee (marco 039 caiu em revisão manual), o link e o roteiro. Com o roteiro e o apelido aprovados, o Claude escreve a cena e o pacote segue pela `script-approval`.
 - Primeira execução do worker audiovisual contra a API real (`--uma-vez`).
+- A tag `marco-038-aprovacao-produto` só existe na máquina local; enviar ao GitHub se for o caso.
+- O GitHub mostra os commits como "Unverified" até a chave SSH ser cadastrada como chave de assinatura (ver `docs/arquitetura/fase-0.md`).
 - Termos: ver `TERMOS.md`. Há risco residual na licença dos voicepacks do Kokoro, e o rótulo de
   IA e a identificação de publicidade ficam para a etapa de publicação.
 - O FilmCraft é opcional e instalado no nível do usuário (`ferramentas/filmcraft/`). Sem ele, a
