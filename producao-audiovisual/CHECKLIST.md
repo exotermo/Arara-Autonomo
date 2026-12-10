@@ -18,13 +18,16 @@
 - [ ] [auto] H.264, yuv420p, 720×1280, 24 fps e o número de quadros esperado.
 - [ ] [auto] O vídeo decodifica do começo ao fim sem erro.
 - [ ] [humano] `saida/conferencia.png` sem deformações graves: dedos, braços que atravessam, olhos.
+- [ ] [humano] Física da queda: o corpo não atravessa chão nem cama, não "decola" na soltura e termina dentro do quadro.
 - [ ] [humano] O tremor de câmera não esconde a ação principal.
 
 ## Áudio
 - [ ] [auto] AAC 48 kHz, loudness integrada de −16 ± 1,5 LUFS e pico verdadeiro ≤ −1 dBTP.
 - [ ] [auto] Nenhuma palavra cortada: a última palavra termina ao menos 0,2 s antes do fim.
 - [ ] [auto] A fala começa no instante esperado (silencedetect, tolerância de 0,25 s).
-- [ ] [humano] O bipe cobre a palavra censurada por inteiro, sem sobrar sílaba.
+- [ ] [humano] Bipe parcial (padrão): dá para reconhecer o palavrão ("ca-BIP-lho") e o bipe
+  soa limpo, não estourado. Com `censura.bipe.modo: "inteiro"`, ele cobre a palavra toda.
+- [ ] [humano] As pausas de ênfase (`narracao.pausas`) caem onde a piada pede, sem silêncio morto.
 - [ ] [humano] O estouro proposital soa como piada, não como defeito: só no trecho marcado.
 - [ ] [humano] Os efeitos sonoros caem nos beats certos.
 

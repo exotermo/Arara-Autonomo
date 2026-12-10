@@ -4,9 +4,11 @@ Esta é a frente audiovisual do Arara Autônomo. Ela transforma um **pacote de e
 aprovado** em um vídeo vertical revisável, sem publicar nada:
 
 ```
-pacote.json ──► narração Kokoro (pm_santa) ──► trilha (bipe, efeitos, estouro, −16 LUFS)
-            ──► legendas ASS palavra a palavra ──► quadros de teste ──► render Blender EEVEE
-            ──► montagem (FFmpeg | FilmCraft) ──► verificação ──► resultado.json
+API (pacote aprovado) ──► worker/worker.py ──┐
+                                              ▼
+pacote.json ──► narração Kokoro (pm_santa) + pausas ──► trilha (bipe parcial, efeitos, estouro, −16 LUFS)
+            ──► legendas palavra a palavra ──► quadros de teste ──► render Blender EEVEE (rig + ragdoll)
+            ──► montagem (FFmpeg | FilmCraft com destaque) ──► verificação ──► resultado.json ──► API
 ```
 
 O estilo visual é o da v3 aprovada (`experimentos/animacao-01/v3`, `PROMPT_MESTRE.md`):
@@ -19,17 +21,25 @@ A v3 não foi alterada; a biblioteca é uma cópia refatorada dela.
 |---|---|
 | `esteira/executar.py` | Linha de comando: recebe um `pacote.json` e grava `resultado.json` (status, etapas, artefatos com SHA-256, metadados, erros) |
 | `esteira/pacote.py` | Lê o pacote, aplica os padrões e valida as regras (voz, produto, links, formato) |
-| `esteira/narracao.py` | Kokoro local: WAV e tempos de cada palavra **na mesma execução**, com mapa de pronúncia (roda no `.venv-kokoro`) |
-| `esteira/audio.py` | Trilha a 48 kHz: voz, bipe de censura, efeitos sintetizados, estouro proposital, loudness |
-| `esteira/legendas.py` | ASS palavra a palavra com quebra automática equilibrada, máscara para palavrões e SRT para o FilmCraft |
+| `esteira/narracao.py` | Kokoro local: WAV e tempos de cada palavra **na mesma execução**, com mapa de pronúncia e pausas extras (roda no `.venv-kokoro`) |
+| `esteira/pausas.py` | Silêncio de ênfase depois de uma palavra, sem ressintetizar; desloca os tempos seguintes |
+| `esteira/caminhos.py` | Acha `modelos/` e `.venv-kokoro` (variável de ambiente → raiz → checkout principal, para worktrees) |
+| `esteira/audio.py` | Trilha a 48 kHz: voz, bipe de censura **parcial** (só o miolo da palavra, limpo, somado depois do estouro), efeitos sintetizados, estouro proposital, loudness |
+| `esteira/legendas.py` | ASS palavra a palavra com quebra automática equilibrada, máscara para palavrões, SRT e `eventos_destaque` (formato neutro) |
+| `esteira/legendas_filmcraft.py` | Palavra falada em amarelo **dentro do FilmCraft**: gráficos de texto com `setCharStyle`, editáveis |
 | `esteira/montagem.py` | `montar(backend)`: `ffmpeg` (padrão) ou `filmcraft` (CLI headless, também gera um `.fcproj` editável) |
 | `esteira/verificar.py` | Verificações automáticas: grava `relatorio.json` e `conferencia.png` |
-| `blender/estudio/` | Biblioteca Blender: `base`, `materiais`, `personagem`, `camera` (com tremor), `luzes`, `tempo`, `render`, `telemetria`, `liquido`, `cabo`, `objetos`, `cenario_sala` (v3) e `cenario_quarto` |
+| `blender/estudio/` | Biblioteca Blender: `base`, `materiais`, `personagem` (+ `rig_corpo`: coluna, pernas com IK, punhos, falanges, braços de borracha, gestos), `ragdoll` (física Bullet na queda), `camera` (com tremor), `luzes`, `tempo`, `render`, `telemetria`, `liquido`, `cabo`, `objetos`, `cenario_sala` (v3) e `cenario_quarto` |
+| `blender/acervo/` | **Acervo de ativos** (20: cama, criado-mudo, mesa, abajur, vaso de planta, suculenta, livros, tapete, quadro, celular, tomada, carregador, cabo, copo, xícara, travesseiro, cobertor, meia, quarto, sala). `construir(nome, M, pos)` e `montar_cenario(cenario.json)`; índice em `catalogo.json` |
+| `worker/` | `worker.py`: consulta a API, reserva o pacote, roda a esteira e devolve o resultado; `arara-audiovisual.service` (não instalado) |
 | `blender/ocio.sh` | Contorno da configuração de cor (AgX) para o Blender 5.2 do Fedora |
 | `contrato/` | Contrato **proposto** com o Arara: `CONTRATO.md`, esquemas e exemplo |
 | `ferramentas/filmcraft/` | Avaliação do ArtCraft e do FilmCraft, mais a instalação e a remoção (no nível do usuário) |
-| `testes/` | `test_esteira.py` (unitários) e `regressao_v3.py` (biblioteca × v3) |
+| `testes/` | `test_esteira.py` e `test_worker.py` (unitários), `api_falsa.py` (endpoints propostos), `regressao_v3.py` (biblioteca × v3) e `demo_rig.py` (poses do rig) |
+| `ferramentas/git/` | `commit_marco.sh` + `plano-marco.txt`: commits assinados por área e tag de marco, com barreira contra mídia, modelos e arquivos grandes; sem push |
 | `CHECKLIST.md` | Checklist de qualidade, com itens automáticos e humanos |
+| `TERMOS.md` | Licenças e termos de uso dos componentes; pendências de plataforma |
+| `CONTEXTO_CODEX.md` | Resumo para o Codex: contrato v0.2, endpoints que a API precisa ter e divisão de trabalho |
 
 O primeiro episódio feito com a esteira está em `experimentos/episodio-01-cabo-curto/`.
 
@@ -57,10 +67,21 @@ Peças avulsas:
 
 Para um episódio novo:
 1. Copiar a pasta do episódio 01.
-2. Escrever o `pacote.json` com o texto aprovado.
-3. Montar o `cena.py` com a biblioteca. Os tempos vêm de `T.W("palavra")`, e os planos usam
-   `cam.corte`, `cam.pose` e `cam.tremor`.
-4. Iterar com `--teste` até a folha ficar boa.
+2. Escrever o `pacote.json` com o texto aprovado (pausas de ênfase em `narracao.pausas`).
+3. Montar o cenário em `cenario.json` só com os ativos necessários. Para ver o que existe, ler
+   `blender/acervo/catalogo.json`: nomes, dimensões, âncoras (`"sobre": "criado.tampo"`) e
+   parâmetros. Objeto novo vira ativo com `@ativo(...)` e entra no catálogo.
+4. Montar o `cena.py` com a biblioteca. Os tempos vêm de `T.W("palavra")`, e os planos usam
+   `cam.corte`, `cam.pose` e `cam.tremor`. O personagem usa `p.gesto`, `p.punho`, `p.coluna`,
+   `p.perna`, `p.borracha` e `p.atraso_secundario`, e a queda usa `ragdoll.Ragdoll(p, ini, fim, empurrao=...)`.
+5. Iterar com `--teste` até a folha ficar boa.
+
+Acervo:
+
+```bash
+blender -b --factory-startup --python producao-audiovisual/blender/acervo/catalogo.py              # catalogo.json + catalogo.png (~10 s)
+blender -b --factory-startup --python producao-audiovisual/blender/acervo/catalogo.py -- --blend ~/acervo.blend   # Asset Browser
+```
 
 ## O que foi testado
 
@@ -69,9 +90,11 @@ Para um episódio novo:
 | Regressão da biblioteca: sala e personagem da v3, quadro 12 | Praticamente idêntico ao quadro 0012 da v3 (o copo ficou de fora de propósito); 8,7 s/quadro a 540 px |
 | Regressão da narração com o texto da v3 | Tempos iguais aos de `v3/palavras.json` (diferença máxima de 0,0 s) |
 | Narração do episódio 01, ressintetizada pela esteira | Tempos idênticos à execução anterior (diferença de 0,0 s) |
-| Trilha do episódio 01 | −15,9 LUFS, pico verdadeiro −5,6 dBTP; bipe de 7,28 a 7,72 s; estouro de 6,65 a 7,83 s |
-| `test_esteira.py` | 9 testes ok: máscara, quebra de blocos, ASS, estouro, efeitos, regras do pacote, esquemas, `--help` |
-| FilmCraft (CLI headless) | Importação, timeline, legenda SRT estilizada e exportação H.264/AAC ok (ver `ferramentas/filmcraft/AVALIACAO.md`) |
+| Trilha do episódio 01 v2 | −16,4 LUFS, pico −1,3 dBTP no MP4; bipe parcial de 8,41 a 8,51 s, com 1 kHz limpo (harmônicos < −80 dB); pausas de 1 s |
+| Testes unitários | 25 ok: legendas, `eventos_destaque`, destaque no FilmCraft, pausas, bipe parcial e limpo, regras do pacote v0.2, catálogo do acervo e `cenario.json`, worker com API falsa (fluxo, 409, falha, cena fora do repositório, heartbeat, reenvio idempotente) |
+| Acervo | Quarto montado pelo acervo × quarto antigo: SSIM ≥ 0,9988 em 4 quadros; sala da v3 pelo acervo: SSIM 1,000 |
+| Worker de ponta a ponta | `worker.py --uma-vez -- --teste` contra a API falsa com o pacote real: reserva, esteira (`parcial`) e resultado entregue |
+| FilmCraft (CLI headless) | Timeline, exportação H.264/AAC e **destaque amarelo palavra a palavra** com gráficos de texto (ver `ferramentas/filmcraft/AVALIACAO.md`) |
 | Episódio 01 completo pela esteira | Ver `experimentos/episodio-01-cabo-curto/README.md` |
 
 ## Limitações reais (RX 580, Blender e aproximações)
@@ -97,11 +120,20 @@ Para um episódio novo:
   inércia. Cabo "esticado" significa distância ≥ comprimento, e é a animação que garante isso.
 - **Cobertor**: malha com subdivisão posta sobre o corpo e trocada por uma versão amassada.
   Não há simulação de pano.
-- **Queda, plugue saltando e celular caindo**: keyframes à mão, sem rigid body.
+- **Queda do personagem: física de verdade** (Bullet, `ragdoll.py`): 11 cápsulas ligadas por
+  juntas com limites angulares e colisores de chão, cama e parede, com cache assado antes do
+  render (determinístico). O corpo segue a animação até soltar e volta aos keyframes depois.
+  Cuidados aprendidos:
+  - proxy precisa de malha **fechada** com a origem no centro de massa;
+  - colisor caixa centrado na origem do objeto;
+  - nenhum proxy pode começar dentro do piso (o `Ragdoll` sobe o corpo sozinho).
+  Plugue saltando e celular caindo continuam em keyframes.
 - **Tremor de câmera**: ruído procedural nas curvas de animação, reproduzível pela semente.
-- **Personagem**: braços com IK de 2 ossos. Tronco, pescoço e pernas são rotações simples,
-  sem coluna flexível nem deformação de pele, e os dedos têm poses fixas. Poses extremas
-  (de cabeça para baixo) precisam ser ajustadas plano a plano na folha de teste.
+- **Personagem** (`rig="completo"`, padrão; `"classico"` mantém a v3):
+  - coluna de 3 ossos e pernas com IK e joelho;
+  - punho, 3 falanges por dedo (2 no polegar) e braços de borracha (B-bones);
+  - pesos por geometria, não pintados à mão: dobras extremas ainda "afinam" o tubo.
+  - Poses de cabeça para baixo ainda pedem ajuste plano a plano.
 - **Telemetria das legendas**: caixa envolvente 2D dos objetos (rosto ≈ crânio). Ela é
   conservadora e não detecta oclusão.
 

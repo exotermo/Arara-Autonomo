@@ -1,0 +1,9 @@
+# Plano de commits do marco atual (usado por commit_marco.sh). Uma linha por commit:
+#   mensagem :: caminhos (pastas ou arquivos, separados por espaço)
+# Marco 030: rig completo, ragdoll, acervo, esteira v0.2, destaque no FilmCraft, worker.
+feat: rig completo e queda com ragdoll no personagem :: producao-audiovisual/blender/estudio producao-audiovisual/testes/regressao_v3.py producao-audiovisual/testes/demo_rig.py
+feat: acervo de ativos e cenario por especificacao :: producao-audiovisual/blender/acervo producao-audiovisual/.gitignore
+feat: pausas, bipe parcial e destaque no FilmCraft na esteira :: producao-audiovisual/esteira producao-audiovisual/contrato producao-audiovisual/ferramentas/filmcraft producao-audiovisual/testes/test_esteira.py
+feat: worker audiovisual consultando a API :: producao-audiovisual/worker producao-audiovisual/testes/api_falsa.py producao-audiovisual/testes/test_worker.py
+feat: episodio cabo curto v2 com rig, fisica e pausas :: experimentos/episodio-01-cabo-curto
+docs: termos de uso, contexto do Codex e marco 030 :: producao-audiovisual/README.md producao-audiovisual/CHECKLIST.md producao-audiovisual/TERMOS.md producao-audiovisual/CONTEXTO_CODEX.md producao-audiovisual/ferramentas/git docs/arquitetura/marcos.md
