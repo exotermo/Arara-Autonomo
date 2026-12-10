@@ -13,7 +13,7 @@ Atualizado em 09/12/2026. A fase 0 está **parcialmente concluída**. Por decis�
 - Arquivos de mídia, modelos, relatórios e ambientes virtuais estão no `.gitignore`. Não foi testada restauração de backup.
 - Banco PostgreSQL separado do Pombo foi criado e testado com credenciais e registros fictícios. O volume de desenvolvimento foi preservado; confira o estado atual dos contêineres antes de operar. Sua senha de inicialização não muda apenas alterando variável de ambiente; consulte [API README](../../api/README.md) antes de reutilizar.
 - O usuário confirmou criação da chave YouTube e execução real de consultas; o resultado retornou dados e sem erro. O usuário autorizou uma propriedade GA4 e executou consulta real, também sem erro; os relatórios estavam vazios. Não armazenar credenciais nem o identificador da propriedade no repositório. O token OAuth é temporário e renovação automática não foi implementada.
-- O Pombo existe separadamente. Há alterações locais previamente encontradas em `whatsapp-sidecar/src/inboundFilter.ts` e seu teste; preservá-las. O usuário validou WEBHOOK_TEST real com Access e HMAC; aprovações e notificações por WhatsApp real ainda não foram validadas de ponta a ponta.
+- O Pombo roda separadamente. O piloto validou WEBHOOK_TEST real e aprovação de tema em conversa própria com Access e callback assinado.
 
 Execute `./scripts/verificar-ambiente.sh` no host para atualizar o diagnóstico. O script não instala, inicia nem altera serviços; resultados dentro de sandbox podem diferir dos do host.
 
@@ -38,4 +38,4 @@ A ISO local `~/Downloads/debian-13.5.0-amd64-netinst.iso` teve SHA-256 coinciden
 
 ## Próximo passo recomendado
 
-Prioridade atual: confirmar API e proxy no Docker, contato autorizado e teste de aprovação real pelo Pombo. Evidências de pesquisa já podem ser submetidas à API com testes reproduzíveis. Primeiro fortalecer a fila e callbacks (confirmação de entrega, reconciliação, expiração e revisão operacional), e então validar com WhatsApp real em ambiente de teste autorizado. Só depois ligar seleção automática e contas externas. Ver [planejamento](planejamento.md), [marcos](marcos.md) e [implantação](implantacao.md).
+O próximo passo do piloto é a aprovação de produto para o tema já aprovado. Consulte o [planejamento](planejamento.md) e o [guia do Pombo](implantacao.md).

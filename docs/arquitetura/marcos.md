@@ -36,6 +36,7 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 | 030 | `marco-030-rig-acervo-worker` | Rig, acervo e worker audiovisual | Worker exercitado contra API falsa |
 | 031 | `marco-031-api-producao` | Aprovação de roteiro, reserva, heartbeat e resultado persistidos pela API | PostgreSQL descartável e Pombo simulado, incluindo concorrência e expiração |
 | 032 | `marco-032-documentacao-producao` | Documentação da integração e do piloto pendente | Conferência dos links locais e histórico Git |
+| 036 | `marco-036-aprovacao-whatsapp-real` | Decisão de tema no chat próprio com o sidecar Pombo `8bfb11a` | Pedido aprovado e projeto em `TOPIC_APPROVED` no PostgreSQL em 10/12/2026 às 15:23:12 (São Paulo) |
 
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 

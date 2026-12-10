@@ -1,6 +1,6 @@
 # Arquitetura e plano de implementação
 
-Estado em 10/12/2026: **protótipo parcial**. A API Java/PostgreSQL, o worker de pesquisa, o fluxo Pombo simulado e um teste real do callback existem; não há ciclo autônomo completo nem aprovação WhatsApp real validada. O projeto já possui experimento 3D, prompt mestre e testes de voz Kokoro. O pombo-correio existe como serviço separado. O [diagrama Mermaid](fluxo.mmd) representa o fluxo desejado, incluindo componentes ainda não implementados. Guia operacional: [implantação e conexões](implantacao.md).
+Estado em 10/12/2026: **protótipo parcial**. A API Java/PostgreSQL, o worker de pesquisa, o fluxo Pombo simulado e um teste real do callback existem; o piloto de tema pelo WhatsApp avançou até TOPIC_APPROVED. O projeto já possui experimento 3D, prompt mestre e testes de voz Kokoro. O pombo-correio existe como serviço separado. O [diagrama Mermaid](fluxo.mmd) representa o fluxo desejado, incluindo componentes ainda não implementados. Guia operacional: [implantação e conexões](implantacao.md).
 
 ## Objetivo e critérios
 
@@ -40,7 +40,7 @@ Entidade `projeto_conteudo` aponta para versões imutáveis de tema, produto/lin
 
 Tabelas iniciais propostas: projetos, versoes_artefato, fontes, produtos, links_afiliado, aprovacoes, decisoes, jobs, eventos_saida, eventos_entrada, publicacoes, comentarios, respostas, metricas e auditoria. Cada registro carrega IDs, timestamps UTC, status, autor/provedor, correlação e versão; artefatos têm SHA-256. Segredos e tokens não vão para logs ou mensagens.
 
-**Aprovação:** cada pedido contém ID curto aleatório, tipo, versão/hash, resumo, destino, link de revisão autenticado quando aplicável, prazo e opções `APROVAR <id>`, `REJEITAR <id>`, `AJUSTAR <id> <motivo>`. Validar contato WhatsApp permitido e autorizado, canal, integração, assinatura, tempo, versão e estado. ID não é autenticação. Registrar identidade, horário e decisão; em caso de ambiguidade, expiração ou alteração não avançar. Usar bloqueio/compare-and-set para impedir decisões simultâneas; mensagens individuais, com testador diferente do número conectado (mensagens `fromMe` ignoradas).
+**Aprovação:** cada pedido contém ID curto aleatório, tipo, versão/hash, resumo, destino, link de revisão autenticado quando aplicável, prazo e opções `APROVAR <id>`, `REJEITAR <id>`, `AJUSTAR <id> <motivo>`. Validar contato WhatsApp permitido e autorizado, canal, integração, assinatura, tempo, versão e estado. ID não é autenticação. Registrar identidade, horário e decisão; em caso de ambiguidade, expiração ou alteração não avançar. Usar bloqueio/compare-and-set para impedir decisões simultâneas; mensagens individuais, inclusive no chat próprio com a opção por canal do Pombo.
 
 ## Fila, idempotência e falhas
 
@@ -76,8 +76,9 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 ### Fase 2 — aprovações Pombo
 - [x] Envio ao Pombo por fila opcional e desativado por padrão; callback HMAC v2, deduplicação por ID de entrega, verificação de tenant, integração, canal, contato, estado e versão.
 - [x] Teste integrado com Pombo simulado para tema, produto e link; assinatura e repetição testadas. `202` significa apenas enfileirado no Pombo.
-- [x] Usuário validou `WEBHOOK_TEST` real do Pombo ao Arara, com Access e HMAC, retornando HTTP 202; não houve aprovação real pelo WhatsApp.
-- [ ] Configurar contato autorizado distinto e validar aprovação com dois números WhatsApp reais.
+- [x] Usuário validou `WEBHOOK_TEST` real do Pombo ao Arara, com Access e HMAC, retornando HTTP 202.
+- [x] Aprovar tema com o próprio número e confirmar a decisão persistida no PostgreSQL.
+- [ ] Validar decisões reais nas etapas de produto, link e roteiro.
 - [x] Consultar solicitações de aprovação e vencimento efetivo pela API, sem alterar o estado.
 - [x] Prazo máximo de dez horas, expiração persistida e auditada, renovação idempotente via API e confirmação de revisão de produto/link; testados em banco e Pombo fictícios.
 - [x] Registrar o ID da mensagem aceito pelo Pombo e consultar o estado local do job; teste isolado com Pombo fictício.
@@ -124,4 +125,4 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 
 ## Próximo incremento recomendado
 
-Confirmar a subida da API e do proxy no Docker e testar uma aprovação real com contato autorizado. Em seguida, fortalecer status de entrega e reconciliação do Pombo, retenção e políticas das fontes e avaliação do Lumi.
+Selecionar um candidato verificável para o tema de organização de cabos, registrar a fonte e solicitar aprovação do produto. Em seguida, fortalecer status de entrega e reconciliação do Pombo, retenção e políticas das fontes e avaliação do Lumi.

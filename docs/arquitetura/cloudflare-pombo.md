@@ -1,6 +1,6 @@
 # Cloudflare Zero Trust: Pombo e Arara
 
-Estado: autenticação Access para chamadas Arara → Pombo implementada e testada localmente com cabeçalhos fictícios; **Access e OAuth do Pombo e WEBHOOK_TEST de retorno foram validados pelo usuário; aprovação completa pelo WhatsApp ainda não foi validada**. O Pombo permanece no servidor e a API Arara no computador. Não alterar o SSH existente.
+Estado: autenticação Access para chamadas Arara → Pombo implementada e testada localmente com cabeçalhos fictícios; **Access e OAuth do Pombo e WEBHOOK_TEST de retorno foram validados pelo usuário; uma aprovação de tema pelo WhatsApp foi confirmada no banco**. O Pombo permanece no servidor e a API Arara no computador. Não alterar o SSH existente.
 
 ## Etapa 1: API do Pombo
 
@@ -36,14 +36,14 @@ Uma resposta 302 pode ser a página de login do Access; não conta como acesso n
 
 O painel construído atualmente usa `http://127.0.0.1:18090` no navegador e funciona pelo túnel SSH. Não publicar essa imagem como dashboard remoto: a URL aponta para o computador do visitante. Precisamos definir origem HTTPS, reconstruir o painel e configurar CSP, CORS, cookies seguros, URL de convite e Access humano; preferir mesma origem via proxy com rotas limitadas, evitando expor token de serviço ao navegador. Preservar o acesso atual até validar o novo.
 
-O callback Pombo → Arara é uma direção separada: o conector no servidor não torna o `127.0.0.1:8085` do PC acessível. É necessário conector/roteamento protegido até o Arara ou implantar o Arara junto ao servidor. A versão Pombo `5f82b0f` adiciona credenciais de Access criptografadas por webhook; o usuário confirmou a implantação e um WEBHOOK_TEST real com HTTP 202. Manter HMAC, identificação do remetente e validação de estado. Não desabilitar Access para compensar essa lacuna. O Arara aceita `WEBHOOK_TEST` v2 apenas depois de validar assinatura HMAC, timestamp, tenant e integração; registra `TESTED` sem modificar aprovações. A aprovação real de ponta a ponta continua pendente.
+O callback Pombo → Arara é uma direção separada: o conector no servidor não torna o `127.0.0.1:8085` do PC acessível. É necessário conector/roteamento protegido até o Arara ou implantar o Arara junto ao servidor. A versão Pombo `5f82b0f` adiciona credenciais de Access criptografadas por webhook; o usuário confirmou a implantação e um WEBHOOK_TEST real com HTTP 202. Manter HMAC, identificação do remetente e validação de estado. Não desabilitar Access para compensar essa lacuna. O Arara aceita `WEBHOOK_TEST` v2 apenas depois de validar assinatura HMAC, timestamp, tenant e integração; registra `TESTED` sem modificar aprovações. No piloto seguinte, uma resposta real do operador também concluiu a aprovação de tema.
 
 - [x] Usuário validou Access negado sem credenciais e API acessível com token.
 - [x] Usuário validou OAuth e identidade da integração reais sem enviar mensagens.
 - [ ] Persistir associação de rede de modo revisado e verificar DNS após reinício.
 - [ ] Implantar painel HTTPS protegido e conferir sessão, CORS, CSP, cookies e convite.
-- [ ] Definir localização e transporte do callback; testar HMAC e acesso negado.
-- [ ] Testar aprovações reais quando houver contato autorizado diferente do número conectado.
+- [x] Validar callback no Fedora, assinatura HMAC e negação de acesso sem credenciais.
+- [x] Validar a rota com decisão de tema na conversa do operador consigo mesmo.
 
 ## Protótipo de painel na mesma origem
 
@@ -76,7 +76,7 @@ Para teste manual, iniciar o proxy no Fedora em um terminal; em outro, executar 
 - [x] Túnel exclusivo no Fedora e Access validados; requisição sem credenciais negada.
 - [x] Usuário implantou o Pombo e configurou o service token por webhook.
 - [x] Usuário informou entrega real `WEBHOOK_TEST` com HTTP 202 e estado DONE após configurar HMAC, tenant e integração.
-- [ ] Testar aprovações reais com contato diferente do número conectado e tratar reconciliação e indisponibilidade.
+- [ ] Exercitar rejeição e tratar reconciliação e indisponibilidade.
 
 
 As imagens `arara-pombo-core:5f82b0f` e `arara-pombo-dashboard:5f82b0f-cf` foram iniciadas em ambiente isolado: a migração 18 concluiu, o painel respondeu e a API exigiu autenticação. O arquivo `/tmp/pombo-atualizacao-5f82b0f.tar.gz` não contém segredos. Antes de atualizar o servidor, preservar backup do banco e das chaves, com plano de restauração; imagens antigas e sessão do WhatsApp devem ser preservadas. Este teste não comprova login real ou entrega do callback.

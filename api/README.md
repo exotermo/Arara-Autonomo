@@ -1,6 +1,6 @@
 # API Arara — marco inicial
 
-Java 21, Spring Boot e PostgreSQL. Cria projeto, candidato e link informado manualmente; cada etapa solicita aprovação e registra auditoria. A fila pode notificar o Pombo e receber callbacks assinados. O envio está **desativado por padrão**; o usuário validou um WEBHOOK_TEST real, enquanto aprovações completas com WhatsApp real ainda precisam de validação.
+Java 21, Spring Boot e PostgreSQL. Cria projeto, candidato e link informado manualmente; cada etapa solicita aprovação e registra auditoria. A fila pode notificar o Pombo e receber callbacks assinados. O envio está **desativado por padrão**; o piloto validou tanto o WEBHOOK_TEST como uma decisão real de tema pelo WhatsApp. Em 10/12/2026 às 15:23:12 (São Paulo), a consulta ao banco confirmou `approval_request.status=APPROVED` e `content_project.status=TOPIC_APPROVED`.
 
 ## Executar com Docker no Fedora
 
@@ -43,7 +43,7 @@ As rotas da API de projetos exigem `Authorization: Bearer <ARARA_API_TOKEN>`; o 
 
 `QUEUED_NOT_DELIVERED` significa apenas que o trabalho foi persistido. O worker, quando ativado, envia ao Pombo com chave idempotente; HTTP 202 significa aceito em fila, não entregue. Até agora não há consulta do status final nem reconciliação da falha conhecida de callback do Pombo; notificações podem falhar, e não existe painel nem reenvio administrativo. O agendador registra expirações no banco e o callback também verifica o prazo. Não habilite em produção até resolver e testar essas limitações. O endereço loopback e token único são para desenvolvimento local; revisar segurança antes de expor serviços à VM ou a outras máquinas.
 
-Testes unitários: `mvn -f api/pom.xml test`. A integração com PostgreSQL e Pombo simulado foi exercitada localmente; ainda faltam testes de falhas, concorrência e WhatsApp real.
+Testes unitários: `mvn -f api/pom.xml test`. A integração com PostgreSQL e Pombo simulado foi exercitada localmente; ainda faltam testes de falhas, concorrência e decisões reais de produto, link e roteiro.
 
 ## Pombo: configuração de laboratório
 
