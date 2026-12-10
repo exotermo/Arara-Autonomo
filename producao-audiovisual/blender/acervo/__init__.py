@@ -19,3 +19,4 @@ O índice legível (sem abrir código) fica em `acervo/catalogo.json`, gerado po
 """
 from .registro import REGISTRO, ancora, ativo, construir, montar_cenario  # noqa: F401
 from . import comodo, decoracao, eletronicos, moveis, textil, utensilios  # noqa: F401  (registram os ativos)
+from . import banheiro, cozinha, escritorio, estar, garagem, parque  # noqa: F401  (marco 035)

@@ -1,0 +1,175 @@
+{
+ "descricao": "Passeio no parque de dia: caminho de terra cruzando o quadro (y=0), banco de praça, árvores, arbustos, poste, lixeira e flores.",
+ "comodo": {
+  "ativo": "parque"
+ },
+ "objetos": [
+  {
+   "ativo": "arvore",
+   "pos": [
+    -2.8,
+    3.5,
+    0
+   ]
+  },
+  {
+   "ativo": "arvore",
+   "nome": "arvore_2",
+   "pos": [
+    3.2,
+    6.0,
+    0
+   ],
+   "params": {
+    "altura": 5.0,
+    "semente": 2
+   }
+  },
+  {
+   "ativo": "arbusto",
+   "pos": [
+    -1.4,
+    1.7,
+    0
+   ]
+  },
+  {
+   "ativo": "arbusto",
+   "nome": "arbusto_2",
+   "pos": [
+    2.3,
+    1.8,
+    0
+   ],
+   "rot": 40
+  },
+  {
+   "ativo": "banco_praca",
+   "nome": "banco",
+   "pos": [
+    0.5,
+    1.1,
+    0
+   ]
+  },
+  {
+   "ativo": "poste",
+   "pos": [
+    -2.0,
+    1.1,
+    0
+   ]
+  },
+  {
+   "ativo": "lixeira",
+   "pos": [
+    1.75,
+    1.05,
+    0
+   ]
+  },
+  {
+   "ativo": "flores",
+   "pos": [
+    -0.5,
+    1.9,
+    0
+   ]
+  }
+ ],
+ "luz": {
+  "preset": "externo_sol",
+  "params": {
+   "foco": [
+    0,
+    0.5,
+    1.0
+   ]
+  }
+ },
+ "figurino": "camiseta_bermuda",
+ "avental": false,
+ "marcas": {
+  "protagonista": {
+   "pos": [
+    -0.4,
+    0.0
+   ],
+   "rumo": [
+    0,
+    -1
+   ]
+  },
+  "entrada": {
+   "pos": [
+    -3.5,
+    0.0
+   ],
+   "rumo": [
+    1,
+    0
+   ]
+  },
+  "saida": {
+   "pos": [
+    3.5,
+    0.0
+   ],
+   "rumo": [
+    1,
+    0
+   ]
+  },
+  "banco": {
+   "pos": [
+    0.5,
+    1.07
+   ],
+   "rumo": [
+    0,
+    -1
+   ]
+  }
+ },
+ "planos": {
+  "geral": {
+   "posicao": [
+    0.0,
+    -4.6,
+    1.6
+   ],
+   "alvo": [
+    0.0,
+    1.0,
+    1.2
+   ],
+   "lente": 26
+  },
+  "medio": {
+   "posicao": [
+    -0.3,
+    -1.6,
+    1.45
+   ],
+   "alvo": [
+    -0.35,
+    0.2,
+    1.2
+   ],
+   "lente": 35
+  },
+  "close": {
+   "posicao": [
+    -0.4,
+    -0.6,
+    1.5
+   ],
+   "alvo": [
+    -0.4,
+    0.0,
+    1.45
+   ],
+   "lente": 50
+  }
+ }
+}

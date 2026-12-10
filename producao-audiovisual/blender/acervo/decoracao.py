@@ -35,15 +35,16 @@ def suculenta(M):
 
 
 @ativo("abajur", "decoracao", "Abajur de mesa (base turquesa, cúpula laranja emissiva) com luz pontual quente.",
-       (0.24, 0.24, 0.38), ancoras={"cupula": (0, 0, 0.31)}, params={"luz": True, "energia": 35})
-def abajur(M, luz=True, energia=35):
+       (0.24, 0.24, 0.38), ancoras={"cupula": (0, 0, 0.31)}, params={"luz": True, "energia": 35, "especular": 1.0})
+def abajur(M, luz=True, energia=35, especular=1.0):
     garantir(M, "abajur_base", "abajur_cupula", "metal")
     prim("cyl", "abajur_base", M["abajur_base"], (0, 0, 0.07), (0.05, 0.05, 0.07))
     prim("cyl", "abajur_haste", M["metal"], (0, 0, 0.19), (0.008, 0.008, 0.07), vertices=12)
     prim("cone", "abajur_cupula", M["abajur_cupula"], (0, 0, 0.31), (1, 1, 1),
          radius1=0.12, radius2=0.07, depth=0.14, end_fill_type="NOTHING")
     if luz:
-        _luz("abajur_luz", "POINT", energia, (1.0, 0.62, 0.3), (0, 0, 0.27), (-0.07, -0.03, -0.55), 0.06)
+        lz = _luz("abajur_luz", "POINT", energia, (1.0, 0.62, 0.3), (0, 0, 0.27), (-0.07, -0.03, -0.55), 0.06)
+        lz.data.specular_factor = especular       # < 1: sem a "bolinha" refletida em piso envernizado
 
 
 _luz = luz

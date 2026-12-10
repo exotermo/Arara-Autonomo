@@ -20,7 +20,7 @@ sys.path.insert(0, str(AQUI.parent))
 import bpy  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
-from acervo import REGISTRO, construir  # noqa: E402
+from acervo import REGISTRO, construir, preset  # noqa: E402
 from estudio import base, render  # noqa: E402
 from estudio.luzes import luz, mundo  # noqa: E402
 
@@ -104,7 +104,7 @@ from estudio.animacao import base as _b, locomocao as _l, maos as _m, poses as _
 from estudio.animacao.registro import resumo as acoes_resumo  # noqa: E402
 
 (saida / "catalogo.json").write_text(json.dumps(
-    {"versao": 2, "convencao": "origem no centro da base, frente para -Y, metros; âncoras em coordenadas locais",
+    {"versao": 3, "convencao": "origem no centro da base, frente para -Y, metros; âncoras em coordenadas locais",
      "uso": "acervo.construir(nome, M, pos=(x,y,z), rot_z=graus, **params) ou acervo.montar_cenario(spec, M)",
      "protagonista": "estudio.protagonista.Protagonista(M, T, figurino=..., avental=False); "
                      "M = Protagonista.paleta(figurino). Ver producao-audiovisual/elenco/protagonista.md",
@@ -112,6 +112,9 @@ from estudio.animacao.registro import resumo as acoes_resumo  # noqa: E402
      "acoes_uso": "from estudio.animacao import base, reacoes, locomocao, maos, poses; tempos em s; "
                   "base.vida(p) por último",
      "acoes": acoes_resumo(),
+     "cenarios_uso": "objs, spec = acervo.preset.montar(nome, M); cam = Camera(T, planos=spec['planos']); "
+                     "cam.plano(seg, 'geral'|'medio'|'close'|...); marcas = posições do protagonista",
+     "cenarios": preset.resumo(),
      "ativos": catalogo}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 print("catalogo.json:", len(catalogo), "ativos")
 
