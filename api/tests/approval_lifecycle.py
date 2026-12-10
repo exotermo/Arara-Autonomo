@@ -62,6 +62,31 @@ def webhook(approval):
     req=urllib.request.Request(f'http://127.0.0.1:{PORT}/api/v1/pombo/webhook',data=body,headers={'Content-Type':'application/json','X-Webhook-Id':event['eventId'],'X-Webhook-Timestamp':stamp,'X-Signature':'sha256='+sig})
     with urllib.request.urlopen(req,timeout=5) as response: return response.status
 
+def run_av_worker(project_id, env):
+    # Reuse Claude's episode unchanged; only adapt its scene path to the API contract.
+    episode=Path('experimentos/episodio-01-cabo-curto')
+    package=json.loads((episode/'pacote.json').read_text())
+    package['visual']['cena']=str(episode/package['visual']['cena'])
+    status,submitted=api('/api/v1/projects/'+project_id+'/script-approval',package)
+    assert status==201 and webhook(submitted['approvalId'])==202
+    package_id=str(uuid.UUID(submitted['id']))
+    work=Path.home()/'arara-producao'/'testes-api'
+    subprocess.run(['python3','producao-audiovisual/worker/worker.py','--uma-vez',
+                    '--api',f'http://127.0.0.1:{PORT}','--lease','30','--trabalho',str(work),
+                    '--','--teste'],env={**os.environ,'ARARA_API_TOKEN':env['ARARA_API_TOKEN']},check=True)
+    directory=work/f"{package_id}-v{submitted['version']}"
+    local=json.loads((directory/'resultado_enviado.json').read_text())
+    stored=json.loads(sql(f"SELECT result FROM production_package WHERE id='{package_id}'"))
+    assert stored==local and stored['status']=='parcial', stored.get('erros')
+    assert sql(f"SELECT state FROM production_package WHERE id='{package_id}'")=='PRODUCED_PARTIAL'
+    assert 'folha_teste' in stored['artefatos']
+    for artifact in stored['artefatos'].values():
+        path=Path(artifact['caminho']).resolve()
+        assert path.is_relative_to(directory/'saida')
+        assert path.stat().st_size==artifact['bytes']
+        assert hashlib.sha256(path.read_bytes()).hexdigest()==artifact['sha256']
+    print(f"OK: resultado persistido e {len(stored['artefatos'])} artefatos conferidos em {directory}")
+
 def main():
     sock=socket.socket(); result=sock.connect_ex(('127.0.0.1',PORT)); sock.close()
     if result==0: raise RuntimeError('Porta de teste já está ocupada')
@@ -187,6 +212,8 @@ def main():
         sql("UPDATE approval_request SET decided_at=now()-interval '11 hours' WHERE id='"+later['approvalId']+"'")
         assert not api(listing)[1]['items']
         assert api(listing+'/'+later['id']+'/claim',claim,key)[0]==409
+        if os.environ.get('ARARA_TEST_REAL_AV_WORKER')=='1':
+            run_av_worker(pid, env)
         print('OK: roteiro aprovado, disputa de reserva, heartbeat, recuperação, resultado idempotente e limite de início')
         print('OK: prazo de 10 horas, migração de pedidos antigos, aviso simulado, expiração auditada, renovação concorrente e revisão de produto/link')
     finally:
