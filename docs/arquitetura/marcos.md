@@ -30,9 +30,12 @@ Os commits e tags são assinados no Git local. Gitflow usa `main`, `develop` e b
 | 024 | `marco-024-consulta-aprovacoes` | Consulta de aprovações e vencimento efetivo | Testes isolados; usuário confirmou callback WEBHOOK_TEST real com 202 |
 | 025 | `marco-025-prazo-10h` | Expiração de dez horas e renovação via API | PostgreSQL isolado e Pombo fictício; renovação WhatsApp pendente |
 | 026 | `marco-026-api-docker` | API, PostgreSQL e proxy no Compose | Teste isolado com callback e recuperação; migração do ambiente do usuário a confirmar |
-
 | 027 | `marco-027-documentacao-progresso` | README e visão de progresso | Revisão documental |
 | 028 | `marco-028-status-notificacao` | ID da mensagem Pombo e consulta do job por aprovação | Testes Java e integração isolada; entrega real ainda não consultada |
+| 029 | `marco-029-esteira-audiovisual` | Esteira de produção do Claude | Episódio de teste executado localmente |
+| 030 | `marco-030-rig-acervo-worker` | Rig, acervo e worker audiovisual | Worker exercitado contra API falsa |
+| 031 | `marco-031-api-producao` | Aprovação de roteiro, reserva, heartbeat e resultado persistidos pela API | PostgreSQL descartável e Pombo simulado, incluindo concorrência e expiração |
+| 032 | `marco-032-documentacao-producao` | Documentação da integração e do piloto pendente | Conferência dos links locais e histórico Git |
 
 A tag 003 não comprova funcionamento com WhatsApp ou Shopee reais. A automação do Pombo está desativada por padrão e depende de configuração, rede, conta, credenciais e testes reais. A VM permanece para uma fase posterior conforme preferência do usuário.
 
@@ -45,5 +48,3 @@ git tag -s marco-003-aprovacao-afiliado -m 'Marco 003: aprovacoes e link manual'
 ```
 
 Verificar assinaturas com a configuração de `gpg.ssh.allowedSignersFile` adequada; o GitHub exige chave de assinatura cadastrada e regras de proteção para impor assinaturas no servidor.
-
-Marco `marco-031-api-producao` integra a aprovação humana do roteiro ao contrato audiovisual dos marcos 029 e 030. O teste isolado cobre reserva concorrente, heartbeat, expiração, nova reserva e resultado idempotente.

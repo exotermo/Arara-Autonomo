@@ -1,6 +1,6 @@
 # Arquitetura e plano de implementação
 
-Estado em 09/12/2026: **protótipo parcial**. A API Java/PostgreSQL, o worker de pesquisa, o fluxo Pombo simulado e um teste real do callback existem; não há ciclo autônomo completo nem aprovação WhatsApp real validada. O projeto já possui experimento 3D, prompt mestre e testes de voz Kokoro. O pombo-correio existe como serviço separado. O [diagrama Mermaid](fluxo.mmd) representa o fluxo desejado, incluindo componentes ainda não implementados. Guia operacional: [implantação e conexões](implantacao.md).
+Estado em 10/12/2026: **protótipo parcial**. A API Java/PostgreSQL, o worker de pesquisa, o fluxo Pombo simulado e um teste real do callback existem; não há ciclo autônomo completo nem aprovação WhatsApp real validada. O projeto já possui experimento 3D, prompt mestre e testes de voz Kokoro. O pombo-correio existe como serviço separado. O [diagrama Mermaid](fluxo.mmd) representa o fluxo desejado, incluindo componentes ainda não implementados. Guia operacional: [implantação e conexões](implantacao.md).
 
 ## Objetivo e critérios
 
@@ -101,11 +101,15 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 ### Fase 4 — afiliados e roteiro
 - [x] API aceita candidato de produto e link informado manualmente, cada um com aprovação, testado no Pombo simulado.
 - [ ] Obter conta Shopee aprovada; integrar fonte/portal por meio autorizado; validar produto, estoque, link e comissão. Não automatizar enquanto a permissão não estiver confirmada.
-- [ ] Integrar agente de roteiro e aprovação; avaliar Lumi para essa tarefa e validar disponibilidade, custo e forma de acesso.
+- [x] Versionar o pacote após aprovação do link e encaminhar a narração exata para aprovação humana.
+- [ ] Integrar o agente que escreve o roteiro e avaliar o Lumi para essa tarefa.
 
 ### Fase 5 — Claude e produção
 - [x] Prompt mestre, voz Kokoro Santa e vídeo 3D v3 criados; usuário aprovou o visual.
-- [ ] Integrar Claude de modo autorizado ou implementar entrega/retomada manual rastreável; aprovar vídeo final via Pombo.
+- [x] Implementar reserva, heartbeat e entrega idempotente do resultado na API Java.
+- [x] Exercitar a esteira local e o worker contra a API falsa na branch audiovisual.
+- [ ] Executar o worker contra a API Java com roteiro aprovado pelo WhatsApp e verificar hashes dos arquivos no host.
+- [ ] Implementar revisão do vídeo final via Pombo.
 - [ ] Validar direitos de áudio/recursos, consistência, hashes, falhas e retomada.
 
 ### Fase 6 — publicação e comunidade

@@ -65,7 +65,7 @@ Para Pombo protegido por Cloudflare Access, configure também `POMBO_CF_ACCESS_C
 
 ## Prazo e renovação das aprovações
 
-Novos pedidos de tema, produto e link vencem dez horas após criação. A migração V6 encurta pedidos anteriores ainda pendentes para no máximo dez horas a partir da criação (não altera pedidos decididos ou prazos menores); registra auditoria. O agendador marca pedidos vencidos como `EXPIRED` em lotes e registra evento, normalmente em até um minuto. A verificação do prazo no callback continua independente do agendador. A notificação exibe o prazo em horário de São Paulo, inclusive para pedidos antigos.
+Novos pedidos de tema, produto, link e roteiro vencem dez horas após criação. A migração V6 encurta pedidos anteriores ainda pendentes para no máximo dez horas a partir da criação (não altera pedidos decididos ou prazos menores); registra auditoria. O agendador marca pedidos vencidos como `EXPIRED` em lotes e registra evento, normalmente em até um minuto. A verificação do prazo no callback continua independente do agendador. A notificação exibe o prazo em horário de São Paulo, inclusive para pedidos antigos.
 
 `POST /api/v1/projects/{projectId}/approvals/{approvalId}/renew` renova apenas pedido vencido da etapa e versão ainda atuais. Para produto e link, exige corpo `{"reviewConfirmed":true}`: o operador afirma ter conferido produto, condições e link quando houver. O sistema não verifica estoque, preço ou destino automaticamente. A primeira chamada cria novo ID e job transacional; repetição para o mesmo pedido devolve o mesmo ID com `replayed: true`. O histórico continua disponível via `GET /api/v1/projects/{id}/approvals`.
 
@@ -80,3 +80,12 @@ A renovação é feita pela API autenticada; ainda não existe comando de renova
 Após a aprovação do link, envie o pacote como corpo de `POST /api/v1/projects/{id}/script-approval`. A API atribui UUID e versão, guarda o JSON e solicita a aprovação do texto exato pelo Pombo. A narração tem limite de 1400 caracteres para caber integralmente na mensagem. A cena e o áudio de entrada usam caminhos relativos em `experimentos/`. Após expiração, submeta o pacote novamente para uma nova revisão. O registro anterior continua disponível no banco.
 
 O worker usa Bearer e consulta `GET /api/v1/production-packages?status=APPROVED&limit=1`. Sob `/api/v1/production-packages/{id}`, envie `POST /claim` com workerId e leaseSeconds, `POST /heartbeat` com leaseId e `POST /result` com leaseId e result. Claim e result exigem Idempotency-Key. Repetir o claim ativo com os mesmos parâmetros devolve a reserva vigente. Depois do vencimento, a mesma chave pode iniciar uma nova reserva. A aprovação humana permite iniciar ou retomar por dez horas após a decisão. Uma execução já iniciada pode continuar enquanto renovar o lease. O resultado terminal admite repetição com chave, lease e conteúdo iguais. A API guarda o JSON do resultado e os arquivos permanecem no host. O serviço systemd do worker é administrado separadamente.
+
+| Rota do worker (prefixo `/api/v1/production-packages`) | Retorno esperado |
+|---|---|
+| `GET ?status=APPROVED&limit=1` | `items` com ID e versão elegíveis |
+| `POST /{id}/claim` | Pacote e lease com vencimento. Disputa retorna 409 |
+| `POST /{id}/heartbeat` | Novo vencimento. Lease perdido retorna 409 |
+| `POST /{id}/result` | Estado final `PRODUCED`, `PRODUCED_PARTIAL` ou `PRODUCTION_FAILED` |
+
+O teste `python3 api/tests/approval_lifecycle.py` usa PostgreSQL descartável e Pombo simulado. Ele verifica a aprovação do roteiro, a disputa por reserva, o retorno do pacote após expiração e a repetição idempotente do resultado. O teste integrado com o worker audiovisual no Fedora continua pendente.

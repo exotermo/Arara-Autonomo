@@ -13,9 +13,12 @@ flowchart TD
     script --> a3{Aprovação do roteiro<br/>WhatsApp via Pombo}
     a3 -- ajuste --> script
     a3 -- rejeita --> fim3[Arquivar ou rever produto]
-    a3 -- aprova --> claude[Claude: prompt mestre e animação 3D]
+    a3 -- aprova --> pacote[API disponibiliza a versão aprovada]
+    pacote --> reserva[Worker reserva e renova o lease]
+    reserva --> claude[Claude: prompt mestre e animação 3D]
     claude --> edit[Claude: edição, narração, música, legendas e render]
-    edit --> a4{Aprovação do vídeo<br/>WhatsApp via Pombo}
+    edit --> resultado[API registra resultado e hashes dos arquivos locais]
+    resultado --> a4{Aprovação do vídeo<br/>WhatsApp via Pombo}
     a4 -- ajuste --> claude
     a4 -- rejeita --> fim4[Arquivar ou refazer]
     a4 -- aprova --> meta[Agente: título, descrição, thumbnail e vínculo de afiliado]
@@ -40,7 +43,7 @@ flowchart TD
       db[(PostgreSQL: estados, fila, aprovações e auditoria)]
       workers[Workers Python: coleta, IA e integrações]
       api <--> db
-      workers <--> db
+      workers <--> api
     end
     api -. controla e registra .-> research
     api -. controla e registra .-> catalog

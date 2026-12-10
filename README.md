@@ -16,7 +16,9 @@ Legenda: ✅ implementado no escopo descrito · 🟡 parcial / validação pende
 | API e fila | 🟡 | Java/PostgreSQL, estados iniciais, auditoria, idempotência e fila de notificação | Observabilidade, recuperação e endurecimento operacional |
 | Aprovação pelo Pombo | 🟡 | Fluxo simulado; callback real de teste com Access e HMAC; prazo de 10 horas e renovação via API | Testar envio e aprovação reais com contato autorizado; acompanhar entrega e falhas |
 | Produtos e afiliados | 🟡 | Cadastro manual de candidato e link, cada um com aprovação simulada | Conta Shopee aprovada, pesquisa autorizada e validação de produto/link |
-| Roteiro, animação e edição | 🟡 | Prompt mestre, experiência 3D v3 e voz Kokoro; visual aprovado pelo usuário | Roteiro, entrega rastreável ao Claude e aprovação da versão final |
+| Aprovação de roteiro | ✅ | Após a aprovação do link, a API versiona o pacote e solicita revisão da narração exata pelo Pombo. Fluxo testado com simulador | Validar uma decisão real pelo WhatsApp |
+| Produção audiovisual | 🟡 | Esteira local do Claude com Blender, Kokoro e legendas. Worker testado com API falsa; API Java testada com PostgreSQL e reservas concorrentes | Executar o worker contra a API Java e revisar o resultado |
+| Revisão do vídeo | ⬜ | Formato de resultado com caminhos locais, metadados e hashes | Disponibilizar o vídeo ao operador e registrar a decisão via Pombo |
 | Publicação e comunidade | ⬜ | Fluxo e aprovações planejados | Adaptadores, publicação por destino, comentários e testes reais |
 | Operação e segurança | 🟡 | Túneis Cloudflare separados e Compose com reinício configurado | Validar migração e reinício no Fedora, VM isolada, monitoração e restauração do Arara |
 
@@ -74,7 +76,7 @@ Segredos não devem ser adicionados ao Git nem compartilhados em mensagens. Vari
 
 ## Marcos e documentação
 
-Foram registradas tags assinadas de **001 a 026**: da pesquisa e API inicial até conectividade Pombo, prazo de 10 horas e Docker. Consulte o [histórico de marcos](docs/arquitetura/marcos.md) para escopo e validação de cada etapa.
+O marco **028** registra o estado local das notificações. Os marcos **029 e 030**, na branch `feature/producao-audiovisual`, entregam a esteira e o worker. O marco **031**, na branch `feature/worker-pesquisa`, entrega os endpoints de aprovação, reserva e resultado. Consulte o [histórico de marcos](docs/arquitetura/marcos.md) para escopo e validação de cada etapa.
 
 - [Planejamento, checklist e testes](docs/arquitetura/planejamento.md)
 - [Fase 0 e ambiente](docs/arquitetura/fase-0.md)

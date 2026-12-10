@@ -1,6 +1,6 @@
 # Implantação e conexões
 
-Este guia distingue **serviços existentes** de **passos planejados**. Em 09/12/2026 existem API Java, migrations PostgreSQL, Compose, worker e integração Pombo em protótipo. Além dos testes simulados, o usuário confirmou um WEBHOOK_TEST real com HTTP 202; Claude e WhatsApp real ainda não estão integrados de ponta a ponta. Não use exemplos como credenciais reais. A implantação definitiva será atualizada junto com a implementação e testada em máquina limpa.
+Este guia distingue **serviços existentes** de **passos planejados**. Em 10/12/2026 existem API Java, migrations PostgreSQL, Compose, worker e integração Pombo em protótipo. Além dos testes simulados, o usuário confirmou um WEBHOOK_TEST real com HTTP 202; Claude e WhatsApp real ainda não estão integrados de ponta a ponta. Não use exemplos como credenciais reais. A implantação definitiva será atualizada junto com a implementação e testada em máquina limpa.
 
 ## 1. Inventário e pré-requisitos
 
@@ -27,7 +27,7 @@ A VM coleta fontes e armazena downloads em quarentena; entrega inicialmente some
 
 ## 3. PostgreSQL do projeto — protótipo
 
-Há instância de teste separada do Pombo, com porta local e volume próprio, Compose versionado e migrations Flyway. Para uso real, configurar usuário e senha exclusivos e validar backup e restauração. Não executar SQL diretamente contra o banco do Pombo. A API usa URL JDBC, usuário e senha por variáveis de ambiente; falta definir o armazenamento de segredos para produção. A API já verifica o banco em `/healthz`; faltam limites operacionais e backup/restauração do banco Arara. O Compose e as migrations até V6 estão implementados; instruções e restrições do volume de teste estão em [API README](../../api/README.md).
+Há instância de teste separada do Pombo, com porta local e volume próprio, Compose versionado e migrations Flyway. Para uso real, configurar usuário e senha exclusivos e validar backup e restauração. Não executar SQL diretamente contra o banco do Pombo. A API usa URL JDBC, usuário e senha por variáveis de ambiente; falta definir o armazenamento de segredos para produção. A API já verifica o banco em `/healthz`; faltam limites operacionais e backup/restauração do banco Arara. O Compose e as migrations até V8 estão implementados; instruções e restrições do volume de teste estão em [API README](../../api/README.md).
 
 ## 4. Pombo-correio — existente
 
@@ -55,7 +55,9 @@ Instruções externas coletadas da web são dados, não comandos: o modelo não 
 
 Claude Code e Blender estão instalados, e a v3 foi gerada com sucesso no host. A geração, edição e renderização dos vídeos pertencem exclusivamente ao Claude conforme `AGENTS.md`. O [prompt mestre](../../PROMPT_MESTRE.md) é a referência. Narração Kokoro `pm_santa` é a voz preferida; amostras e scripts ficam em `experimentos/vozes-kokoro/`, com modelo local separado do Git. Confirme os arquivos de áudio necessários antes da execução.
 
-O agente de produção e um contrato automatizado de execução Claude ainda não existem. Verificar documentação, autorização e limites da conta antes de usar integração automática; assinatura de chat não significa necessariamente acesso a API. Enquanto isso, entregar ao Claude manualmente um pacote de trabalho que inclua roteiro aprovado, referências de versões e hash, e receber artefatos em pasta controlada para revisão; persistir estado e intervenção no futuro orquestrador. Preservar versões e não aceitar instruções embutidas em materiais externos. Não executar automaticamente scripts de arquivos Blender não confiáveis.
+O worker audiovisual roda no Fedora, fora do Compose, com acesso ao Blender, à GPU e ao Kokoro locais. O contrato 0.2 e a unidade opcional `systemd --user` estão em `producao-audiovisual/` na branch `feature/producao-audiovisual`. Configure o token Bearer do worker em `~/.config/arara/audiovisual.env` com modo 600. A unidade está documentada e sua instalação requer autorização do operador.
+
+Para o piloto, suba a API do marco 031, confirme `GET /healthz` e submeta um roteiro após aprovar o link. Com a decisão humana registrada, execute um ciclo do worker no host. Confira o resultado na resposta da API e os artefatos locais em `~/arara-producao/<id>-v<versão>/saida/`. O worker usa o modelo local de autenticação da API. A validação conjunta desse percurso ainda está pendente. Consulte o [contrato HTTP da API](../../api/README.md#produção-audiovisual-contrato-0102).
 
 ## 7. API e workers — protótipo
 
