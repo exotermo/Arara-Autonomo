@@ -35,6 +35,17 @@ FORMAS_BASE = {
                           -0.006 * u * u - 0.008 - 0.004 * math.cos(4 * math.pi * u)),
 }
 
+# visemas (fala): somados à forma da emoção; nomes com prefixo "v_" (expressao() não mexe neles)
+VISEMAS = {
+    "v_A": lambda u: (0.044 * u, 0.012 * (1 - u * u) ** 0.5, -0.042 * (1 - u * u) ** 0.6),
+    "v_E": lambda u: (0.054 * u, 0.008 * (1 - u * u) ** 0.5, -0.024 * (1 - u * u) ** 0.6),
+    "v_I": lambda u: (0.058 * u, 0.005 * (1 - u * u) ** 0.5 + 0.0015, -0.012 * (1 - u * u) ** 0.6 - 0.0015),
+    "v_O": lambda u: (0.028 * u, 0.017 * (1 - u * u) ** 0.5, -0.032 * (1 - u * u) ** 0.5),
+    "v_U": lambda u: (0.019 * u, 0.01 * (1 - u * u) ** 0.5 + 0.001, -0.017 * (1 - u * u) ** 0.5 - 0.001),
+    "v_M": lambda u: (0.04 * u, 0.004 * u * u + 0.0006, 0.004 * u * u - 0.0006),
+    "v_F": lambda u: (0.046 * u, 0.004 * u * u + 0.004, 0.004 * u * u - 0.007),
+}
+
 RELAX = (35, 35, 40, 45)
 GRIP = (55, 60, 65, 70)
 
@@ -218,7 +229,8 @@ class Personagem:
             self.sobrancelhas.append(sob)
 
     def _tira_boca(self, nome, mat, recorte, avanco):
-        FORMAS = {k: (lambda f: (lambda u: tuple(c * self.BOCA_ESC for c in f(u))))(f) for k, f in FORMAS_BASE.items()}
+        FORMAS = {k: (lambda f: (lambda u: tuple(c * self.BOCA_ESC for c in f(u))))(f)
+                  for k, f in {**FORMAS_BASE, **VISEMAS}.items()}
         K = 32
         us = [-1 + 2 * i / (K - 1) for i in range(K)]
 
@@ -239,10 +251,11 @@ class Personagem:
         o.data.materials.append(mat)
         smooth(o)
         o.shape_key_add(name="Basis")
-        for forma in FORMAS_BASE:
+        for forma in [*FORMAS_BASE, *VISEMAS]:
             if forma == "neutra":
                 continue
             sk = o.shape_key_add(name=forma)
+            sk.value = 0.0          # no Blender 5.x a chave nova nasce com valor 1
             for i, p in enumerate(pontos(forma)):
                 sk.data[i].co = p
         return o
@@ -386,10 +399,13 @@ class Personagem:
 
     # ------------------------------------------------------------------ animação (tempos em segundos)
     def expressao(self, seg, boca=None, sob=(0.0, 0.0), palp=-62.0, olho=1.0, peso=1.0):
-        """boca: shape key (None = neutra); sob = (altura, inclinação°); palp = rotação da pálpebra."""
+        """boca: shape key (None = neutra); sob = (altura, inclinação°); palp = rotação da pálpebra.
+        Não mexe nos visemas da fala (animacao.base.fala), que somam por cima."""
         fr = self.F(seg)
         for parte in self.boca_partes:
             for kb in parte.data.shape_keys.key_blocks[1:]:
+                if kb.name.startswith("v_"):
+                    continue
                 kb.value = peso if kb.name == boca else 0.0
                 kb.keyframe_insert("value", frame=fr)
         for so, s in zip(self.sobrancelhas, (-1, 1)):

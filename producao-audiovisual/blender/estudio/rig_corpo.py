@@ -10,7 +10,8 @@ Aplicado sobre o personagem "clássico" da v3 (que só tinha braços com IK):
 - Braço com cotovelo articulado (pré-dobra + polo), pulso de pele e punho limitado; B-bones
   (6 segmentos) retos por padrão: a curva "de borracha" só aparece com borracha().
 
-Pose de descanso idêntica à do clássico: sem animação nova, o boneco fica igual.
+Pose de descanso parecida com a do clássico (tronco, cabeça e pernas iguais; braço, punho e mão
+refeitos no marco 033). O clássico continua idêntico à v3.
 Ângulos em graus; tempos em segundos (como o resto da biblioteca).
 """
 import math
