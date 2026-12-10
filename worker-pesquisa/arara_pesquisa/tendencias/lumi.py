@@ -33,6 +33,19 @@ def validate_analysis(data, count):
         raise ValueError('Referências de evidências inválidas')
     return data
 
+def fetch_local(payload):
+    token=os.environ.get('LUMI_API_TOKEN','')
+    if len(token)<32: raise RuntimeError('LUMI_API_TOKEN ausente ou menor que 32 caracteres')
+    req=urllib.request.Request('http://127.0.0.1:8088/v1/chat/completions',
+        data=json.dumps(payload,ensure_ascii=False).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+token},method='POST')
+    try:
+        with urllib.request.urlopen(req,timeout=300) as response:
+            raw=response.read(1_000_001)
+            if len(raw)>1_000_000: raise ValueError('Resposta do modelo muito grande')
+            return json.loads(raw)
+    except (urllib.error.URLError,TimeoutError,OSError) as exc:
+        raise RuntimeError('Servidor Lumi indisponível em 127.0.0.1:8088') from exc
+
 def analyze(submission, fetch=None):
     evidence=submission['evidence'][:10]
     if not evidence: raise ValueError('Sem evidências para análise')
@@ -42,19 +55,7 @@ def analyze(submission, fetch=None):
        {'role':'user','content':json.dumps({'tema':submission['topic'],'evidencias':facts},ensure_ascii=False)}],
        'temperature':0,'max_tokens':384,'response_format':{'type':'json_object'},
        'chat_template_kwargs':{'enable_thinking':False},'repeat_penalty':1.1}
-    if fetch is None:
-        def fetch(payload):
-            token=os.environ.get('LUMI_API_TOKEN','')
-            if len(token)<32: raise RuntimeError('LUMI_API_TOKEN ausente ou menor que 32 caracteres')
-            req=urllib.request.Request('http://127.0.0.1:8088/v1/chat/completions',
-                data=json.dumps(payload,ensure_ascii=False).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+token},method='POST')
-            try:
-                with urllib.request.urlopen(req,timeout=300) as response:
-                    raw=response.read(1_000_001)
-                    if len(raw)>1_000_000: raise ValueError('Resposta do modelo muito grande')
-                    return json.loads(raw)
-            except (urllib.error.URLError,TimeoutError,OSError) as exc:
-                raise RuntimeError('Servidor Lumi indisponível em 127.0.0.1:8088') from exc
+    fetch = fetch or fetch_local
     response=fetch(request)
     try:
         text=response['choices'][0]['message']['content']

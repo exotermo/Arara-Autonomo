@@ -26,6 +26,13 @@ def main():
     with open(args.json_file,encoding='utf-8') as file: data=json.load(file)
     if args.index<0 or args.index>=len(data['candidates']): parser.error('Índice inválido')
     payload=build_payload(data['candidates'][args.index])
+    from .verificar_produto import verify, HOSTS
+    if urlsplit(payload['productUrl']).hostname in HOSTS:
+        report=verify(payload['productUrl'],payload['name'])
+        if report['status']!='PRONTO_PARA_APROVACAO':
+            parser.error('Submissão interrompida: '+report['motivo'])
+        facts=report['evidencia']
+        payload.update(priceText=facts['preco'],availabilityText=facts['disponibilidade'])
     url='http://127.0.0.1:8085/api/v1/projects/'+str(args.project_id)+'/candidate'
     request=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method='POST')
     with urllib.request.urlopen(request,timeout=10) as response:

@@ -51,3 +51,16 @@ O comando aponta deliberadamente para a API no loopback do host; ao mudar para V
 ## Pesquisa de tendências
 
 O coletor e sua documentação estão em [TENDENCIAS.md](TENDENCIAS.md). Google Trends funciona sem credenciais; YouTube e GA4 exigem suas próprias credenciais e autorizações.
+
+## Verificar uma oferta da Shopee
+
+Com Chromium instalado no ambiente Playwright e o Lumi local configurado conforme o [guia do modelo](../docs/arquitetura/lumi.md), execute na raiz:
+
+```bash
+PYTHONPATH=worker-pesquisa worker-pesquisa/.venv/bin/python -m arara_pesquisa.verificar_produto \
+  'https://shopee.com.br/product/ID_DA_LOJA/ID_DO_ITEM' 'nome esperado'
+```
+
+Substitua os IDs por números. O JSON informa o horário, a evidência e o motivo de revisão. O código de saída 0 indica candidato pronto para aprovação humana; 2 indica revisão manual. O navegador abre o anúncio em sessão anônima e procura um título visível, uma única oferta Product/Offer em JSON-LD, preço BRL compatível com o texto visível e indicação de estoque. O Lumi compara os nomes. A leitura pode falhar em páginas dinâmicas, ofertas com variantes, desafios de acesso ou anúncios sem esses metadados. Estoque é uma declaração da página no momento da coleta.
+
+O comando Python de submissão aplica a verificação às URLs dos hosts shopee.com.br e www.shopee.com.br antes de criar o candidato. O endpoint Java de cadastro manual continua independente. O verificador não confere atribuição de afiliado. No piloto, o link direto exigiu revisão manual; a comparação positiva com o Lumi real usou dados fictícios.
