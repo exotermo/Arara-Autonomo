@@ -30,6 +30,8 @@ A v3 não foi alterada; a biblioteca é uma cópia refatorada dela.
 | `esteira/montagem.py` | `montar(backend)`: `ffmpeg` (padrão) ou `filmcraft` (CLI headless, também gera um `.fcproj` editável) |
 | `esteira/verificar.py` | Verificações automáticas: grava `relatorio.json` e `conferencia.png` |
 | `blender/estudio/` | Biblioteca Blender: `base`, `materiais`, `personagem` (+ `rig_corpo`: coluna, pernas com IK, punhos, falanges, braços de borracha, gestos), `ragdoll` (física Bullet na queda), `camera` (com tremor), `luzes`, `tempo`, `render`, `telemetria`, `liquido`, `cabo`, `objetos`, `cenario_sala` (v3) e `cenario_quarto` |
+| `blender/estudio/protagonista.py` + `figurinos.py` | **Protagonista fixo da série** (identidade travada) e 5 figurinos: moletom, pijama, camiseta e bermuda, social e avental por cima. Ver `elenco/protagonista.md` |
+| `elenco/` | Ficha do protagonista (`protagonista.md`) e `ficha.py`, que gera as folhas de vistas, expressões, gestos, braço e figurinos (PNG fora do Git) |
 | `blender/acervo/` | **Acervo de ativos** (20: cama, criado-mudo, mesa, abajur, vaso de planta, suculenta, livros, tapete, quadro, celular, tomada, carregador, cabo, copo, xícara, travesseiro, cobertor, meia, quarto, sala). `construir(nome, M, pos)` e `montar_cenario(cenario.json)`; índice em `catalogo.json` |
 | `worker/` | `worker.py`: consulta a API, reserva o pacote, roda a esteira e devolve o resultado; `arara-audiovisual.service` (não instalado) |
 | `blender/ocio.sh` | Contorno da configuração de cor (AgX) para o Blender 5.2 do Fedora |
@@ -132,7 +134,12 @@ blender -b --factory-startup --python producao-audiovisual/blender/acervo/catalo
 - **Personagem** (`rig="completo"`, padrão; `"classico"` mantém a v3):
   - coluna de 3 ossos e pernas com IK e joelho;
   - punho, 3 falanges por dedo (2 no polegar) e braços de borracha (B-bones);
-  - pesos por geometria, não pintados à mão: dobras extremas ainda "afinam" o tubo.
+  - **cotovelo articulado** (marco 033): até o marco 030 a cadeia do braço era reta, então o IK
+    só apontava o braço e a curva vinha dos B-bones ("boneco de posto"). Agora o braço tem
+    pré-dobra de 2 cm, `pole_angle` de 180° (o cotovelo aponta para o polo), transição de pesos
+    de 2,5 cm com volume preservado, saliência no cotovelo, pulso de pele e punho limitado
+    (±75°/±30°/±25°). `borracha()` só curva quando é chamada;
+  - pesos por geometria, não pintados à mão.
   - Poses de cabeça para baixo ainda pedem ajuste plano a plano.
 - **Telemetria das legendas**: caixa envolvente 2D dos objetos (rosto ≈ crânio). Ela é
   conservadora e não detecta oclusão.
