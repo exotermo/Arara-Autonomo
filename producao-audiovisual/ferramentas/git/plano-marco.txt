@@ -1,8 +1,8 @@
 # Plano de commits do marco atual (usado por commit_marco.sh). Uma linha por commit:
 #   mensagem :: caminhos (pastas ou arquivos, separados por espaço)
-# Marco 034: biblioteca de animação do protagonista.
-feat: biblioteca de animacao com fala, reacoes, locomocao e maos :: producao-audiovisual/blender/estudio
-feat: acoes e figurinos no catalogo :: producao-audiovisual/blender/acervo
-test: logica de animacao e folha de acoes :: producao-audiovisual/testes/test_animacao.py producao-audiovisual/testes/demo_acoes.py
-feat: vitrine animada e episodio 01 usando a biblioteca :: experimentos/vitrine experimentos/episodio-01-cabo-curto
-docs: biblia de estilo e marco 034 :: producao-audiovisual/BIBLIA.md producao-audiovisual/README.md producao-audiovisual/ferramentas/git docs/arquitetura/marcos.md
+# Marco 035: cenários reutilizáveis.
+feat: luzes por cenario, planos de camera com nome e ajustes do estudio :: producao-audiovisual/blender/estudio
+feat: ativos e presets dos seis cenarios novos :: producao-audiovisual/blender/acervo
+test: presets de cenario validados contra o catalogo :: producao-audiovisual/testes/test_cenarios.py
+feat: vitrine dos cenarios :: experimentos/vitrine/cenarios.py
+docs: cenarios na biblia, no guia e no marco 035 :: producao-audiovisual/BIBLIA.md producao-audiovisual/README.md producao-audiovisual/ferramentas/git docs/arquitetura/marcos.md

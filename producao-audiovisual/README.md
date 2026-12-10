@@ -34,7 +34,8 @@ A v3 não foi alterada; a biblioteca é uma cópia refatorada dela.
 | `blender/estudio/animacao/` | **Biblioteca de animação**: `base` (fala com visemas, piscadas, respiração, olhar, `vida`), `reacoes` (susto, facepalm, sei_la, comemorar, raiva, cochilar, olhar_camera, desmaiar), `locomocao` (andar com pés plantados, virar, sentar, levantar, deitar), `maos` (segurar, celular, pegar/soltar, apontar, mostrar produto), `poses.parado`; lógica pura em `logica.py` |
 | `blender/estudio/estilo.py` + `BIBLIA.md` | Constantes e regras de estilo (timing, lentes, tremor, figurino por contexto) |
 | `elenco/` | Ficha do protagonista (`protagonista.md`) e `ficha.py`, que gera as folhas de vistas, expressões, gestos, braço e figurinos (PNG fora do Git) |
-| `blender/acervo/` | **Acervo de ativos** (20: cama, criado-mudo, mesa, abajur, vaso de planta, suculenta, livros, tapete, quadro, celular, tomada, carregador, cabo, copo, xícara, travesseiro, cobertor, meia, quarto, sala). `construir(nome, M, pos)` e `montar_cenario(cenario.json)`; índice em `catalogo.json` |
+| `blender/acervo/` | **Acervo de ativos** (62, procedurais, origem na base e frente para −Y): quarto e sala da v3, mais cozinha, home office, sala de estar, banheiro, garagem e parque (geladeira, fogão, pia, escrivaninha, cadeira giratória, sofá, TV, vaso sanitário, box, carro, bicicleta, árvore, banco de praça…). `construir(nome, M, pos)` e `montar_cenario(cenario.json)`; índice em `catalogo.json` |
+| `blender/acervo/cenarios/*.json` + `preset.py` | **7 cenários prontos** (quarto, cozinha, escritorio, sala, banheiro, garagem, parque): cômodo, objetos, luz (`dia_interno`, `noite_interna`, `externo_sol`), figurino sugerido, marcas do protagonista e planos de câmera com nome (`geral`, `medio`, `close`…) lidos por `Camera(T, planos=...)` e `cam.plano(seg, nome)` |
 | `worker/` | `worker.py`: consulta a API, reserva o pacote, roda a esteira e devolve o resultado; `arara-audiovisual.service` (não instalado) |
 | `blender/ocio.sh` | Contorno da configuração de cor (AgX) para o Blender 5.2 do Fedora |
 | `contrato/` | Contrato **proposto** com o Arara: `CONTRATO.md`, esquemas e exemplo |
@@ -72,7 +73,9 @@ Peças avulsas:
 Para um episódio novo:
 1. Copiar a pasta do episódio 01.
 2. Escrever o `pacote.json` com o texto aprovado (pausas de ênfase em `narracao.pausas`).
-3. Montar o cenário em `cenario.json` só com os ativos necessários. Para ver o que existe, ler
+3. Partir de um cenário pronto: `objs, spec = acervo.preset.montar("cozinha", M)` (ou copiar
+   `blender/acervo/cenarios/cozinha.json` para o `cenario.json` do episódio e ajustar). Os planos
+   do preset garantem o mesmo enquadramento do cômodo em todos os episódios. Para ver o que existe, ler
    `blender/acervo/catalogo.json`: nomes, dimensões, âncoras (`"sobre": "criado.tampo"`) e
    parâmetros. Objeto novo vira ativo com `@ativo(...)` e entra no catálogo.
 4. Montar o `cena.py` com a biblioteca. Os tempos vêm de `T.W("palavra")`, e os planos usam
@@ -85,6 +88,7 @@ Acervo:
 ```bash
 blender -b --factory-startup --python producao-audiovisual/blender/acervo/catalogo.py              # catalogo.json + catalogo.png (~10 s)
 blender -b --factory-startup --python producao-audiovisual/blender/acervo/catalogo.py -- --blend ~/acervo.blend   # Asset Browser
+blender -b --factory-startup --python experimentos/vitrine/cenarios.py -- --res 432 --samples 12 --planos geral,medio  # um quadro por cenário
 ```
 
 ## O que foi testado
@@ -97,6 +101,7 @@ blender -b --factory-startup --python producao-audiovisual/blender/acervo/catalo
 | Trilha do episódio 01 v2 | −16,4 LUFS, pico −1,3 dBTP no MP4; bipe parcial de 8,41 a 8,51 s, com 1 kHz limpo (harmônicos < −80 dB); pausas de 1 s |
 | Testes unitários | 25 ok: legendas, `eventos_destaque`, destaque no FilmCraft, pausas, bipe parcial e limpo, regras do pacote v0.2, catálogo do acervo e `cenario.json`, worker com API falsa (fluxo, 409, falha, cena fora do repositório, heartbeat, reenvio idempotente) |
 | Acervo | Quarto montado pelo acervo × quarto antigo: SSIM ≥ 0,9988 em 4 quadros; sala da v3 pelo acervo: SSIM 1,000 |
+| Cenários (marco 035) | 7 presets validados por teste (ativos, âncoras, luz, planos, marcas, figurino); folhas `geral` e `medio` com o protagonista em pose conferidas (escala, sem objetos atravessando); regressão da v3 idêntica (SSIM 1,000) |
 | Worker de ponta a ponta | `worker.py --uma-vez -- --teste` contra a API falsa com o pacote real: reserva, esteira (`parcial`) e resultado entregue |
 | FilmCraft (CLI headless) | Timeline, exportação H.264/AAC e **destaque amarelo palavra a palavra** com gráficos de texto (ver `ferramentas/filmcraft/AVALIACAO.md`) |
 | Episódio 01 completo pela esteira | Ver `experimentos/episodio-01-cabo-curto/README.md` |

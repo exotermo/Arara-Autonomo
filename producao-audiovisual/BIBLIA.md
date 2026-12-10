@@ -39,7 +39,8 @@ Fonte da coesão entre episódios. O que dá para virar número está em
 - A câmera fica na altura dos olhos (1,45 m). Use plongée e contra-plongée só para gag.
 - Tremor (`estilo.TREMOR`): `leve` no esforço, `climax` na queda ou no impacto, `impacto` em pancadas curtas. Fora disso, câmera parada.
 - Cortes secos (`Camera.corte`) entre planos. Movimento de câmera só para acompanhar a entrada ou uma revelação.
-- Cada cenário tem planos com nome, guardados no preset (`acervo/cenarios/*.json`), para o mesmo cômodo ser filmado igual em todos os episódios.
+- Cada cenário tem planos com nome, guardados no preset (`acervo/cenarios/*.json`), para o mesmo cômodo ser filmado igual em todos os episódios: `cam = Camera(T, planos=spec["planos"])` e `cam.plano(seg, "medio")` (corte seco a partir do segundo plano).
+- Cenários prontos: quarto (noite, pijama), cozinha (avental), escritorio (social, sentado atrás da mesa), sala (sofá e TV), banheiro (moletom), garagem e parque (camiseta e bermuda).
 
 ## Cor e luz
 
