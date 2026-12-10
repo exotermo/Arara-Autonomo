@@ -17,9 +17,10 @@ sys.path.insert(0, str(RAIZ_REPO / "producao-audiovisual/blender"))
 
 from mathutils import Matrix, Vector  # noqa: E402
 
-from estudio import base, cenario_quarto as Q, materiais, objetos, render, telemetria  # noqa: E402
+from estudio import base, cenario_quarto as Q, materiais, objetos, ragdoll, render, telemetria  # noqa: E402
 from estudio.base import key, scl  # noqa: E402
 from estudio.cabo import Cabo  # noqa: E402
+from acervo import montar_cenario  # noqa: E402
 from estudio.camera import Camera  # noqa: E402
 from estudio.luzes import luz  # noqa: E402
 from estudio.personagem import RELAX, Personagem  # noqa: E402
@@ -39,7 +40,7 @@ pijama = materiais.mat_listrado("pijama", (0.55, 0.78, 1.0), (0.95, 0.97, 1.0), 
 pijama_calca = materiais.mat_listrado("pijama_calca", (0.55, 0.78, 1.0), (0.95, 0.97, 1.0), 16.0, eixo="X")
 M = materiais.paleta({"moletom": pijama, "calca": pijama_calca,
                       "moletom_escuro": materiais.principled("pijama_gola", (0.1, 0.18, 0.5), 0.7, sheen=0.4)})
-Q.quarto(M)
+montar_cenario(AQUI / "cenario.json", M)        # quarto montado do acervo (só os ativos citados)
 M["meia"] = materiais.mat_tecido_xadrez("meia_pe", (0.95, 0.85, 0.2), (0.3, 0.3, 0.8), 40.0)
 M["cabo_branco"] = materiais.principled("cabo_branco", (0.93, 0.93, 0.9), 0.4, coat=0.2)
 M["cabo_trancado"] = objetos.mat_trancado()
@@ -81,8 +82,6 @@ def euler_de(eixo_z, frente):
 AO_LONGO = euler_de((0, 1, 0), (0, 0, 1))      # de costas, cabeça para o fundo (cabeceira)
 ATRAVESSADO = euler_de((-1, 0, 0), (0, -1, 0))  # de lado, cabeça para a parede da tomada, rosto para a câmera
 POS_CAMA = Vector((CX, 0.93 - 1.47, 0.655))     # raiz (pés) para a cabeça ficar no travesseiro
-TOMBO = (Matrix.Rotation(math.radians(-30), 3, "Y") @ ATRAVESSADO.to_matrix()).to_euler("XYZ")
-TOMBO_MEIO = (Matrix.Rotation(math.radians(-14), 3, "Y") @ ATRAVESSADO.to_matrix()).to_euler("XYZ")
 
 
 def raiz(seg, pos, eul):
@@ -241,6 +240,12 @@ cel.piscar_bateria(0.0, PLUGA)
 p.piscar(0.75, p.SONOLENTO)
 p.expressao(t_bateria - 0.05, "O", (0.035, -12), p.ARREGALADO, 1.2)
 p.pose_corpo(t_bateria + 0.1, (0, 0, 0), (18, 0, 0))   # ergue a cabeça, assustado
+p.gesto("d", t_bateria - 0.1, "relaxada")
+p.gesto("d", t_bateria + 0.05, "espalhada")              # dedos abrem no susto
+p.punho("d", t_bateria - 0.1, 0, 0)
+p.punho("d", t_bateria + 0.08, -35, 10)
+p.coluna(0, 0, 0, 0)
+p.coluna(t_bateria + 0.1, 12, 0, 0)                      # encolhe a barriga no susto
 celular_na_mao(t_bateria + 0.1, dist=0.3)
 
 # =================================================================== 2) estica o braço até o cabo curto, conecta, "ploc"
@@ -251,6 +256,16 @@ base.loc(ponta, 1, *PONTA_SOLTA)
 p.olhar(t_cabo - 0.15, -30, -10)
 p.pose_corpo(t_cabo, (0, 0, 0), (14, 0, 20))           # vira a cabeça para a tomada
 p.expressao(t_cabo, "malicia", (0.01, 8), -50, 1.0, peso=0.5)
+p.alvo("d", t_cabo - 0.15, 0.2, -0.16, 0.95)
+p.alvo("d", t_cabo + 0.1, -0.05, -0.35, 1.2)            # aponta o cabo, por cima do corpo
+p.gesto("d", t_cabo + 0.05, "apontar")
+p.alvo("d", PLUGA, 0.2, -0.2, 1.0)
+p.gesto("d", PLUGA, "joia")                              # conectou: joinha
+p.alvo("d", t_cama, 0.2, -0.16, 0.95)
+p.gesto("d", t_cama, "relaxada")
+p.coluna(t_cabo, 8, 14, 10)                              # torce na direção da tomada
+p.coluna(PLUGA, 4, 22, 18)
+p.coluna(t_cama + 0.15, 0, 0, 0)
 celular_na_mao(t_cabo, dist=0.32, dx=-0.05)
 # braço estica até a ponta solta (mundo -> raiz)
 ESTICA = mundo_para_raiz(PLUGA, PONTA_SOLTA + Vector((0.0, 0.0, 0.08)))
@@ -281,6 +296,7 @@ p.expressao(PLOC + 0.05, "O", (0.04, -8), p.ARREGALADO, 1.2)
 p.olhar(PLOC + 0.1, -20, -20)
 p.expressao(t_cama + 0.05, "ops", (0.015, -16), -40, 1.0)
 p.olhar(t_cama + 0.15, 0, -15)                        # olha para a câmera, sem graça
+p.atraso_secundario("d", t_cabo - 0.2, t_cama + 0.3)
 p.pose_corpo(t_cama + 0.15, (0, 0, 0), (16, 0, -6))
 celular_na_mao(t_cama + 0.15, dist=0.3)
 
@@ -294,6 +310,8 @@ raiz(CORTE_CONTOR - 0.04, POS_CAMA, AO_LONGO)
 raiz(CORTE_CONTOR, POS_PEND, ATRAVESSADO)
 p.pose_corpo(CORTE_CONTOR - 0.04, (0, 0, 0), (16, 0, -6))
 p.pose_corpo(CORTE_CONTOR, (0, -32, 0), (0, -28, 0))
+p.coluna(CORTE_CONTOR - 0.04, 0, 0, 0)
+p.coluna(CORTE_CONTOR, 10, -18, 0)
 p.alvo("d", CORTE_CONTOR, 0.45, -0.2, 1.05)             # braço livre se agarra no ar
 p.polo("d", CORTE_CONTOR, 0.6, -0.3, 0.2)
 p.dedos_pose("d", CORTE_CONTOR, (5, 5, 5, 5), 10)
@@ -306,6 +324,12 @@ k = 0
 s = CORTE_CONTOR + 0.2
 while s < t_cai - 0.1:
     p.pose_corpo(s, (3 * (-1) ** k, -32 - 4 * (k % 2), 0), (0, -28 + 6 * (-1) ** k, 0))
+    p.coluna(s, 10 + 6 * (-1) ** k, -18 - 10 * (k % 2), 6 * (-1) ** k)   # se retorce
+    # pernas pedalando no ar (bicicleta), alternadas
+    for lado, sg in (("e", -1), ("d", 1)):
+        alto = (k + (0 if lado == "e" else 1)) % 2
+        p.perna(lado, s, (0.095 * sg, -0.28 * alto - 0.04, 0.11 + 0.3 * alto), (0.095 * sg, -0.7, 0.5))
+    p.gesto("d", s, "garra" if k % 2 else "espalhada")
     celular_na_mao(s, dist=0.26, dz=-0.04, dx=-0.15)
     k += 1
     s += 0.25
@@ -318,31 +342,36 @@ p.expressao(t_cai, "grito", (0.04, -14), p.ARREGALADO, 1.25)
 raiz(t_cai - 0.05, POS_PEND, ATRAVESSADO)
 p.pose_corpo(t_cai - 0.05, (0, -34, 0), (0, -28, 0))
 celular_na_mao(t_cai - 0.05, dist=0.26, dz=-0.04, dx=-0.15)
-POS_QUEDA = Vector((-0.28, 0.3, 0.935))
-raiz(t_cai + 0.3, POS_PEND + Vector((-0.06, 0, 0.12)), TOMBO_MEIO)
-p.pose_corpo(t_cai + 0.3, (0, -30, 0), (0, -10, 0))
-raiz(IMPACTO, POS_QUEDA, TOMBO)
-p.pose_corpo(IMPACTO, (0, -4, 0), (0, 6, 0))
-scl(p.quadril, F(IMPACTO), 1.0)
-scl(p.quadril, F(IMPACTO) + 2, 1.08, 1.08, 0.88)        # amassa no impacto
-scl(p.quadril, F(IMPACTO) + 6, 1.0)
+# a queda é física (ragdoll, montado depois de toda a animação por keyframes):
+# solta em SOLTA com um empurrão para a parede e para baixo; os ossos copiam os proxies
+SOLTA = t_cai + 0.02
+FIM_FISICA = CORTE_PRODUTO + 0.1
+raiz(IMPACTO, POS_PEND, ATRAVESSADO)                    # a raiz fica parada (só carrega o celular)
 CEL_CHAO = mundo_para_raiz(IMPACTO, (-1.2, -0.08, 0.012))
-celular_na_mao(t_cai + 0.3, dist=0.32, dz=-0.05)
+celular_na_mao(SOLTA - 0.03, dist=0.26, dz=-0.04, dx=-0.15)
+for lado, sg in (("e", -1), ("d", 1)):                   # pernas esticadas na soltura (sem invadir o colchão)
+    p.perna(lado, SOLTA - 0.12, (0.095 * sg, 0, 0.11), (0.095 * sg, -0.6, 0.42))
+p.coluna(SOLTA - 0.12, 10, -18, 0)
 pose_celular(IMPACTO, CEL_CHAO, (0, 0, 1), CEL_CHAO + Vector((0, 0, -1)), 0)
-for lado, s in (("e", -1), ("d", 1)):
-    p.alvo(lado, IMPACTO, 0.4 * s, -0.3, 1.35)
+for lado in ("e", "d"):
     p.mira(lado, IMPACTO, 0.0)
-    p.dedos_pose(lado, IMPACTO, (0, 0, 0, 0), 0)
+    p.gesto(lado, SOLTA, "espalhada")
+    p.gesto(lado, IMPACTO + 0.1, "garra")
 p.expressao(IMPACTO + 0.04, "dor", (-0.01, 18), 5, 0.9)
 p.expressao(t_caralho, "grito", (0.0, 20), -45, 1.1)    # xinga (bipado)
 p.expressao(t_caralho + 0.45, "dor", (-0.005, 18), -30, 1.0)
 cel.estado(F(t_cai + 0.3), "baixa")
 
 # =================================================================== 6) de volta à cama, cabo comprido; celular cai na cara
-raiz(CORTE_FINAL - 0.04, POS_QUEDA, TOMBO)
+raiz(CORTE_FINAL - 0.04, POS_PEND, ATRAVESSADO)
 raiz(CORTE_FINAL, POS_CAMA, AO_LONGO)
-p.pose_corpo(CORTE_FINAL - 0.04, (0, -4, 0), (0, 6, 0))
+p.pose_corpo(CORTE_FINAL - 0.04, (0, -34, 0), (0, -28, 0))
 p.pose_corpo(CORTE_FINAL, (0, 0, 0), (12, 0, 0))
+p.coluna(CORTE_FINAL - 0.04, 10, -18, 0)
+p.coluna(CORTE_FINAL, 0, 0, 0)
+for lado, sg in (("e", -1), ("d", 1)):
+    p.perna(lado, CORTE_FINAL - 0.04, (0.095 * sg, -0.04, 0.11), (0.095 * sg, -0.7, 0.5))
+    p.perna(lado, CORTE_FINAL, (0.095 * sg, 0, 0.11), (0.095 * sg, -0.6, 0.42))
 cel.estado(F(CORTE_FINAL), "carregando")
 for lado, s in (("e", -1), ("d", 1)):
     p.polo(lado, CORTE_FINAL, 0.55 * s, -0.1, -0.3)
@@ -358,6 +387,15 @@ p.expressao(t_cama2, "sorriso", (0.01, 4), p.SONOLENTO, 1.0, peso=0.7)
 p.palpebra(t_celular, -20)
 p.expressao(t_alcanca2 - 0.1, "bocejo", (0.02, 0), -12, 1.0, peso=0.8)
 p.palpebra(t_alcanca2 + 0.25, p.FECHADO)
+# pausa: cochila — a mão direita amolece e o punho cai, a cabeça pende
+p.gesto("d", t_cama2 + 0.3, "relaxada")
+p.punho("d", t_cama2 + 0.3, 0, 0)
+p.punho("d", t_celular - 0.1, -55, 15)
+p.gesto("d", t_celular - 0.1, "aberta")
+p.pose_corpo(t_cama2 + 0.4, (0, 0, 0), (12, 0, 0))
+p.pose_corpo(t_celular - 0.2, (0, 0, 0), (4, 0, 14))       # cabeça tomba de lado
+p.coluna(t_cama2 + 0.3, 0, 0, 0)
+p.coluna(t_celular - 0.2, -6, 8, 0)
 QUEDA = BONK - 0.16
 celular_na_mao(QUEDA)
 NA_CARA, cima_c, cen_c = no_rosto(BONK, dist=0.215, dz=0.0)
@@ -369,6 +407,14 @@ p.mira("e", BONK, 0.0)
 p.dedos_pose("e", BONK, (10, 10, 10, 10), 10)
 p.expressao(BONK + 0.04, "dor", (0.0, 20), p.ARREGALADO, 1.1)
 p.expressao(t_fim, "dor", (0.0, 20), -50, 1.0)
+
+# =================================================================== física da queda (depois de toda a animação)
+COLISORES = [
+    ragdoll.colisor_caixa("col_chao", -1.75, 1.5, -1.5, 1.25, -0.2, 0.0),
+    ragdoll.colisor_caixa("col_cama", Q.CAMA_X0 + 0.08, Q.CAMA_X1, Q.CAMA_Y0, Q.CAMA_Y1, 0.0, Q.COLCHAO_Z - 0.06, atrito=0.3),
+    ragdoll.colisor_caixa("col_parede", -1.95, -1.75, -1.5, 1.25, 0.0, 2.5),
+]
+RD = ragdoll.Ragdoll(p, SOLTA, FIM_FISICA, empurrao=((-1.0, 0.0, -0.1), 380.0, 0.35))
 
 # =================================================================== câmera
 cam = Camera(T, lente=35, fstop=2.8)
@@ -385,10 +431,12 @@ cam.pose(t_cabo, (CX - 0.05, -0.4, 1.58), (CX - 0.3, 0.78, 0.5), CABECA_CAMA)
 cam.pose(PLUGA, (-0.8, -0.95, 1.55), (-1.05, 0.62, 0.5), CABECA_CAMA)
 cam.pose(t_cama + 0.1, (-0.78, -0.9, 1.55), (-1.0, 0.65, 0.5), CABECA_CAMA)
 # 2) contorção: câmera baixa, de frente para a lateral da cama
-cam.corte(CORTE_CONTOR, (-1.12, -1.0, 0.6), (-1.32, 0.3, 0.2), Vector((-1.35, 0.25, 0.35)))
-cam.pose(t_cai - 0.05, (-1.14, -1.05, 0.6), (-1.34, 0.3, 0.18), Vector((-1.35, 0.25, 0.3)))
-cam.pose(IMPACTO, (-1.25, -0.95, 0.5), (-1.42, 0.3, 0.12), Vector((-1.45, 0.3, 0.2)))
-cam.pose(CORTE_PRODUTO - 0.04, (-1.25, -0.92, 0.48), (-1.42, 0.3, 0.12), Vector((-1.45, 0.3, 0.2)))
+# alvo baixo e câmera um pouco mais longe: a cabeça (de ponta-cabeça, perto do chão) sobe no
+# quadro e fica acima da faixa da legenda
+cam.corte(CORTE_CONTOR, (-1.1, -1.15, 0.58), (-1.32, 0.3, 0.08), Vector((-1.35, 0.25, 0.35)))
+cam.pose(t_cai - 0.05, (-1.12, -1.2, 0.58), (-1.34, 0.3, 0.06), Vector((-1.35, 0.25, 0.3)))
+cam.pose(IMPACTO, (-1.05, -1.25, 0.72), (-1.3, 0.3, 0.3), Vector((-1.45, 0.3, 0.2)))
+cam.pose(CORTE_PRODUTO - 0.04, (-1.05, -1.2, 0.68), (-1.32, 0.3, 0.28), Vector((-1.45, 0.3, 0.2)))
 # 3) produto
 cam.corte(CORTE_PRODUTO, PRODUTO + Vector((0.1, -0.5, 0.32)), PRODUTO + Vector((0.05, -0.035, 0.0)), PRODUTO)
 cam.pose(t_comprido + 0.35, PRODUTO + Vector((0.06, -0.4, 0.25)), PRODUTO + Vector((0.05, -0.03, 0.0)), PRODUTO)
@@ -414,6 +462,7 @@ for s, e in ((0, 0), (CORTE_PRODUTO - 0.04, 0), (CORTE_PRODUTO, 80), (CORTE_FINA
 base.interpolacao(spot.data, "CONSTANT")
 
 # =================================================================== render
+RD.assar()
 sc.frame_set(1)
 render.configurar(args, T.total)
 render.narracao_no_blend(str(AQUI / "saida/narracao.wav"), F(args.atraso))

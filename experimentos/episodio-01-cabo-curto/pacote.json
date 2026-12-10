@@ -1,7 +1,7 @@
 {
- "versao_contrato": "0.1",
+ "versao_contrato": "0.2",
  "id": "episodio-01-cabo-curto",
- "versao": 1,
+ "versao": 2,
  "aprovacao": {
   "id": null,
   "aprovado_por": null,
@@ -28,9 +28,10 @@
   "voz": "pm_santa",
   "velocidade": 1.0,
   "idioma": "pt-br",
+  "pausas": [{"apos": "contorcionista", "segundos": 1.0}, {"apos": "cama", "n": 1, "segundos": 1.0}],
   "pronuncia": {"contorcionista": "kˌoŋtoɾsjonˈistæ", "cento": "sˈe\u0303ntʊ", "caralho": "kaɾˈaʎʊ"}
  },
- "censura": {"palavras": ["caralho"], "estilo": "bipe"},
+ "censura": {"palavras": ["caralho"], "estilo": "bipe", "bipe": {"modo": "parcial", "de": 0.28, "ate": 0.55, "db": -16}},
  "audio": {
   "lufs": -16.0,
   "efeitos": [
@@ -39,7 +40,7 @@
    {"tipo": "impacto", "palavra": "chão", "desloc": -0.05},
    {"tipo": "bonk", "palavra": "cara", "n": 1}
   ],
-  "estouro": [{"de": "cara", "ate": "caralho", "folga": 0.15}]
+  "estouro": [{"de": "cara", "ate": "chão", "folga": 0.1}]
  },
  "produto": {
   "nome_generico": "cabo de carregador mais comprido (trançado)",
@@ -54,7 +55,7 @@
   "amostras": 48,
   "atraso": 0.35,
   "cauda": 0.9,
-  "quadros_teste": [13, 39, 66, 83, 95, 111, 135, 159, 176, 205, 248, 284, 301, 320]
+  "quadros_teste": []
  },
  "legendas": {"max_car": 15, "base_frac": 0.8, "fonte": "Noto Sans Black"},
  "montagem": {"backend": "ffmpeg", "projeto_filmcraft": true},
