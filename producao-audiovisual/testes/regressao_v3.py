@@ -18,12 +18,13 @@ from mathutils import Vector  # noqa: E402
 from estudio import base, camera, cenario_sala, luzes, materiais, personagem, render  # noqa: E402
 from estudio.tempo import Tempo  # noqa: E402
 
-args = render.argumentos()
+args = render.argumentos("regressão v3", lambda ap: ap.add_argument("--rig", default="classico",
+                                                                     choices=["classico", "completo"]))
 base.limpar()
 t = Tempo(RAIZ / "experimentos/animacao-01/v3/palavras.json")
 M = materiais.paleta()
 cenario_sala.sala(M)
-p = personagem.Personagem(M, t, raiz=(0.02, 0.66, 0.0))
+p = personagem.Personagem(M, t, raiz=(0.02, 0.66, 0.0), rig=args.rig)
 p.expressao(0, "malicia", (0.0, 4), p.SONOLENTO, peso=0.4)
 p.olhar(0, -12, -5)
 p.raiz_em(0, pos=p.RAIZ0)

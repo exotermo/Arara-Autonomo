@@ -49,7 +49,9 @@ class Personagem:
     QUADRIL_Z = 0.74
 
     def __init__(self, M, tempo, raiz=(0.0, 0.0, 0.0), nome="personagem", capuz=True, bolso=True,
-                 calcados="tenis", pernas=True):
+                 calcados="tenis", pernas=True, rig="completo"):
+        """rig="completo": coluna, joelhos, punhos e dedos com ossos (rig_corpo.py);
+        rig="classico": o boneco da v3 (só braços com IK), usado na regressão."""
         self.M, self.t, self.F = M, tempo, tempo.F
         self.nome = nome
         self.RAIZ0 = Vector(raiz)
@@ -59,6 +61,10 @@ class Personagem:
         self._boca()
         self._suor()
         self._bracos()
+        self.rig_tipo = rig
+        if rig == "completo":
+            from . import rig_corpo
+            rig_corpo.aplicar(self)
         # centro da cabeça no espaço da raiz (corpo ereto)
         self.CAB = Vector((0, 0, self.QUADRIL_Z + 0.53 + 0.2))
 
@@ -385,6 +391,9 @@ class Personagem:
 
     def dedos_pose(self, lado, seg, curvas, polegar=0.0):
         """curvas: 4 ângulos (indicador..mínimo), em graus; positivos fecham a mão."""
+        if self.rig_tipo == "completo":
+            from . import rig_corpo
+            return rig_corpo.dedos(self, lado, seg, curvas, polegar)
         fr = self.F(seg)
         for (p1, p2), c in zip(self.dedos[lado][:4], curvas):
             rot(p1, fr, -c * 0.8)
@@ -392,6 +401,31 @@ class Personagem:
         pol, _ = self.dedos[lado][4]
         frente = -1 if lado == "e" else 1
         rot(pol, fr, -polegar, 0, -35 * frente)
+
+    # ---- só no rig completo (rig_corpo.py)
+    def gesto(self, lado, seg, nome):
+        """aberta, relaxada, punho, agarrar, segurar_celular, apontar, joia, garra, espalhada."""
+        from . import rig_corpo
+        rig_corpo.gesto(self, lado, seg, nome)
+
+    def coluna(self, seg, flexao=0.0, lateral=0.0, torcao=0.0):
+        from . import rig_corpo
+        rig_corpo.coluna(self, seg, flexao, lateral, torcao)
+
+    def punho(self, lado, seg, flexao=0.0, desvio=0.0):
+        self.mao(lado, seg, flexao, 0.0, desvio)
+
+    def borracha(self, lado, seg, curva=0.0):
+        from . import rig_corpo
+        rig_corpo.borracha(self, lado, seg, curva)
+
+    def perna(self, lado, seg, pe=None, joelho=None):
+        from . import rig_corpo
+        rig_corpo.perna(self, lado, seg, pe, joelho)
+
+    def atraso_secundario(self, lado, ini, fim, ganho=900.0):
+        from . import rig_corpo
+        rig_corpo.atraso_secundario(self, lado, ini, fim, ganho)
 
     def mira(self, lado, seg, influencia, ponto=None):
         m, dt = self.miras[lado]

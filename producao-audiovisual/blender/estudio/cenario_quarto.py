@@ -9,8 +9,8 @@ import math
 
 from mathutils import Vector
 
-from .base import bevel, caixa, empty, prim, solidificar, subsurf
-from .materiais import bump_ruido, emissivo, mat_assoalho, mat_madeira, mat_tecido_xadrez, principled
+from .base import bevel, caixa, prim, solidificar, subsurf
+from .materiais import bump_ruido, emissivo, mat_assoalho, principled
 from .luzes import luz, mundo
 from . import objetos
 
@@ -22,36 +22,27 @@ COLCHAO_Z = 0.5           # topo do colchão
 TOMADA = Vector((LATERAL_X + 0.001, 0.55, 0.30))
 
 
+CHAVES_ATIVOS = ("madeira_cama", "colchao", "lencol", "fronha", "cobertor", "tapete", "abajur_cupula", "abajur_base",
+                 "meia", "livro_q1", "livro_q2", "planta_q", "vaso_q", "ceu_noite", "lua")
+
+
 def materiais_quarto(M):
+    from acervo.materiais import garantir
     M.update({
         "parede_noite": bump_ruido(principled("parede_noite", (0.42, 0.5, 0.78), 0.9), 18, 0.06),
         "parede_lateral": bump_ruido(principled("parede_lateral", (0.36, 0.44, 0.72), 0.9), 18, 0.06),
         "assoalho": mat_assoalho("assoalho_quarto", ((0.62, 0.34, 0.14), (0.5, 0.25, 0.09), (0.2, 0.1, 0.05))),
-        "madeira_cama": mat_madeira("madeira_cama", (0.62, 0.32, 0.12), (0.36, 0.16, 0.05), 0.3, 10, coat=0.5),
-        "colchao": bump_ruido(principled("colchao", (0.96, 0.95, 0.92), 0.7, sheen=0.4), 90, 0.1),
-        "lencol": bump_ruido(principled("lencol", (0.75, 0.88, 1.0), 0.75, sheen=0.5), 120, 0.12),
-        "fronha": bump_ruido(principled("fronha", (1.0, 0.92, 0.6), 0.75, sheen=0.5), 120, 0.1),
-        "cobertor": mat_tecido_xadrez("cobertor", (0.95, 0.35, 0.25), (1.0, 0.78, 0.3), 5.0),
-        "tapete": mat_tecido_xadrez("tapete", (0.2, 0.7, 0.6), (0.1, 0.5, 0.45), 9.0, rough=0.95),
-        "ceu_noite": emissivo("ceu_noite", (0.05, 0.1, 0.32), 1.0),
-        "lua": emissivo("lua", (1.0, 0.95, 0.75), 8.0),
         "estrela": emissivo("estrela", (1.0, 1.0, 0.9), 12.0),
         "cortina": bump_ruido(principled("cortina", (0.55, 0.2, 0.55), 0.85, sheen=0.5), 60, 0.15),
-        "abajur_cupula": principled("abajur_cupula", (1.0, 0.75, 0.4), 0.7, emit=2.5, emit_cor=(1.0, 0.65, 0.3)),
-        "abajur_base": principled("abajur_base", (0.1, 0.55, 0.5), 0.3, coat=0.6),
-        "meia": mat_tecido_xadrez("meia_chao", (0.95, 0.85, 0.2), (0.3, 0.3, 0.8), 40.0),
-        "livro_q1": principled("livro_q1", (0.85, 0.15, 0.25), 0.6),
-        "livro_q2": principled("livro_q2", (0.15, 0.6, 0.85), 0.6),
         "rodape": principled("rodape", (0.92, 0.9, 0.85), 0.45),
-        "planta_q": principled("planta_q", (0.12, 0.58, 0.25), 0.55),
-        "vaso_q": principled("vaso_q", (0.88, 0.4, 0.25), 0.5),
     })
+    garantir(M, *CHAVES_ATIVOS)
     objetos.materiais_objetos(M)
     return M
 
 
-def quarto(M):
-    materiais_quarto(M)
+def casca_quarto(M):
+    """Piso, paredes, janela com céu noturno, cortinas, rodapés e tomada (sem móveis)."""
     prim("cube", "piso", M["assoalho"], (0, 0.5, -0.05), (4, 4, 0.05))
     # parede do fundo com vão de janela
     J_X0, J_X1, J_Z0, J_Z1 = -0.95, -0.1, 1.2, 2.05
@@ -79,49 +70,25 @@ def quarto(M):
         for k in range(4):
             prim("cyl", f"cortina_{s}_{k}", M["cortina"], (x + s * k * 0.028, FUNDO_Y - 0.06, 1.45),
                  (0.032, 0.032, 0.68), vertices=16)
-    # quadro sem texto acima da cama (forma abstrata)
-    bevel(prim("cube", "quadro_moldura", M["madeira_cama"], (0.75, FUNDO_Y - 0.02, 1.55), (0.26, 0.02, 0.19)), 0.01)
-    prim("cube", "quadro_tela", M["ceu_noite"], (0.75, FUNDO_Y - 0.042, 1.55), (0.22, 0.004, 0.15))
-    prim("sphere", "quadro_lua", M["lua"], (0.82, FUNDO_Y - 0.05, 1.6), (0.05, 0.004, 0.05))
     objetos.tomada(M, TOMADA, normal=(1, 0, 0))
 
-    # cama: estrutura, colchão, lençol, cabeceira (fundo) e peseira baixa (frente)
-    caixa("cama_base", M["madeira_cama"], CAMA_X0, CAMA_X1, CAMA_Y0, CAMA_Y1, 0.12, 0.3, chanfro=0.015)
-    for i, (x, y) in enumerate(((CAMA_X0 + 0.05, CAMA_Y0 + 0.05), (CAMA_X1 - 0.05, CAMA_Y0 + 0.05),
-                                (CAMA_X0 + 0.05, CAMA_Y1 - 0.05), (CAMA_X1 - 0.05, CAMA_Y1 - 0.05))):
-        prim("cyl", f"pe_cama_{i}", M["madeira_cama"], (x, y, 0.06), (0.03, 0.03, 0.06))
-    caixa("cabeceira", M["madeira_cama"], CAMA_X0, CAMA_X1, CAMA_Y1 - 0.02, CAMA_Y1 + 0.05, 0.12, 0.95, chanfro=0.03)
-    caixa("cabeceira_friso", M["abajur_base"], CAMA_X0 + 0.06, CAMA_X1 - 0.06, CAMA_Y1 - 0.035, CAMA_Y1 - 0.02,
-          0.62, 0.86, chanfro=0.01)
-    caixa("peseira", M["madeira_cama"], CAMA_X0, CAMA_X1, CAMA_Y0 - 0.02, CAMA_Y0 + 0.03, 0.12, 0.42, chanfro=0.02)
-    caixa("colchao", M["colchao"], CAMA_X0 + 0.02, CAMA_X1 - 0.02, CAMA_Y0 + 0.04, CAMA_Y1 - 0.03, 0.3,
-          COLCHAO_Z - 0.01, chanfro=0.05)
-    caixa("lencol", M["lencol"], CAMA_X0 + 0.01, CAMA_X1 - 0.01, CAMA_Y0 + 0.05, CAMA_Y1 - 0.03, COLCHAO_Z - 0.06,
-          COLCHAO_Z, chanfro=0.03)
-    # tapete redondo e meias largadas
-    prim("cyl", "tapete", M["tapete"], (-1.3, -0.15, 0.006), (0.42, 0.6, 0.006), vertices=64)
+
+def quarto(M):
+    """Quarto completo do episódio 01, composto com ativos do acervo (ver acervo/catalogo.json)."""
+    from acervo import construir
+    materiais_quarto(M)
+    casca_quarto(M)
+    construir("quadro_abstrato", M, pos=(0.75, FUNDO_Y, 1.55))
+    construir("cama_solteiro", M, pos=((CAMA_X0 + CAMA_X1) / 2, (CAMA_Y0 + CAMA_Y1) / 2, 0),
+              largura=CAMA_X1 - CAMA_X0, comprimento=CAMA_Y1 - CAMA_Y0, colchao_z=COLCHAO_Z)
+    construir("tapete_redondo", M, pos=(-1.3, -0.15, 0))
     for i, (x, y, r) in enumerate(((0.75, -0.95, 20), (0.92, -1.02, -35))):
-        prim("sphere", f"meia_chao_{i}", M["meia"], (x, y, 0.02), (0.09, 0.035, 0.02), rotation=(0, 0, r))
-    # criado-mudo encostado ao fundo, com abajur, livros e plantinha
+        construir("meia", M, pos=(x, y, 0), rot_z=r, nome_inst=f"meia_{i}", prefixo=f"meia_chao_{i}")
     NX, NY = 0.32, 1.02
-    caixa("criado", M["madeira_cama"], NX - 0.2, NX + 0.2, NY - 0.2, NY + 0.2, 0.0, 0.55, chanfro=0.015)
-    caixa("criado_gaveta", M["madeira_cama"], NX - 0.17, NX + 0.17, NY - 0.215, NY - 0.2, 0.34, 0.5, chanfro=0.006)
-    prim("sphere", "puxador", M["metal"], (NX, NY - 0.225, 0.42), (0.015, 0.012, 0.015))
-    prim("cyl", "abajur_base", M["abajur_base"], (NX + 0.07, NY + 0.03, 0.62), (0.05, 0.05, 0.07))
-    prim("cyl", "abajur_haste", M["metal"], (NX + 0.07, NY + 0.03, 0.74), (0.008, 0.008, 0.07), vertices=12)
-    prim("cone", "abajur_cupula", M["abajur_cupula"], (NX + 0.07, NY + 0.03, 0.86), (1, 1, 1),
-         radius1=0.12, radius2=0.07, depth=0.14, end_fill_type="NOTHING")
-    for i, (dz, m) in enumerate(((0.0, "livro_q1"), (0.03, "livro_q2"))):
-        bevel(prim("cube", f"livro_criado_{i}", M[m], (NX - 0.08, NY - 0.04, 0.565 + dz), (0.08, 0.06, 0.014),
-                   rotation=(0, 0, 8 * i)), 0.003)
-    luz("abajur_luz", "POINT", 35, (1.0, 0.62, 0.3), (NX + 0.07, NY + 0.03, 0.82), (NX, NY, 0), 0.06)
-    # vaso no canto direito (profundidade)
-    bevel(prim("cyl", "vaso_q", M["vaso_q"], (1.45, 0.95, 0.17), (0.14, 0.14, 0.17)), 0.02)
-    for i in range(9):
-        a = i / 9 * math.tau
-        prim("sphere", f"folha_q_{i}", M["planta_q"], (1.45 + 0.1 * math.cos(a), 0.95 + 0.08 * math.sin(a),
-                                                       0.55 + 0.12 * ((i * 5) % 3) / 2),
-             (0.06, 0.06, 0.2), rotation=(25 * math.sin(a), 25 * math.cos(a), 0), segments=16, ring_count=10)
+    construir("criado_mudo", M, pos=(NX, NY, 0))
+    construir("abajur", M, pos=(NX + 0.07, NY + 0.03, 0.55))
+    construir("pilha_livros", M, pos=(NX - 0.08, NY - 0.04, 0.55))
+    construir("vaso_planta", M, pos=(1.45, 0.95, 0))
 
 
 def travesseiro(M, centro, nome="travesseiro", escala=(0.3, 0.19, 0.06)):

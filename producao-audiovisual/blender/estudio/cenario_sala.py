@@ -75,27 +75,16 @@ def sala(M, mesa=True):
         prim("sphere", f"folha_{i}", M["planta"], (1.12 + 0.05 * math.cos(a), PAREDE_Y - 0.12 + 0.04 * math.sin(a),
                                                    1.4 + 0.03 * (i % 2)), (0.025, 0.025, 0.08),
              rotation=(30 * math.sin(a), 30 * math.cos(a), 0), segments=16, ring_count=8)
-    bevel(prim("cyl", "vaso_chao", M["vaso"], (-1.15, 1.2, 0.18), (0.16, 0.16, 0.18)), 0.02)
-    for i in range(11):
-        a = i / 11 * math.tau
-        prim("sphere", f"folhagem_{i}", M["planta"], (-1.15 + 0.12 * math.cos(a), 1.2 + 0.1 * math.sin(a),
-                                                       0.62 + 0.18 * ((i * 7) % 3) / 2),
-             (0.07, 0.07, 0.24), rotation=(25 * math.sin(a), 25 * math.cos(a), 0), segments=16, ring_count=10)
+    from acervo import construir
+    construir("vaso_planta", M, pos=(-1.15, 1.2, 0), raio=0.16, altura=0.36, folhas=11, anel=(0.12, 0.1),
+              folha=(0.07, 0.07, 0.24), z_folha=0.62, var_z=0.18, passo=7, mat_vaso="vaso", mat_folha="planta",
+              prefixo="chao")
     if mesa:
         mesa_v3(M)
 
 
 def mesa_v3(M, z=MESA_Z, mx=MESA_X, my=MESA_Y):
-    bevel(prim("cube", "tampo", M["mesa"], (0, 0, z - 0.025), (mx, my, 0.025)), 0.012, 4)
-    bevel(prim("cube", "saia_f", M["mesa_perna"], (0, -my + 0.05, z - 0.085), (mx - 0.06, 0.012, 0.035)), 0.005)
-    bevel(prim("cube", "saia_t", M["mesa_perna"], (0, my - 0.05, z - 0.085), (mx - 0.06, 0.012, 0.035)), 0.005)
-    for i, (x, y) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
-        px, py = x * (mx - 0.07), y * (my - 0.07)
-        prim("cone", f"perna_mesa_{i}", M["mesa_perna"], (px, py, (z - 0.05) / 2), (1, 1, 1),
-             radius1=0.022, radius2=0.034, depth=z - 0.05)
-        prim("sphere", f"no_perna_{i}", M["mesa_perna"], (px, py, z - 0.16), (0.04, 0.04, 0.03))
-    prim("cyl", "vasinho", M["branco_tinta"], (-0.52, 0.27, z + 0.045), (0.045, 0.045, 0.045))
-    for i in range(6):
-        a = i / 6 * math.tau
-        prim("sphere", f"suculenta_{i}", M["planta"], (-0.52 + 0.022 * math.cos(a), 0.27 + 0.022 * math.sin(a), z + 0.1),
-             (0.018, 0.018, 0.035), rotation=(35 * math.sin(a), -35 * math.cos(a), 0), segments=12, ring_count=8)
+    """Mesa da v3 com a suculenta, composta pelo acervo."""
+    from acervo import construir
+    construir("mesa", M, altura=z, mx=mx, my=my)
+    construir("suculenta", M, pos=(-0.52, 0.27, z))
