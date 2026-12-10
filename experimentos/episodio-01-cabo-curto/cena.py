@@ -15,12 +15,13 @@ AQUI = Path(__file__).resolve().parent
 RAIZ_REPO = AQUI.parents[1]
 sys.path.insert(0, str(RAIZ_REPO / "producao-audiovisual/blender"))
 
-from mathutils import Matrix, Vector  # noqa: E402
+from mathutils import Vector  # noqa: E402
 
 from estudio import base, cenario_quarto as Q, materiais, objetos, ragdoll, render, telemetria  # noqa: E402
 from estudio.base import key, scl  # noqa: E402
 from estudio.cabo import Cabo  # noqa: E402
 from acervo import montar_cenario  # noqa: E402
+from estudio.animacao import maos as H  # noqa: E402
 from estudio.camera import Camera  # noqa: E402
 from estudio.luzes import luz  # noqa: E402
 from estudio.personagem import RELAX, Personagem  # noqa: E402
@@ -69,27 +70,14 @@ BONK = t_cara2                         # celular na cara
 # =================================================================== personagem
 p = Personagem(M, T, raiz=(0, 0, 0), capuz=False, bolso=False, calcados="meias")
 p.raiz.rotation_mode = "XYZ"
-
-
-def euler_de(eixo_z, frente):
-    """Rotação da raiz: eixo_z = direção da cabeça (+Z local); frente = para onde o rosto olha (-Y local)."""
-    z = Vector(eixo_z).normalized()
-    y = -Vector(frente).normalized()
-    x = y.cross(z)
-    return Matrix((x, y, z)).transposed().to_euler("XYZ")
-
-
+euler_de = H.euler_de
 AO_LONGO = euler_de((0, 1, 0), (0, 0, 1))      # de costas, cabeça para o fundo (cabeceira)
 ATRAVESSADO = euler_de((-1, 0, 0), (0, -1, 0))  # de lado, cabeça para a parede da tomada, rosto para a câmera
 POS_CAMA = Vector((CX, 0.93 - 1.47, 0.655))     # raiz (pés) para a cabeça ficar no travesseiro
 
 
 def raiz(seg, pos, eul):
-    fr = F(seg)
-    p.raiz.location = pos
-    p.raiz.rotation_euler = eul
-    p.raiz.keyframe_insert("location", frame=fr)
-    p.raiz.keyframe_insert("rotation_euler", frame=fr)
+    H.raiz(p, seg, pos, eul)
 
 
 # =================================================================== celular (filho da raiz do personagem)
@@ -97,65 +85,25 @@ cel = objetos.Celular(M, T)
 cel.raiz.parent = p.raiz
 
 
+# mãos e objetos: estudio/animacao/maos.py (atalhos com o personagem e o celular deste episódio)
 def pose_celular(seg, pos_local, cima_local, alvo_local=None, rolagem=0.0):
-    """Celular em coordenadas da raiz; tela (-Y do celular) virada para alvo_local."""
-    fr = F(seg)
-    pos = Vector(pos_local)
-    cima = Vector(cima_local).normalized()
-    if alvo_local is not None:
-        y = -(Vector(alvo_local) - pos).normalized()
-    else:
-        y = Vector((0, 1, 0))
-    z = (cima - y * cima.dot(y)).normalized()
-    x = y.cross(z)
-    m = Matrix((x, y, z)).transposed()
-    if rolagem:
-        m = m @ Matrix.Rotation(math.radians(rolagem), 3, "Y")
-    cel.raiz.location = pos
-    cel.raiz.rotation_euler = m.to_euler("XYZ", cel.raiz.rotation_euler)
-    cel.raiz.keyframe_insert("location", frame=fr)
-    cel.raiz.keyframe_insert("rotation_euler", frame=fr)
+    H.pose_objeto(p, cel.raiz, seg, pos_local, cima_local, alvo_local, rolagem)
 
 
 def no_rosto(seg, dist=0.33, dz=-0.04, dx=0.0):
-    """Avalia a cabeça no quadro e devolve (ponto à frente do rosto, cima, centro da cabeça) no espaço da raiz."""
-    sc.frame_set(F(seg))
-    bpy.context.view_layer.update()
-    mh = p.cabeca.matrix_world
-    inv = p.raiz.matrix_world.inverted()
-    frente = inv @ (mh @ Vector((dx, -dist, dz)))
-    cima = (inv.to_3x3() @ (mh.to_3x3() @ Vector((0, 0, 1)))).normalized()
-    centro = inv @ (mh @ Vector((0, -0.05, 0.03)))
-    no_rosto.esquerda = (inv.to_3x3() @ (mh.to_3x3() @ Vector((-1, 0, 0)))).normalized()
-    return frente, cima, centro
+    return H.no_rosto(p, seg, dist, dz, dx)[:3]
 
 
 def segurar(seg, lado, pos, cima, alvo, grip=(40, 45, 50, 55), lateral=None):
-    """Mão segura o celular. Sem `lateral`, por baixo; com `lateral` (vetor do lado da mão),
-    pela borda do celular, deixando a capinha visível para a câmera."""
-    pos, cima = Vector(pos), Vector(cima).normalized()
-    costas = -(Vector(alvo) - pos).normalized()
-    if lateral is None:
-        p.alvo(lado, seg, *(pos - cima * 0.075 + costas * 0.025))
-        p.mira(lado, seg, 1.0, pos + cima * 0.3 + costas * 0.03)
-    else:
-        lat = Vector(lateral).normalized()
-        p.alvo(lado, seg, *(pos + lat * 0.085 - cima * 0.02 + costas * 0.03))
-        p.mira(lado, seg, 1.0, pos - lat * 0.3 + costas * 0.02)
-    p.dedos_pose(lado, seg, grip, 40)
+    H.segurar(p, seg, lado, pos, cima, alvo, grip, lateral)
 
 
 def celular_na_mao(seg, lado="e", dist=0.27, dz=-0.17, dx=-0.15, rolagem=0.0):
-    f, cima, centro = no_rosto(seg, dist, dz, dx)
-    pose_celular(seg, f, cima, centro, rolagem)
-    segurar(seg, lado, f, cima, centro, lateral=no_rosto.esquerda if lado == "e" else -no_rosto.esquerda)
-    return f, cima, centro
+    return H.celular_na_mao(p, cel.raiz, seg, lado, dist, dz, dx, rolagem)
 
 
 def mundo_para_raiz(seg, ponto):
-    sc.frame_set(F(seg))
-    bpy.context.view_layer.update()
-    return p.raiz.matrix_world.inverted() @ Vector(ponto)
+    return H.mundo_para_raiz(p, seg, ponto)
 
 
 # =================================================================== carregador, cabos, produto
