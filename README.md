@@ -2,7 +2,7 @@
 
 Plataforma em desenvolvimento para pesquisar tendências relacionadas a compras e produzir conteúdo original, útil e divertido, com decisões humanas pelo WhatsApp. O objetivo é conectar pesquisa, produtos afiliados, criação e publicação em um fluxo rastreável.
 
-> **Status: protótipo em desenvolvimento.** Pesquisa, análise local, API e partes das aprovações já foram testadas. Em 10/12/2026, uma resposta na conversa do operador consigo mesmo aprovou o tema “organizar cabos da mesa”. A API registrou a decisão no PostgreSQL. A próxima etapa do piloto é a aprovação de produto.
+> **Status: protótipo em desenvolvimento.** Pesquisa, análise local, API e partes das aprovações já foram testadas. Em 10/12/2026, uma resposta na conversa do operador consigo mesmo aprovou o tema “organizar cabos da mesa”. A API registrou a decisão no PostgreSQL. O piloto também confirmou a decisão de produto pelo WhatsApp. A verificação do anúncio direto na Shopee permanece pendente.
 
 ## Avanço do projeto
 
@@ -14,8 +14,8 @@ Legenda: ✅ implementado no escopo descrito · 🟡 parcial / validação pende
 | Pesquisa de tendências | 🟡 | Google Trends RSS e YouTube testados; GA4 consultado; filtros e evidências rastreáveis | Agendamento, cotas, retenção e avaliação de qualidade |
 | IA local | 🟡 | Lumi 4B em CPU, análise estruturada e testes exploratórios | Ampliar avaliação e confirmar direitos comerciais |
 | API e fila | 🟡 | Java/PostgreSQL, estados iniciais, auditoria, idempotência e fila de notificação | Observabilidade, recuperação e endurecimento operacional |
-| Aprovação pelo Pombo | 🟡 | Envio, resposta pelo WhatsApp e transição real de tema para `TOPIC_APPROVED` | Validar produto, link, roteiro e rejeição pelo WhatsApp |
-| Produtos e afiliados | 🟡 | Cadastro manual de candidato e link, cada um com aprovação simulada | Conta Shopee aprovada, pesquisa autorizada e validação de produto/link |
+| Aprovação pelo Pombo | 🟡 | Envio, resposta pelo WhatsApp e transições reais para `TOPIC_APPROVED` e `PRODUCT_APPROVED` | Validar link, roteiro e rejeição pelo WhatsApp |
+| Produtos e afiliados | 🟡 | Decisão de produto validada no piloto. Cadastro de link testado com simulador | Conta Shopee aprovada, pesquisa autorizada e validação de produto/link |
 | Aprovação de roteiro | ✅ | Após a aprovação do link, a API versiona o pacote e solicita revisão da narração exata pelo Pombo. Fluxo testado com simulador | Validar uma decisão real pelo WhatsApp |
 | Produção audiovisual | 🟡 | Esteira local do Claude com Blender, Kokoro e legendas. Worker testado com API falsa; API Java testada com PostgreSQL e reservas concorrentes | Executar o worker contra a API Java e revisar o resultado |
 | Revisão do vídeo | ⬜ | Formato de resultado com caminhos locais, metadados e hashes | Disponibilizar o vídeo ao operador e registrar a decisão via Pombo |

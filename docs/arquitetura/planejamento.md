@@ -78,7 +78,9 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] Teste integrado com Pombo simulado para tema, produto e link; assinatura e repetição testadas. `202` significa apenas enfileirado no Pombo.
 - [x] Usuário validou `WEBHOOK_TEST` real do Pombo ao Arara, com Access e HMAC, retornando HTTP 202.
 - [x] Aprovar tema com o próprio número e confirmar a decisão persistida no PostgreSQL.
-- [ ] Validar decisões reais nas etapas de produto, link e roteiro.
+- [x] Confirmar decisão real de produto via WhatsApp. Em 10/12/2026 às 16:05:34 (São Paulo), a API registrou PRODUCT_APPROVED para a fita organizadora. O operador conseguiu consultar apenas a fonte externa.
+- [ ] Antes de avançar ao link afiliado, abrir o anúncio direto e conferir produto, variante, preço e disponibilidade. Se o anúncio exigir login ou estiver indisponível, marcar como pendente de verificação e pedir conferência manual ou substituir o candidato.
+- [ ] Validar decisões reais nas etapas de link e roteiro.
 - [x] Consultar solicitações de aprovação e vencimento efetivo pela API, sem alterar o estado.
 - [x] Prazo máximo de dez horas, expiração persistida e auditada, renovação idempotente via API e confirmação de revisão de produto/link; testados em banco e Pombo fictícios.
 - [x] Registrar o ID da mensagem aceito pelo Pombo e consultar o estado local do job; teste isolado com Pombo fictício.
