@@ -3,11 +3,11 @@
 Interface única `montar(backend, ...)` para trocar o editor sem mudar a esteira:
 
 - "ffmpeg" (padrão, testado): legendas ASS queimadas com destaque palavra a palavra.
-- "filmcraft" (testado em 2026-12-09 com FilmCraft 0.21.1, CLI headless): monta vídeo +
-  áudio + legendas SRT numa timeline e exporta H.264/AAC. Limitação: as legendas
-  do FilmCraft são por bloco, sem destaque amarelo palavra a palavra; por isso a
-  entrega principal continua no FFmpeg. O FilmCraft também gera um projeto
-  .fcproj editável, útil para ajustes manuais.
+- "filmcraft" (testado com FilmCraft 0.21.1, CLI headless): monta vídeo + áudio + legendas numa
+  timeline, exporta H.264/AAC e deixa o projeto .fcproj editável. Legendas:
+    destaque="graficos" (padrão): texto nativo do FilmCraft com a palavra falada em amarelo
+      (um clipe de texto por intervalo na V2, `legendas_filmcraft.py`);
+    destaque="bloco": SRT por bloco, sem destaque (comportamento da 1ª versão).
 """
 import json
 import os
@@ -41,7 +41,7 @@ def filmcraft_disponivel(cli=None):
 
 
 def montar_filmcraft(padrao_quadros, trilha, srt, saida, duracao, fps=24, largura=720, altura=1280, cli=None,
-                     projeto=None, queimar_legendas=True):
+                     projeto=None, queimar_legendas=True, destaque="bloco", eventos=None, base_frac=0.80):
     """Monta no FilmCraft (headless). Usa um vídeo intermediário MJPEG porque, no teste,
     a sequência de imagens entrou a 30 fps mesmo com a preferência de timebase em 24."""
     cli = filmcraft_disponivel(cli)
@@ -74,7 +74,8 @@ def montar_filmcraft(padrao_quadros, trilha, srt, saida, duracao, fps=24, largur
             raise RuntimeError(f"FilmCraft: import inesperado: {r.stdout}")
         seq2 = [{"id": "timeline.place", "params": {"item": itens[0], "track": "V1", "seconds": 0, "insert": False}},
                 {"id": "timeline.place", "params": {"item": itens[1], "track": "A1", "seconds": 0, "insert": False}}]
-        if srt:
+        usar_graficos = destaque == "graficos" and eventos
+        if srt and not usar_graficos:
             seq2.append({"id": "captions.import", "params": {"path": str(Path(srt).resolve()), "language": "pt-BR"}})
             seq2.append({"id": "captions.setStyle", "params": {"track": "C1", "font": "Noto Sans", "fontStyle": "Black",
                                                                "size": 60, "color": "#ffffff", "outline": 5,
@@ -83,13 +84,21 @@ def montar_filmcraft(padrao_quadros, trilha, srt, saida, duracao, fps=24, largur
         roteiro.write_text("\n".join(json.dumps(x) for x in seq2) + "\n")
         subprocess.run([str(cli), "--data-dir", str(dados), "--project", str(projeto), "--save", "--compact", "run",
                         str(roteiro)], capture_output=True, text=True, check=True)
-        exp = {"path": str(saida), "format": "h264", "audioCodec": "aac", "burnCaptions": bool(srt and queimar_legendas),
+        legendas_info = {"modo": "bloco" if srt else "nenhuma"}
+        if usar_graficos:
+            import sys
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import legendas_filmcraft
+            legendas_info = legendas_filmcraft.aplicar(cli, dados, projeto, eventos, largura, altura, base_frac,
+                                                          fps=fps)
+        exp = {"path": str(saida), "format": "h264", "audioCodec": "aac",
+               "burnCaptions": bool(srt and queimar_legendas and not usar_graficos),
                "bitrateMode": "crf", "crf": 18, "range": "custom", "startSeconds": 0, "endSeconds": duracao,
                "wait": True}
         r = subprocess.run([str(cli), "--data-dir", str(dados), "--project", str(projeto), "--compact", "exec",
                             "file.exportMedia", json.dumps(exp)], capture_output=True, text=True, check=True)
     return {"backend": "filmcraft", "cli": str(cli), "projeto": str(projeto), "intermediario": str(inter),
-            "exportacao": json.loads(r.stdout)}
+            "legendas": legendas_info, "exportacao": json.loads(r.stdout)}
 
 
 def montar(backend, **kw):
@@ -98,7 +107,8 @@ def montar(backend, **kw):
     if backend == "filmcraft":
         return montar_filmcraft(kw["padrao_quadros"], kw["trilha"], kw.get("srt"), kw["saida"], kw["duracao"],
                                 kw.get("fps", 24), kw.get("largura", 720), kw.get("altura", 1280), kw.get("cli"),
-                                kw.get("projeto"))
+                                kw.get("projeto"), destaque=kw.get("destaque", "bloco"), eventos=kw.get("eventos"),
+                                base_frac=kw.get("base_frac", 0.80))
     raise ValueError(f"backend de montagem desconhecido: {backend}")
 
 

@@ -24,9 +24,12 @@ import soundfile as sf
 from kokoro_onnx import Kokoro
 from kokoro_onnx.trim import trim as trim_audio
 
-RAIZ = Path(__file__).resolve().parents[2]
-MODELO = RAIZ / "modelos/kokoro/kokoro-v1.0.onnx"
-VOZES = RAIZ / "modelos/kokoro/voices-v1.0.bin"
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # roda com python -I
+import caminhos  # noqa: E402
+import pausas as m_pausas  # noqa: E402
+
+MODELO = caminhos.modelos() / "kokoro/kokoro-v1.0.onnx"
+VOZES = caminhos.modelos() / "kokoro/voices-v1.0.bin"
 PONT = ".,!?;:…"
 
 
@@ -102,6 +105,7 @@ def main():
     ap.add_argument("--pronuncia", default="{}", help="JSON {palavra: fonemas}")
     ap.add_argument("--wav", required=True)
     ap.add_argument("--palavras", required=True)
+    ap.add_argument("--pausas", default="[]", help='JSON [{"apos": "palavra", "n": 0, "segundos": 1.0}]')
     ap.add_argument("--conferir", help="WAV existente: exige mesmo tamanho e envelope (corr >= 0.95)")
     a = ap.parse_args()
     texto = a.texto if a.texto else Path(a.texto_arquivo).read_text().strip()
@@ -116,11 +120,16 @@ def main():
         if len(ref) != len(audio) or corr < 0.95:
             sys.exit("A síntese não bate com o WAV de referência.")
         audio = ref   # usa o arquivo aprovado; os tempos valem para ele
+    pausas = json.loads(a.pausas)
+    pausas_reg = []
+    if pausas:
+        audio, palavras, pausas_reg = m_pausas.inserir(audio, sr, palavras, pausas)
 
     Path(a.wav).parent.mkdir(parents=True, exist_ok=True)
-    if not a.conferir:
+    if not a.conferir or pausas:
         sf.write(a.wav, audio, sr, subtype="PCM_16")
-    dados = {"wav": str(Path(a.conferir or a.wav).resolve()), "texto": texto, "voz": a.voz,
+    wav_final = a.wav if (pausas or not a.conferir) else a.conferir
+    dados = {"wav": str(Path(wav_final).resolve()), "texto": texto, "pausas": pausas_reg, "voz": a.voz,
              "velocidade": a.velocidade, "fonemas": fonemas, "duracao": round(len(audio) / sr, 3),
              "palavras": palavras}
     Path(a.palavras).write_text(json.dumps(dados, ensure_ascii=False, indent=1))

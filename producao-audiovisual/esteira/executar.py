@@ -24,13 +24,14 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
 import audio as m_audio  # noqa: E402
+import caminhos  # noqa: E402
 import legendas as m_legendas  # noqa: E402
 import montagem as m_montagem  # noqa: E402
 import pacote as m_pacote  # noqa: E402
 import verificar as m_verificar  # noqa: E402
 
 RAIZ = AQUI.parents[1]
-PY_KOKORO = RAIZ / ".venv-kokoro/bin/python"
+PY_KOKORO = caminhos.py_kokoro()
 OCIO_SH = RAIZ / "producao-audiovisual/blender/ocio.sh"
 ETAPAS = ["narracao", "trilha", "legendas", "teste", "render", "montagem", "verificacao"]
 
@@ -105,6 +106,7 @@ def main():
     v, leg, aud, n = pk["visual"], pk["legendas"], pk["audio"], pk["narracao"]
     wav, palavras_json = saida / "narracao.wav", saida / "palavras.json"
     trilha, ass, srt = saida / "trilha.wav", saida / "legendas.ass", saida / "legendas.srt"
+    eventos_json = saida / "legendas_eventos.json"
     mp4 = saida / f"{pk['id']}.mp4"
     blend = saida / f"{pk['id']}.blend"
     quadros = saida / "frames"
@@ -122,7 +124,7 @@ def main():
         texto = " ".join(pk["roteiro"]["texto_narracao"].split())
         cmd = [str(PY_KOKORO), "-I", str(AQUI / "narracao.py"), "--texto", texto, "--voz", n["voz"],
                "--velocidade", str(n["velocidade"]), "--lang", n["idioma"], "--pronuncia",
-               json.dumps(n["pronuncia"], ensure_ascii=False), "--wav", str(wav), "--palavras", str(palavras_json)]
+               json.dumps(n["pronuncia"], ensure_ascii=False), "--pausas", json.dumps(n.get("pausas", [])), "--wav", str(wav), "--palavras", str(palavras_json)]
         if n["motor"] == "arquivo":
             cmd += ["--conferir", str(m_pacote.caminho(pk, n["arquivo"]))]
         r = subprocess.run(cmd, capture_output=True, text=True, check=True)
@@ -133,7 +135,7 @@ def main():
     def e_trilha():
         _, dur = duracao()
         reg = m_audio.construir(palavras_json, trilha, dur, v["atraso"], pk["censura"]["palavras"], aud["efeitos"],
-                                aud["estouro"], aud["lufs"], aud.get("ganho_voz_db", 0.0))
+                                aud["estouro"], aud["lufs"], aud.get("ganho_voz_db", 0.0), pk["censura"].get("bipe"))
         return reg
 
     def e_legendas():
@@ -145,6 +147,9 @@ def main():
         ass.write_text(texto_ass, encoding="utf-8")
         srt.write_text(m_legendas.srt(d["palavras"], v["atraso"], pk["censura"]["palavras"], leg.get("blocos"),
                                       leg["max_car"]), encoding="utf-8")
+        eventos_json.write_text(json.dumps(m_legendas.eventos_destaque(
+            d["palavras"], v["atraso"], dur, pk["censura"]["palavras"], leg.get("blocos"), leg["max_car"]),
+            ensure_ascii=False, indent=1), encoding="utf-8")
         return info
 
     def e_teste():
@@ -178,13 +183,16 @@ def main():
 
     def e_montagem():
         total, dur = duracao()
+        destaque = pk["montagem"].get("destaque_filmcraft", "graficos")
+        eventos = json.loads(eventos_json.read_text()) if eventos_json.exists() else None
         det = m_montagem.montar(pk["montagem"]["backend"], padrao_quadros=quadros / "%04d.png", trilha=trilha, ass=ass,
                                 srt=srt, saida=mp4, duracao=dur, fps=v["fps"], largura=v["resolucao"][0],
-                                altura=v["resolucao"][1])
+                                altura=v["resolucao"][1], destaque=destaque, eventos=eventos, base_frac=leg["base_frac"])
         if pk["montagem"].get("projeto_filmcraft") and m_montagem.filmcraft_disponivel():
             extra = m_montagem.montar_filmcraft(quadros / "%04d.png", trilha, srt, saida / f"{pk['id']}_filmcraft.mp4",
                                                 dur, v["fps"], v["resolucao"][0], v["resolucao"][1],
-                                                projeto=saida / f"{pk['id']}.fcproj")
+                                                projeto=saida / f"{pk['id']}.fcproj", destaque=destaque,
+                                                eventos=eventos, base_frac=leg["base_frac"])
             det["filmcraft"] = extra
             Path(extra["intermediario"]).unlink(missing_ok=True)
         if not pk["saida"].get("manter_quadros"):

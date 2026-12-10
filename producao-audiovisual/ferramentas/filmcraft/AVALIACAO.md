@@ -44,7 +44,9 @@ Todos os testes foram feitos com `--data-dir` próprio, sem mexer nas preferênc
 | `file.exportMedia` com H.264 CRF 18 + AAC e legendas queimadas | ok: H.264 High 720×1280 24 fps + AAC 48 kHz; 10,75 s exportados em ~5 s |
 | Projeto `.fcproj` salvo (`--save-as`) | ok; dá para abrir na interface para ajuste manual |
 | Importar sequência de PNG | **parcial**: entra a 29,97 fps, e a preferência `media.indeterminateTimebase=24` não mudou isso. Contorno: um MOV MJPEG intermediário a 24 fps |
-| Legenda ASS ou destaque palavra a palavra (estilo karaokê) | **não existe**; só blocos SRT/VTT com estilo único |
+| Legenda ASS ou destaque palavra a palavra (estilo karaokê) | **não existe como legenda**; as legendas são só blocos SRT/VTT com estilo único |
+| Destaque palavra a palavra com **gráficos de texto** (`graphics.newText` + `graphics.setCharStyle`), testado em 2026-12-10 | **ok**: um clipe de texto por intervalo na V2, com o bloco branco, contorno escuro e só a palavra falada em `#ffe600`. É texto nativo, editável na timeline. 42 clipes no episódio 01; detalhes em `esteira/legendas_filmcraft.py` |
+| Plugin próprio | **não há sistema de plugins**: nada de OFX, efeitos de terceiros ou scripts internos. Um plugin exigiria fork do código Rust (MIT/Apache) e recompilação, e não foi preciso |
 | Exportar legenda separada (`captionSidecar` srt/vtt) e `loudnessLufs` | parâmetros existem; não foram testados |
 | Interface gráfica | não aberta (sessão sem tela) |
 | Ponte com o app aberto (`--bridge`) e servidor MCP (`mcp`) | só documentados; não testados |
@@ -54,11 +56,14 @@ entrada sintética: 48 quadros, H.264 + AAC, legenda com contorno e sem caixa.
 
 ## Decisão
 
-- **Entrega principal: FFmpeg + ASS.** O estilo aprovado (branco com a palavra falada em
-  amarelo) depende do destaque palavra a palavra, e o FilmCraft não faz isso.
-- **FilmCraft: backend opcional** (`"montagem": {"backend": "filmcraft"}`) e gerador de projeto
-  editável (`"projeto_filmcraft": true`). Serve para quem quiser abrir a timeline e retocar à mão
-  um episódio já montado, com cortes, música e legenda em bloco.
+- **Entrega principal: FFmpeg + ASS.** É o caminho mais simples e já aprovado.
+- **FilmCraft: agora com o mesmo estilo de legenda.** Desde 2026-12-10, o backend `filmcraft` e o
+  projeto editável (`"projeto_filmcraft": true`) saem com o destaque amarelo palavra a palavra
+  (`"destaque_filmcraft": "graficos"`, o padrão). As legendas viram gráficos de texto na V2; para
+  corrigir uma palavra, basta editar o clipe. `"bloco"` volta à legenda SRT simples.
+- Limitação: são cerca de 40 clipes de texto por episódio de 15 s, um por intervalo de fala. Uma
+  mudança de estilo geral pede `graphics.set` com `clips: [...]` (um passo de desfazer) ou um
+  novo `montar_filmcraft`.
 - A interface `montar(backend, ...)` permite trocar de editor sem mudar o resto da esteira.
 
 ## Riscos

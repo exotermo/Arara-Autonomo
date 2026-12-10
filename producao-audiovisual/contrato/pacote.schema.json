@@ -1,12 +1,12 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "arara/producao-audiovisual/pacote/0.1",
- "title": "Pacote de episódio aprovado (contrato PROPOSTO v0.1)",
+ "$id": "arara/producao-audiovisual/pacote/0.2",
+ "title": "Pacote de episódio aprovado (contrato PROPOSTO v0.2; aceita 0.1)",
  "description": "Entrada da esteira audiovisual. Campos omitidos usam os padrões de esteira/pacote.py. Caminhos relativos são resolvidos a partir da pasta do pacote.",
  "type": "object",
  "required": ["versao_contrato", "id", "versao", "roteiro", "visual"],
  "properties": {
-  "versao_contrato": {"const": "0.1"},
+  "versao_contrato": {"enum": ["0.1", "0.2"]},
   "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Também é o nome do MP4 final."},
   "versao": {"type": "integer", "minimum": 1},
   "aprovacao": {
@@ -34,12 +34,20 @@
     "velocidade": {"type": "number", "default": 1.0},
     "idioma": {"type": "string", "default": "pt-br"},
     "pronuncia": {"type": "object", "additionalProperties": {"type": "string"}, "description": "palavra -> fonemas IPA do espeak/Kokoro"},
-    "arquivo": {"type": ["string", "null"], "description": "Com motor=arquivo: WAV já aprovado; a esteira confere se bate com a síntese"}
+    "arquivo": {"type": ["string", "null"], "description": "Com motor=arquivo: WAV já aprovado; a esteira confere se bate com a síntese"},
+    "pausas": {"type": "array", "default": [], "description": "v0.2: silêncio extra depois de uma palavra (ênfase), sem ressintetizar",
+     "items": {"type": "object", "required": ["apos", "segundos"], "properties": {
+      "apos": {"type": "string"}, "n": {"type": "integer", "minimum": 0, "default": 0, "description": "ocorrência da palavra (0 = primeira)"},
+      "segundos": {"type": "number", "exclusiveMinimum": 0, "maximum": 5}}}}
    }
   },
   "censura": {"type": "object", "properties": {
    "palavras": {"type": "array", "items": {"type": "string"}, "description": "Recebem bipe no áudio e máscara na legenda"},
-   "estilo": {"enum": ["bipe"], "default": "bipe"}}},
+   "estilo": {"enum": ["bipe"], "default": "bipe"},
+   "bipe": {"type": "object", "description": "v0.2: parcial = só o miolo da palavra (ca-BIP-lho); bipe limpo somado depois do estouro",
+    "properties": {"modo": {"enum": ["parcial", "inteiro"], "default": "parcial"},
+     "de": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.28}, "ate": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.55},
+     "db": {"type": "number", "default": -16}}}}},
   "audio": {"type": "object", "properties": {
    "lufs": {"type": "number", "default": -16},
    "ganho_voz_db": {"type": "number", "default": 0},
@@ -69,7 +77,8 @@
    "blocos": {"type": ["array", "null"], "description": "Quebra manual: lista de blocos, cada um uma lista de nº de palavras por linha"}}},
   "montagem": {"type": "object", "properties": {
    "backend": {"enum": ["ffmpeg", "filmcraft"], "default": "ffmpeg"},
-   "projeto_filmcraft": {"type": "boolean", "default": false}}},
+   "projeto_filmcraft": {"type": "boolean", "default": false},
+   "destaque_filmcraft": {"enum": ["graficos", "bloco"], "default": "graficos", "description": "v0.2: graficos = texto nativo com a palavra falada em amarelo"}}},
   "saida": {"type": "object", "properties": {
    "diretorio": {"type": "string", "default": "saida"}, "manter_quadros": {"type": "boolean", "default": false}}}
  }

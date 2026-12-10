@@ -110,22 +110,44 @@ def estourar(x, ganho_db=16.0, bits=7):
     return y.astype(np.float32) * 0.8
 
 
-def mixar(palavras, voz, atraso, duracao, censura=(), efeitos=(), estouro=(), ganho_voz_db=0.0, bipe_db=-9.0):
+BIPE_PADRAO = {"modo": "parcial", "de": 0.28, "ate": 0.55, "db": -16.0}
+
+
+def janelas_censura(palavras, atraso, censura, bipe=None):
+    """Intervalos (s, no vídeo) silenciados e bipados.
+
+    modo "parcial": só o miolo da palavra (frações de..ate da duração), para o
+    palavrão continuar reconhecível ("ca-BIP-lho"); modo "inteiro": a palavra toda."""
+    cfg = dict(BIPE_PADRAO, **(bipe or {}))
+    cens = {norm(c) for c in censura}
+    out = []
+    for p in palavras:
+        if norm(p["palavra"]) not in cens:
+            continue
+        ini, fim = p["inicio"] + atraso, p["fim"] + atraso
+        if cfg["modo"] == "inteiro":
+            out.append((ini - 0.02, fim + 0.04))
+        else:
+            d = fim - ini
+            out.append((ini + d * cfg["de"], ini + d * cfg["ate"]))
+    return out, cfg
+
+
+def mixar(palavras, voz, atraso, duracao, censura=(), efeitos=(), estouro=(), ganho_voz_db=0.0, bipe=None):
+    """Ordem: voz -> silêncio no trecho censurado -> efeitos -> estouro -> bipe limpo.
+    O bipe entra depois do estouro para não ser saturado."""
     total = int(round(duracao * SR))
     mix = np.zeros(total, np.float32)
     a = int(atraso * SR)
     v = voz[: max(0, total - a)] * (10 ** (ganho_voz_db / 20))
     mix[a:a + len(v)] += v
-    cens = {norm(c) for c in censura}
-    intervalos = [(p["inicio"] + atraso - 0.02, p["fim"] + atraso + 0.04) for p in palavras if norm(p["palavra"]) in cens]
+    intervalos, cfg = janelas_censura(palavras, atraso, censura, bipe)
     t = np.arange(total) / SR
-    bipe = np.zeros(total, np.float32)
-    for ini, fim in intervalos:
-        janela = envelope_janela(total, ini, fim)
+    janelas = [envelope_janela(total, ini, fim, 0.008) for ini, fim in intervalos]
+    for janela in janelas:
         mix *= 1 - janela
-        bipe += janela * np.sin(2 * np.pi * 1000 * t).astype(np.float32) * (10 ** (bipe_db / 20))
-    mix += bipe
-    registro = {"bipes": [(round(i, 3), round(f, 3)) for i, f in intervalos], "efeitos": [], "estouro": []}
+    registro = {"bipes": [(round(i, 3), round(f, 3)) for i, f in intervalos], "bipe": cfg, "efeitos": [],
+                "estouro": []}
     for k, ef in enumerate(efeitos):
         t0 = ef["t"] if "t" in ef else instante(palavras, atraso, ef["palavra"], ef.get("n", 0), ef.get("borda", "inicio"),
                                                  ef.get("desloc", 0.0))
@@ -142,6 +164,10 @@ def mixar(palavras, voz, atraso, duracao, censura=(), efeitos=(), estouro=(), ga
         janela = envelope_janela(total, ini, fim, 0.01)
         mix = mix * (1 - janela) + estourar(mix, es.get("ganho_db", 16.0), es.get("bits", 7)) * janela
         registro["estouro"].append((round(ini, 3), round(fim, 3)))
+    # o estouro termina em 0,8 de escala cheia; o bipe fica cfg["db"] abaixo disso
+    tom = np.sin(2 * np.pi * 1000 * t).astype(np.float32) * (10 ** (cfg["db"] / 20))
+    for janela in janelas:
+        mix += janela * tom
     return mix, registro
 
 
@@ -165,8 +191,9 @@ def medir(arquivo):
     return i, tp
 
 
-def loudnorm(entrada, saida, lufs=-16.0, tp=-1.5):
-    """Ganho linear até o alvo EBU R128 + limitador de pico; repete uma vez se o limitador
+def loudnorm(entrada, saida, lufs=-16.0, tp=-2.0):
+    """Ganho linear até o alvo EBU R128 + limitador de pico (tp −2 dBTP deixa folga para os picos
+    que o AAC cria entre amostras; com −1,5 o MP4 chegou a −0,8); repete se o limitador
     comer volume demais (trechos "estourados" são altos de propósito)."""
     i0, tp0 = medir(entrada)
     ganho = lufs - i0
@@ -183,10 +210,10 @@ def loudnorm(entrada, saida, lufs=-16.0, tp=-1.5):
 
 
 def construir(palavras_json, saida, duracao, atraso=0.35, censura=(), efeitos=(), estouro=(), lufs=-16.0,
-              ganho_voz_db=0.0):
+              ganho_voz_db=0.0, bipe=None):
     dados = json.loads(Path(palavras_json).read_text())
     voz = ler_voz(dados["wav"])
-    mix, reg = mixar(dados["palavras"], voz, atraso, duracao, censura, efeitos, estouro, ganho_voz_db)
+    mix, reg = mixar(dados["palavras"], voz, atraso, duracao, censura, efeitos, estouro, ganho_voz_db, bipe)
     with tempfile.TemporaryDirectory() as tmp:
         bruto = Path(tmp) / "mix.wav"
         gravar_wav(bruto, mix * 0.5)
@@ -206,9 +233,10 @@ def main():
     ap.add_argument("--estouro", default="[]")
     ap.add_argument("--lufs", type=float, default=-16.0)
     ap.add_argument("--ganho-voz", type=float, default=0.0)
+    ap.add_argument("--bipe", default="{}", help='JSON {"modo": "parcial|inteiro", "de": 0.3, "ate": 0.75, "db": -16}')
     a = ap.parse_args()
     reg = construir(a.palavras, a.saida, a.duracao, a.atraso, [c for c in a.censura.split(",") if c],
-                    json.loads(a.efeitos), json.loads(a.estouro), a.lufs, a.ganho_voz)
+                    json.loads(a.efeitos), json.loads(a.estouro), a.lufs, a.ganho_voz, json.loads(a.bipe))
     print(json.dumps(reg, ensure_ascii=False))
 
 

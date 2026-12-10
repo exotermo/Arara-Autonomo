@@ -91,8 +91,7 @@ def blocos_auto(palavras, max_car=15, max_linhas=2):
     return blocos
 
 
-def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max_car=15,
-          fonte="Noto Sans Black", base_frac=0.80, graca=0.12):
+def _preparar(palavras, censura, blocos, max_car):
     P = [dict(w) for w in palavras]
     cens = {norm(c) for c in censura}
     for w in P:
@@ -100,23 +99,12 @@ def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max
         w["mostra"] = mascarar(w["palavra"]) if w["censurada"] else w["palavra"]
     B = blocos or blocos_auto([{"palavra": w["mostra"]} for w in P], max_car)
     assert sum(sum(b) for b in B) == len(P), "blocos não somam o total de palavras"
-    escala = largura / 720
-    H = round(largura * 16 / 9)
-    tam = round(68 * escala)
-    margem_v = round(H * (1 - base_frac))
+    return P, B
 
-    def ts(t):
-        t = max(0.0, t)
-        h, r = divmod(t, 3600)
-        m, s = divmod(r, 60)
-        return f"{int(h)}:{int(m):02d}:{s:05.2f}"
 
-    def texto(linhas, ativa):
-        partes = []
-        for linha in linhas:
-            partes.append(" ".join(f"{{\\c{AMARELO if i == ativa else BRANCO}}}{w['mostra']}" for i, w in linha))
-        return "\\N".join(partes)
-
+def _eventos(P, B, atraso, fim_video, graca):
+    """Intervalos (ini, fim, linhas, ativa): cada bloco fica na tela até o próximo começar; dentro
+    dele, a palavra `ativa` (índice em P, ou None) é a que está sendo falada."""
     k, grupos = 0, []
     for b in B:
         linhas, idx = [], []
@@ -144,9 +132,59 @@ def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max
             for i in idx:
                 if P[i]["inicio"] + atraso <= meio < P[i]["fim"] + atraso + graca:
                     ativa = i
-            eventos.append((a, b, texto(linhas, ativa)))
+            eventos.append((a, b, linhas, ativa))
+    return eventos, grupos
+
+
+def eventos_destaque(palavras, atraso, fim_video, censura=(), blocos=None, max_car=15, graca=0.12):
+    """Os mesmos intervalos do ASS em forma neutra, para outros editores (ex.: FilmCraft):
+    [{"ini", "fim", "texto": "linha 1\\nlinha 2", "destaque": [início, fim) em caracteres, ou None}]."""
+    P, B = _preparar(palavras, censura, blocos, max_car)
+    eventos, _ = _eventos(P, B, atraso, fim_video, graca)
+    saida = []
+    for a, b, linhas, ativa in eventos:
+        texto, faixa = "", None
+        for nl, linha in enumerate(linhas):
+            if nl:
+                texto += "\n"
+            for j, (i, w) in enumerate(linha):
+                if j:
+                    texto += " "
+                if i == ativa:
+                    faixa = [len(texto), len(texto) + len(w["mostra"])]
+                texto += w["mostra"]
+        ev = {"ini": round(a, 4), "fim": round(b, 4), "texto": texto, "destaque": faixa}
+        if saida and saida[-1]["texto"] == texto and saida[-1]["destaque"] == faixa and abs(saida[-1]["fim"] - a) < 1e-3:
+            saida[-1]["fim"] = ev["fim"]
+        else:
+            saida.append(ev)
+    return saida
+
+
+def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max_car=15,
+          fonte="Noto Sans Black", base_frac=0.80, graca=0.12):
+    P, B = _preparar(palavras, censura, blocos, max_car)
+    escala = largura / 720
+    H = round(largura * 16 / 9)
+    tam = round(68 * escala)
+    margem_v = round(H * (1 - base_frac))
+
+    def ts(t):
+        t = max(0.0, t)
+        h, r = divmod(t, 3600)
+        m, s = divmod(r, 60)
+        return f"{int(h)}:{int(m):02d}:{s:05.2f}"
+
+    def texto(linhas, ativa):
+        partes = []
+        for linha in linhas:
+            partes.append(" ".join(f"{{\\c{AMARELO if i == ativa else BRANCO}}}{w['mostra']}" for i, w in linha))
+        return "\\N".join(partes)
+
+    eventos, grupos = _eventos(P, B, atraso, fim_video, graca)
     compactos = []
-    for ev in eventos:
+    for a, b, linhas, ativa in eventos:
+        ev = (a, b, texto(linhas, ativa))
         if compactos and compactos[-1][2] == ev[2] and abs(compactos[-1][1] - ev[0]) < 1e-3:
             compactos[-1] = (compactos[-1][0], ev[1], ev[2])
         else:
