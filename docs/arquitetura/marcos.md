@@ -61,3 +61,16 @@ Marco `marco-040-worker-api-real`: worker do Claude e API Java em ambiente isola
 Marco `marco-043-conversor-afiliado`: conector Playwright para conversão assistida,
 perfil separado, registro de tentativas e submissão vinculada ao candidato e à
 versão. Formulário fictício e API testados. Conta real e interface do portal pendentes.
+
+Marco `marco-046-kit-publicacao`: kit de publicação.
+- Quadros 1080×1920 renderizados pela esteira.
+- Textos por destino propostos pelo Lumi; o código corta, remove URLs e acrescenta a divulgação de afiliado.
+- Thumbs do Codex com conferência e fallback em Pillow.
+- V13 cria destinos ligados pelo operador e um pedido `PUBLICATION` por destino no WhatsApp, com a thumb.
+
+Marco `marco-047-publicador`: publicador.
+- Meta (Instagram Reels/Stories e Facebook Reels) pela API Graph, com upload resumável.
+- YouTube Shorts, TikTok e Kwai pelo navegador, com roteiro em JSON.
+- O ensaio não clica em publicar; `UNKNOWN` nunca se repete; a reconciliação é feita pelo operador.
+- Testado com Playwright real em páginas falsas, Graph falso e ponta a ponta com a API. Nenhuma plataforma real foi chamada.
+
