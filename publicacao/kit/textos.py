@@ -10,6 +10,7 @@ import unicodedata
 DESTINOS = ["YOUTUBE_SHORTS", "YOUTUBE", "IG_REELS", "IG_STORY", "FACEBOOK_REELS", "TIKTOK", "KWAI"]
 COM_LINK = {"YOUTUBE_SHORTS", "YOUTUBE", "FACEBOOK_REELS"}
 LIMITE_TEXTO = {"YOUTUBE_SHORTS": 5000, "YOUTUBE": 5000}
+GANCHO_PADRAO = "DEU CERTO?!"
 DIVULGACAO = "Link de afiliado: posso receber comissão se você comprar, sem custo extra para você. #publi"
 _URL = re.compile(r"(https?://\S+|www\.\S+|\b[\w-]+\.(?:com|br|net|org|io|ly|me|app|shop)\b\S*)", re.I)
 
@@ -59,7 +60,10 @@ def interpretar(resposta):
         raise ValueError("Lumi não devolveu JSON") from e
     if not isinstance(bruto, dict):
         raise ValueError("JSON do Lumi não é objeto")
-    proposta = {"titulo": limpar(bruto.get("titulo"), 70), "gancho": limpar(bruto.get("gancho"), 28).upper(),
+    gancho = limpar(bruto.get("gancho"), 200).upper()
+    if len(gancho.split()) > 4 or len(gancho) > 24:  # gancho cortado na thumb fica pior que um gancho fixo
+        gancho = GANCHO_PADRAO
+    proposta = {"titulo": limpar(bruto.get("titulo"), 70), "gancho": gancho,
                 "descricao": limpar(bruto.get("descricao"), 300), "hashtags": hashtags(bruto.get("hashtags"))}
     if len(proposta["titulo"]) < 8 or len(proposta["descricao"]) < 15 or not proposta["gancho"]:
         raise ValueError("texto do Lumi curto demais")
@@ -72,7 +76,7 @@ def modelo_fixo(contexto):
     apelido = limpar(contexto.get("apelido"), 40)
     titulo = limpar(contexto.get("titulo"), 70) or f"{apelido or 'Ele'} contra o caos: {produto}"
     frase = re.split(r"(?<=[.!?…])\s", limpar(contexto.get("narracao"), 300))[0]
-    return {"titulo": titulo, "gancho": "DEU CERTO?!",
+    return {"titulo": titulo, "gancho": GANCHO_PADRAO,
             "descricao": limpar(frase or f"Testamos {produto} no meio do caos.", 300),
             "hashtags": ["achadinhos", "humor", "organizacao", "casa"]}
 

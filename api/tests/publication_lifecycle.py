@@ -60,6 +60,18 @@ def args_publicador():
 
 def scenario_publication():
     pid, kid = E.scenario_happy()
+    # Kit sem destino ligado pode ser descartado e refeito (ex.: thumb de fallback); com publicação, não.
+    quadros = E.TMP / 'quadros'
+    quadros.mkdir()
+    from PIL import Image
+    for i in range(3):
+        Image.new('RGB', (1080, 1920), (60 * i, 80, 120)).save(quadros / f'{i:04d}.png')
+    K.quadros_de = lambda pasta, log: sorted(quadros.glob('*.png'))
+    log = []
+    K.ciclo(api(), SimpleNamespace(sem_lumi=True, sem_codex=True, trabalho=str(E.TMP / 'worker')), log.append)
+    assert any('thumbs=pillow); pedidos: nenhum destino ligado' in l for l in log), log
+    assert S.api(f'/api/v1/publication-kits/{kid}', method='DELETE')[0] == 200
+    assert [i['id'] for i in S.api('/api/v1/production-packages?status=KIT')[1]['items']] == [kid]
     # Operador liga destinos um a um. YouTube normal exige versão horizontal.
     assert destino('YOUTUBE')[0] == 409
     assert destino('YOUTUBE_SHORTS')[0] == 200
@@ -67,12 +79,6 @@ def scenario_publication():
     assert [i['id'] for i in S.api('/api/v1/production-packages?status=KIT')[1]['items']] == [kid]
 
     # Kit: quadros, Lumi e Codex simulados (o Codex de verdade só no teste real).
-    quadros = E.TMP / 'quadros'
-    quadros.mkdir()
-    from PIL import Image
-    for i in range(3):
-        Image.new('RGB', (1080, 1920), (60 * i, 80, 120)).save(quadros / f'{i:04d}.png')
-    K.quadros_de = lambda pasta, log: sorted(quadros.glob('*.png'))
     codex = E.escrever('codex_falso.py', CODEX_FALSO)
     os.environ['ARARA_CODEX_CMD'] = f'{sys.executable} {codex}'
     lumi = lambda pedido: {'choices': [{'message': {'content': json.dumps(  # noqa: E731
@@ -93,6 +99,7 @@ def scenario_publication():
     assert thumb['contentType'] == 'image/png' and base64.b64decode(thumb['contentBase64'])[:4] == b'\x89PNG'
     assert not [m for m in S.MESSAGES if 'TikTok' in m['text'] and 'Publicar' in m['text']]   # ensaio não pede aprovação
     assert not S.api('/api/v1/production-packages?status=KIT')[1]['items']
+    assert S.api(f'/api/v1/publication-kits/{kid}', method='DELETE')[0] == 409
     # Repetir o kit não duplica; outro kit é conflito.
     [kitdir] = list((E.TMP / 'worker').glob(f'{kid}-v*/kit'))
     meta = json.loads((kitdir / 'metadados.json').read_text())

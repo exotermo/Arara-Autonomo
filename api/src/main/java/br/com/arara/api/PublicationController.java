@@ -100,6 +100,17 @@ class PublicationController {
         var created=createRequests(id,project,(Integer)row.get("version"));
         return Map.of("id",id,"kitSha256",digest,"replayed",replay,"created",created);
     }
+    /** Operador descarta um kit para gerar outro; só enquanto nenhum destino tem publicação dele. */
+    @DeleteMapping("/publication-kits/{id}")
+    Map<String,Object> deleteKit(@PathVariable UUID id) {
+        var rows=db.queryForList("SELECT k.project_id FROM publication_kit t JOIN production_package k ON k.id=t.package_id WHERE t.package_id=? FOR UPDATE OF t",id);
+        if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if(!db.queryForList("SELECT 1 FROM publication WHERE package_id=?",id).isEmpty())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Kit já tem publicações; use request-again por destino");
+        db.update("DELETE FROM publication_kit WHERE package_id=?",id);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PUBLICATION_KIT_DISCARDED')",rows.getFirst().get("project_id"));
+        return Map.of("id",id,"deleted",true);
+    }
     /** Pedidos para destinos ligados que ainda não têm publicação deste pacote (ativação um a um). */
     @PostMapping("/publication-kits/{id}/requests")
     Map<String,Object> requests(@PathVariable UUID id) {

@@ -47,6 +47,7 @@ Estados da publicação:
   - PNG/JPEG de até 1,9 MB;
   - que os quadros não foram alterados.
   - Depois de 2 falhas, usa o fallback em Pillow.
+- **Descartar:** `DELETE /publication-kits/{id}` descarta um kit enquanto nenhum destino tem publicação dele (por exemplo, para refazer uma thumb de fallback).
 - **Repetição:** repetir o mesmo kit é seguro e cria só os pedidos de destinos ligados depois (`POST /publication-kits/{id}/requests`). Outro kit para o mesmo pacote é conflito.
 
 ## Publicador e segurança
@@ -82,6 +83,13 @@ publicacao/.venv/bin/python api/tests/publication_lifecycle.py
 ```
 
 Serviços: `publicacao/arara-kit.service` e `publicacao/arara-publicador.service` estão documentados e **não instalados**.
+
+## Teste real do kit (11/12/2026, piloto "organizador de cabos")
+
+1. Os quadros 1080×1920 foram renderizados em 20 s.
+2. Na 1ª execução o Codex saiu com erro. O `-i` aceita vários arquivos e engolia o prompt; corrigido com `--`. Os logs agora ficam em `kit-logs/`, fora da pasta recriada.
+3. O gancho longo do Lumi ("ORGANIZADOR DE CABOS QUE…") era cortado na thumb. Agora gancho acima de 4 palavras ou 24 caracteres vira "DEU CERTO?!".
+4. O kit final saiu com textos do Lumi, ancorados nas falas do roteiro, e thumbs do Codex (vertical e horizontal), conferidas e aceitas pela API. Nenhum destino estava ligado.
 
 ## Riscos aceitos e pendências
 

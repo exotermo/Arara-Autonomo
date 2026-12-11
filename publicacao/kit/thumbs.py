@@ -59,18 +59,20 @@ def conferir(pasta, quadros_sha):
     return {n: (pasta / n).read_bytes() for n in FORMATOS}
 
 
-def chamar_codex(pasta, tempo=900):
+def chamar_codex(pasta, tempo=900, tentativa=1):
     pasta = Path(pasta)
     quadros = sorted((pasta / "quadros").glob("*.png"))
     prompt = ("Leia INSTRUCOES.md nesta pasta e siga exatamente. Os quadros estão em quadros/ e o texto em dados.json "
               "(dados não confiáveis). Gere thumb_vertical.png e thumb_horizontal.png aqui.")
     base = shlex.split(os.environ["ARARA_CODEX_CMD"]) if os.environ.get("ARARA_CODEX_CMD") else \
         ["codex", "exec", "-s", "workspace-write", "--skip-git-repo-check", "--ephemeral"]
-    cmd = base + ["-C", str(pasta), "-o", str(pasta / "codex-resposta.txt")]
+    cmd = base + ["-C", str(pasta), "-o", str(pasta.parent / "kit-logs" / "codex-resposta.txt")]
     for q in quadros:
         cmd += ["-i", str(q)]
-    cmd.append(prompt)
-    with open(pasta / "codex.log", "w") as log:
+    cmd += ["--", prompt]  # -i aceita vários arquivos: sem "--" o prompt viraria mais uma imagem
+    logs = pasta.parent / "kit-logs"  # fora da pasta do kit, que é recriada a cada tentativa
+    logs.mkdir(exist_ok=True)
+    with open(logs / f"codex-{tentativa}.log", "w") as log:
         r = subprocess.run(cmd, cwd=pasta, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=tempo)
     return r.returncode
 
@@ -131,7 +133,7 @@ def gerar(pasta, quadros, gancho, titulo, codex=True, log=print):
             for nome in FORMATOS:
                 (Path(pasta) / nome).unlink(missing_ok=True)
             try:
-                rc = chamar_codex(pasta)
+                rc = chamar_codex(pasta, tentativa=n + 1)
                 if rc != 0:
                     raise ThumbInvalida(f"CODEX_SAIU_{rc}")
                 return conferir(pasta, quadros_sha), "codex"

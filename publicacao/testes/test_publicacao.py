@@ -59,6 +59,11 @@ class Textos(unittest.TestCase):
         self.assertNotIn("golpe", json.dumps(m))
         self.assertEqual(textos.gerar(CTX, None)[1], "modelo")
 
+    def test_gancho_comprido_vira_padrao_em_vez_de_cortado(self):
+        m, _ = textos.gerar(CTX, lumi({"titulo": "Ele venceu os cabos?", "gancho": "organizador de cabos que salva tudo",
+                                       "descricao": "O caos perdeu para um organizador.", "hashtags": []}))
+        self.assertEqual(m["_geracao"]["gancho"], "DEU CERTO?!")
+
     def test_sem_link_aprovado_ninguem_promete_link(self):
         m, _ = textos.gerar(dict(CTX, affiliateUrl=None), None)
         self.assertFalse(any("🛒" in m[d]["texto"] for d in textos.DESTINOS))
@@ -78,7 +83,8 @@ class Thumbs(unittest.TestCase):
 
     def codex_falso(self, corpo):
         script = self.tmp / "codex_falso.py"
-        script.write_text("import sys,os\nfrom PIL import Image\nargs=sys.argv[1:]\npasta=args[args.index('-C')+1]\n" + corpo)
+        script.write_text("import sys,os\nfrom PIL import Image\nargs=sys.argv[1:]\npasta=args[args.index('-C')+1]\n"
+                          "assert args[-2] == '--' and 'INSTRUCOES.md' in args[-1], args\n" + corpo)
         os.environ["ARARA_CODEX_CMD"] = f"{sys.executable} {script}"
 
     def tearDown(self):
@@ -97,6 +103,7 @@ class Thumbs(unittest.TestCase):
         imgs, origem = thumbs.gerar(self.tmp / "kit", self.quadros, "DEU CERTO?! DE NOVO", "t", log=log.append)
         self.assertEqual(origem, "pillow")
         self.assertEqual(len(log), 2)
+        self.assertTrue((self.tmp / "kit-logs" / "codex-2.log").exists())  # log sobrevive à nova tentativa
         from PIL import Image
         import io
         self.assertEqual(Image.open(io.BytesIO(imgs["thumb_horizontal.png"])).size, (1280, 720))
