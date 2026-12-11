@@ -167,6 +167,15 @@ def main():
         assert api(product_path,{})[0]==400
         status,renewed=api(product_path,{'reviewConfirmed':True}); assert status==201
         assert webhook(renewed['approvalId'])==202 and api('/api/v1/projects/'+pid)[1]['status']=='PRODUCT_APPROVED'
+        replace='/api/v1/projects/'+pid+'/candidate/replace/'+renewed['approvalId']
+        new_product={'name':'Substituto de teste','productUrl':'https://example.com/novo','sourceUrl':'https://example.com/novo'}
+        status,replacement=api(replace,new_product); assert status==201
+        assert api(replace,new_product)[0]==409
+        assert sql("SELECT name FROM product_candidate WHERE superseded_approval_id='"+renewed['approvalId']+"'")=='Produto fictício'
+        assert api('/api/v1/projects/'+pid+'/affiliate-link',{'url':'https://example.com/l'})[0]==409
+        assert webhook(renewed['approvalId'])==202 and api('/api/v1/projects/'+pid)[1]['status']=='WAITING_PRODUCT_APPROVAL'
+        assert webhook(replacement['approvalId'])==202
+        assert api(replace,new_product)[0]==409
         status,link=api('/api/v1/projects/'+pid+'/affiliate-link',{'url':'https://example.com/l'}); assert status==201
         expire(link['approvalId']); link_path='/api/v1/projects/'+pid+'/approvals/'+link['approvalId']+'/renew'
         assert api(link_path,{})[0]==400

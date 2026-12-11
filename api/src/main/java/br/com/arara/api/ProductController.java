@@ -32,6 +32,28 @@ class ProductController {
     Map<String,Object> candidate(@PathVariable UUID projectId,@Valid @RequestBody Candidate c) {
         validateUrl(c.productUrl());validateUrl(c.sourceUrl());
         advance(projectId,"TOPIC_APPROVED","WAITING_PRODUCT_APPROVAL");
+        return insertCandidate(projectId,c);
+    }
+
+    @PostMapping("/candidate/replace/{approvalId}") @ResponseStatus(HttpStatus.CREATED) @Transactional
+    Map<String,Object> replace(@PathVariable UUID projectId,@PathVariable UUID approvalId,@Valid @RequestBody Candidate c) {
+        validateUrl(c.productUrl());
+        validateUrl(c.sourceUrl());
+        int changed=db.update("""
+            UPDATE content_project p SET status='WAITING_PRODUCT_APPROVAL',version=version+1,updated_at=now()
+            WHERE p.id=? AND p.status='PRODUCT_APPROVED'
+              AND EXISTS (SELECT 1 FROM approval_request a WHERE a.id=? AND a.project_id=p.id
+                          AND a.kind='PRODUCT' AND a.status='APPROVED' AND a.project_version=p.version)
+              AND NOT EXISTS (SELECT 1 FROM affiliate_link l WHERE l.project_id=p.id)
+            """,projectId,approvalId);
+        if (changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Produto ou etapa mudou");
+        if (db.update("UPDATE product_candidate SET superseded_approval_id=? WHERE project_id=? AND superseded_approval_id IS NULL",approvalId,projectId)!=1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Candidato atual não encontrado");
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PRODUCT_REPLACED')",projectId);
+        return insertCandidate(projectId,c);
+    }
+
+    private Map<String,Object> insertCandidate(UUID projectId,Candidate c) {
         db.update("INSERT INTO product_candidate(id,project_id,name,product_url,price_text,availability_text,source_url) VALUES(?,?,?,?,?,?,?)",UUID.randomUUID(),projectId,c.name().trim(),c.productUrl(),c.priceText(),c.availabilityText(),c.sourceUrl());
         return enqueue(projectId,"PRODUCT");
     }
