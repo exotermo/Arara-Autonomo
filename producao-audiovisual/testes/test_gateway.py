@@ -1,0 +1,111 @@
+"""Gateway de cena sem Claude, sem Blender e sem API (partes puras e conferência do repositório).
+
+python3 -m unittest discover -s producao-audiovisual/testes -v
+"""
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(AQUI.parent / "gateway"))
+
+import gateway_cena as G  # noqa: E402
+
+
+def pacote(cena="experimentos/roteiros/abc-123/cena.py", cenario="banheiro"):
+    return {"id": "p1", "versao": 3, "roteiro": {"cenario": cenario, "texto_narracao": "oi"},
+            "visual": {"cena": cena, "preparo": {"estado": "CENA_PENDENTE"}, "cena_sha256": "0" * 64},
+            "aprovacao": {"id": "x"}, "saida": {"diretorio": "ignorado"}}
+
+
+class Caminho(unittest.TestCase):
+    def test_so_aceita_pasta_de_roteiro(self):
+        pasta, rel = G.pasta_da_cena(pacote())
+        self.assertEqual(pasta, G.RAIZ / "experimentos/roteiros/abc-123")
+        for ruim in ("experimentos/episodio-01-cabo-curto/cena.py", "experimentos/roteiros/../x/cena.py",
+                     "experimentos/roteiros/a/b/cena.py", "/tmp/cena.py", "experimentos/roteiros/a/outra.py"):
+            with self.assertRaises(G.Falha):
+                G.pasta_da_cena(pacote(ruim))
+
+
+class Preparar(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.pasta = Path(self.tmp.name) / "cena"
+        self.trab = Path(self.tmp.name) / "trab"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_grava_dados_e_modelo(self):
+        G.preparar(pacote(), self.pasta, self.trab)
+        local = json.loads((self.pasta / "pacote.json").read_text())
+        self.assertEqual(local["visual"]["cena"], "cena.py")
+        self.assertNotIn("cena_sha256", local["visual"])
+        self.assertNotIn("aprovacao", local)
+        self.assertEqual(local["saida"]["diretorio"], str((self.trab / "teste").resolve()))
+        self.assertEqual((self.pasta / "cena.py").read_text(), G.MODELO.read_text())
+        self.assertEqual(json.loads((self.pasta / "cenario.json").read_text()),
+                         json.loads((G.PRESETS / "banheiro.json").read_text()))
+
+    def test_segunda_tentativa_mantem_a_cena(self):
+        G.preparar(pacote(), self.pasta, self.trab)
+        (self.pasta / "cena.py").write_text("# versão do Claude\n")
+        G.preparar(pacote(), self.pasta, self.trab)
+        self.assertEqual((self.pasta / "cena.py").read_text(), "# versão do Claude\n")
+
+    def test_cenario_desconhecido(self):
+        for nome in ("lua", "../quarto", ""):
+            with self.assertRaises(G.Falha):
+                G.preparar(pacote(cenario=nome), self.pasta, self.trab)
+
+
+class Permissoes(unittest.TestCase):
+    def test_escrita_so_na_pasta(self):
+        pasta = G.RAIZ / "experimentos/roteiros/abc-123"
+        p = G.permissoes(pasta, "experimentos/roteiros/abc-123")["permissions"]
+        escrita = [r for r in p["allow"] if r.startswith(("Edit", "Write"))]
+        self.assertEqual(escrita, [f"Edit(/{pasta}/**)", f"Write(/{pasta}/**)"])
+        self.assertTrue(escrita[0].startswith("Edit(//"))   # "//" = caminho absoluto nas regras do Claude Code
+        bash = [r for r in p["allow"] if r.startswith("Bash")]
+        self.assertIn("Bash(python3 producao-audiovisual/esteira/executar.py experimentos/roteiros/abc-123/pacote.json --teste)", bash)
+        self.assertIn("WebFetch", p["deny"])
+
+
+class Conferir(unittest.TestCase):
+    """Usa a árvore real do repositório: cria e apaga um arquivo fora da pasta da cena."""
+    def test_mudanca_fora_da_pasta_reprova(self):
+        rel = "experimentos/roteiros/_teste-gateway"
+        pasta = G.RAIZ / rel
+        intruso = G.RAIZ / "experimentos/roteiros/_intruso-gateway.txt"
+        try:
+            antes = G.estado_git(rel)
+            pasta.mkdir(parents=True, exist_ok=True)
+            (pasta / "cena.py").write_text("print('dentro da pasta não conta')\n")
+            self.assertEqual(G.estado_git(rel), antes)
+            intruso.write_text("fora da pasta")
+            with self.assertRaisesRegex(G.Falha, "ARQUIVO_FORA_DA_PASTA"):
+                G.conferir(pasta, rel, antes, Path(tempfile.gettempdir()))
+        finally:
+            intruso.unlink(missing_ok=True)
+            shutil.rmtree(pasta, ignore_errors=True)
+
+    def test_arquivo_estranho_na_pasta_reprova(self):
+        rel = "experimentos/roteiros/_teste-gateway2"
+        pasta = G.RAIZ / rel
+        try:
+            antes = G.estado_git(rel)
+            pasta.mkdir(parents=True, exist_ok=True)
+            (pasta / "cena.py").write_text("")
+            (pasta / "baixado.blend").write_bytes(b"x")
+            with self.assertRaisesRegex(G.Falha, "ARQUIVO_INESPERADO"):
+                G.conferir(pasta, rel, antes, Path(tempfile.gettempdir()))
+        finally:
+            shutil.rmtree(pasta, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

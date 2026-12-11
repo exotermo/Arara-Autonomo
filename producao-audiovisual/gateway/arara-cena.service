@@ -1,0 +1,23 @@
+# Unidade systemd --user do gateway de cena. DOCUMENTADA, NÃO INSTALADA.
+# Chama o Claude Code (claude -p) para escrever cada cena: consome uso da conta Claude do usuário.
+# Instalar só com autorização:
+#   mkdir -p ~/.config/systemd/user && cp arara-cena.service ~/.config/systemd/user/
+#   mkdir -p ~/.config/arara && printf 'ARARA_API_TOKEN=...\n' > ~/.config/arara/cena.env && chmod 600 ~/.config/arara/cena.env
+#   systemctl --user daemon-reload && systemctl --user enable --now arara-cena
+# Remover: systemctl --user disable --now arara-cena && rm ~/.config/systemd/user/arara-cena.service
+[Unit]
+Description=Arara: gateway de cena (Claude escreve a cena dos roteiros aprovados; nunca publica)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/videos-compras-afiliados
+EnvironmentFile=%h/.config/arara/cena.env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=/usr/bin/bash -c 'export BLENDER_OCIO=$(producao-audiovisual/blender/ocio.sh); exec /usr/bin/python3 producao-audiovisual/gateway/gateway_cena.py --intervalo 60'
+Restart=on-failure
+RestartSec=120
+Nice=10
+
+[Install]
+WantedBy=default.target
