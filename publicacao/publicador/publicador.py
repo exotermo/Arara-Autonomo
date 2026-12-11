@@ -99,7 +99,7 @@ def ciclo(api, args, adaptador=adaptador_padrao, log=print):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("comando", nargs="*", help="vazio para publicar; 'autorizar youtube' ou 'login tiktok|kwai'")
+    ap.add_argument("comando", nargs="*", help="vazio para publicar; 'autorizar youtube', 'thumb youtube <id> <png>', 'conferir meta' ou 'login tiktok|kwai'")
     ap.add_argument("--uma-vez", action="store_true")
     ap.add_argument("--intervalo", type=int, default=120)
     ap.add_argument("--trabalho", default="~/arara-producao")
@@ -111,6 +111,14 @@ def main():
         if args.comando[1:] != ["youtube"]:
             ap.error("use: autorizar youtube")
         return youtube.autorizar()
+    if args.comando[:2] == ["thumb", "youtube"]:
+        if len(args.comando) != 4:
+            ap.error("use: thumb youtube <id do vídeo> <arquivo png/jpg>")
+        return youtube.aplicar_thumb(args.comando[2], Path(args.comando[3]).expanduser())
+    if args.comando[:1] == ["conferir"]:
+        if args.comando[1:] != ["meta"]:
+            ap.error("use: conferir meta")
+        return meta.conferir()
     if args.comando[:1] == ["login"]:
         if len(args.comando) != 2 or args.comando[1] not in ("tiktok", "kwai"):
             ap.error("use: login tiktok|kwai (YouTube é pela API: autorizar youtube)")

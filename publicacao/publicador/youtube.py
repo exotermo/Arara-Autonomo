@@ -250,6 +250,12 @@ class YouTube:
         return Resultado("publicado", vid, url, "; ".join(notas) or None)
 
 
+def aplicar_thumb(video_id, thumb, yt=None):
+    """Reaplica a thumb num vídeo já publicado (ex.: depois de verificar o canal)."""
+    (yt or YouTube(espera=2.0, limite_s=60))._thumb(video_id, thumb)
+    return 0
+
+
 def publicar(envio, yt=None):
     if envio.destino not in ("YOUTUBE_SHORTS", "YOUTUBE"):
         raise Falhou(f"destino {envio.destino} não é do YouTube")

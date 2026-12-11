@@ -227,6 +227,10 @@ class _Graph(BaseHTTPRequestHandler):
             return self._json(200, {"status_code": "FINISHED" if e["polls"] >= 2 else "IN_PROGRESS"})
         if "fields=status" in self.path:
             return self._json(200, {"status": {"video_status": "ready"}})
+        if self.path.endswith("/me?fields=id,name"):
+            return self._json(200, {"id": "P9", "name": "Página Teste"})
+        if "instagram_business_account" in self.path:
+            return self._json(200, {"name": "Página Teste", "instagram_business_account": {"id": "IG9", "username": "arara"}})
         if "permalink" in self.path:
             return self._json(200, {"permalink": "https://www.instagram.com/reel/XYZ/"})
         self._json(404, {})
@@ -312,6 +316,18 @@ class Meta(unittest.TestCase):
     def test_facebook_reel_privado_vira_rascunho(self):
         r = meta.publicar(self.envio("FACEBOOK_REELS", vis="PRIVATE"), self.m())
         self.assertEqual((r.status, r.url, r.nota), ("publicado", "https://www.facebook.com/reel/V1", "rascunho na Página"))
+
+    def test_conferir_grava_ids_que_faltam_sem_mostrar_token(self):
+        f = self.tmp / "meta-conferir.env"
+        f.write_text("".join(f"{k}={self.cfg[k]}\n" for k in ("META_PAGE_TOKEN", "META_GRAPH_URL", "META_RUPLOAD_URL")))
+        f.chmod(0o600)
+        saida = []
+        meta.conferir(f, saida.append)
+        cfg = meta.carregar_config(f)
+        self.assertEqual((cfg["META_PAGE_ID"], cfg["META_IG_USER_ID"]), ("P9", "IG9"))
+        self.assertIn("@arara", "\n".join(saida))
+        self.assertNotIn(self.cfg["META_PAGE_TOKEN"], "\n".join(saida))
+        self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600)
 
     def test_config_com_permissao_aberta_e_recusada(self):
         f = self.tmp / "meta.env"

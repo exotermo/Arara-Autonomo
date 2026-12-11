@@ -144,6 +144,25 @@ class Meta:
                          None if estado == "PUBLISHED" else "rascunho na Página")
 
 
+def conferir(caminho=CONFIG, log=print):
+    """Confere o token de Página e grava os ids que faltarem em meta.env. Nunca mostra o token."""
+    cfg = carregar_config(caminho)
+    m = Meta(cfg)
+    eu = m._chamar("GET", f"{m.graph}/me?fields=id,name")
+    pagina = cfg.get("META_PAGE_ID") or eu["id"]
+    info = m._chamar("GET", f"{m.graph}/{pagina}?fields=name,instagram_business_account{{id,username}}")
+    ig = info.get("instagram_business_account") or {}
+    log(f"Página: {info.get('name')} ({pagina})")
+    log(f"Instagram profissional: @{ig['username']} ({ig['id']})" if ig else
+        "Instagram profissional: nenhum ligado a esta Página (IG_REELS/IG_STORY ficam sem destino)")
+    faltando = {k: v for k, v in (("META_PAGE_ID", pagina), ("META_IG_USER_ID", ig.get("id"))) if v and not cfg.get(k)}
+    if faltando:
+        with open(caminho, "a") as f:
+            f.write("".join(f"\n{k}={v}" for k, v in faltando.items()) + "\n")
+        log("gravado em meta.env: " + ", ".join(faltando))
+    return 0
+
+
 def publicar(envio, meta=None):
     meta = meta or Meta()
     if envio.destino == "IG_REELS":
