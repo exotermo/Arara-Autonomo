@@ -117,6 +117,46 @@ def direitos(recursos_json, pasta):
             "recursos": rec.get("recursos", [])}
 
 
+def conferir_legendas(ass, tel, largura=720, altura=1280, fps=24, faixa_segura=(0.58, 0.88), margem_x=0.04):
+    """Legendas na faixa segura e sem cobrir zonas protegidas (rosto, produto) da telemetria.
+    Devolve (problemas únicos, caixas medidas). Usada na verificação final e no --teste."""
+    problemas, caixas = [], []
+    blocos_vistos = {}
+    for (t0, t1, txt) in eventos_ass(ass):
+        chave = txt
+        if chave in blocos_vistos:
+            continue
+        meio = (t0 + t1) / 2
+        cx = caixa_legenda(ass, meio, largura, altura)
+        blocos_vistos[chave] = cx
+        caixas.append({"t": round(meio, 2), "texto": txt.replace("\\N", " / "), "caixa": cx})
+        if not cx:
+            problemas.append(f"{meio:.2f}s: legenda não apareceu")
+            continue
+        if cx[1] < altura * faixa_segura[0] or cx[3] > altura * faixa_segura[1]:
+            problemas.append(f"{meio:.2f}s: fora da faixa vertical segura {cx}")
+        if cx[0] < largura * margem_x or cx[2] > largura * (1 - margem_x):
+            problemas.append(f"{meio:.2f}s: encosta na lateral {cx}")
+        if tel:
+            for q in range(int(t0 * fps) + 1, int(t1 * fps) + 2):
+                z = tel["quadros"].get(str(q))
+                if not z:
+                    continue
+                for nome, caixa in z.items():
+                    inter = intersecao(cx, caixa)
+                    if caixa and inter > 0.08 * (caixa[2] - caixa[0]) * (caixa[3] - caixa[1]):
+                        problemas.append(f"{q / fps:.2f}s: legenda cobre {nome} ({inter} px²)")
+                        break
+    # evita repetir o mesmo aviso em todos os quadros de um evento
+    vistos, unicos = set(), []
+    for pb in problemas:
+        k = pb.split(":", 1)[1]
+        if k not in vistos:
+            vistos.add(k)
+            unicos.append(pb)
+    return unicos, caixas
+
+
 def verificar(video, palavras, ass, atraso=0.35, telemetria=None, recursos=None, pasta=None, quadros=None,
               largura=720, altura=1280, fps=24, lufs_alvo=-16.0, marcas=(), folha_saida=None,
               faixa_segura=(0.58, 0.88), margem_x=0.04):
@@ -159,40 +199,7 @@ def verificar(video, palavras, ass, atraso=0.35, telemetria=None, recursos=None,
     # legendas: posição e zonas protegidas
     tel = json.loads(Path(telemetria).read_text()) if telemetria and Path(telemetria).exists() else None
     evs = eventos_ass(ass)
-    problemas, caixas = [], []
-    blocos_vistos = {}
-    for (t0, t1, txt) in evs:
-        chave = txt
-        if chave in blocos_vistos:
-            continue
-        meio = (t0 + t1) / 2
-        cx = caixa_legenda(ass, meio, largura, altura)
-        blocos_vistos[chave] = cx
-        caixas.append({"t": round(meio, 2), "texto": txt.replace("\\N", " / "), "caixa": cx})
-        if not cx:
-            problemas.append(f"{meio:.2f}s: legenda não apareceu")
-            continue
-        if cx[1] < altura * faixa_segura[0] or cx[3] > altura * faixa_segura[1]:
-            problemas.append(f"{meio:.2f}s: fora da faixa vertical segura {cx}")
-        if cx[0] < largura * margem_x or cx[2] > largura * (1 - margem_x):
-            problemas.append(f"{meio:.2f}s: encosta na lateral {cx}")
-        if tel:
-            for q in range(int(t0 * fps) + 1, int(t1 * fps) + 2):
-                z = tel["quadros"].get(str(q))
-                if not z:
-                    continue
-                for nome, caixa in z.items():
-                    inter = intersecao(cx, caixa)
-                    if caixa and inter > 0.08 * (caixa[2] - caixa[0]) * (caixa[3] - caixa[1]):
-                        problemas.append(f"{q / fps:.2f}s: legenda cobre {nome} ({inter} px²)")
-                        break
-    # evita repetir o mesmo aviso em todos os quadros de um evento
-    vistos, unicos = set(), []
-    for pb in problemas:
-        k = pb.split(":", 1)[1]
-        if k not in vistos:
-            vistos.add(k)
-            unicos.append(pb)
+    unicos, caixas = conferir_legendas(ass, tel, largura, altura, fps, faixa_segura, margem_x)
     it["legendas"] = {"ok": not unicos, "eventos": len(evs), "blocos_medidos": len(caixas), "problemas": unicos[:30],
                       "faixa_segura": faixa_segura, "zonas_protegidas": bool(tel), "caixas": caixas}
     if recursos and pasta:

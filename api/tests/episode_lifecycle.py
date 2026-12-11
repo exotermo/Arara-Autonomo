@@ -228,7 +228,18 @@ def scenario_expiry_and_production_failure():
     assert view['state'] == 'PRODUCTION_FAILED' and view['videoApprovalId'] is None and view['projectStatus'] == 'SCRIPT_APPROVED'
     [alerta] = mensagem(f'produção do pacote {kid2[:8]}')
     assert 'PRODUCTION_FAILED' in alerta['text'] and 'VERIFICACAO_REPROVADA' in alerta['text']
-    print('OK: aprovação VIDEO vence → APROVAR atrasado ignorado → renovação reenvia a prévia; produção falhou → aviso no WhatsApp')
+    # Reabrir a produção reprovada: a cena volta ao gateway com o motivo para o Claude corrigir.
+    status, reaberto = S.api(f'/api/v1/production-packages/{kid2}/scene-retry', {})
+    assert status == 200 and reaberto['sceneStatus'] == 'NEEDS_SCENE', reaberto
+    view = S.api(f'/api/v1/production-packages/{kid2}')[1]
+    assert view['state'] == 'AVAILABLE' and view['sceneSha256'] is None and view['sceneLastError'].startswith('PRODUCAO_REPROVADA')
+    assert G.ciclo(cliente(), args_gateway(), print) == 'pronta'
+    anterior = RAIZ / f'experimentos/roteiros/{tid2}/falha_anterior.md'
+    assert 'VERIFICACAO_REPROVADA' in anterior.read_text()
+    produzir(kid2)
+    assert S.api(f'/api/v1/production-packages/{kid2}')[1]['projectStatus'] == 'WAITING_VIDEO_APPROVAL'
+    assert S.api(f'/api/v1/production-packages/{kid2}/scene-retry', {})[0] == 409
+    print('OK: aprovação VIDEO vence → APROVAR atrasado ignorado → renovação reenvia a prévia; produção falhou → aviso no WhatsApp → reabertura com o motivo → nova cena → prévia')
 
 
 def main():

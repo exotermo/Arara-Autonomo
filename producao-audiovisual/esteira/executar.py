@@ -179,7 +179,19 @@ def main():
                         f"scale=240:-1,tile={min(6, len(qs))}x{(len(qs) + 5) // 6}", "-frames:v", "1", str(folha)],
                        check=True)
         ex.artefato("folha_teste", folha, "image/png")
-        return {"quadros": qs}
+        # Legenda x rosto/produto já no teste (a verificação final reprova o mesmo caso depois de ~13 min de render).
+        tel_teste = saida / "telemetria_teste.json"
+        blender(cena, ["--palavras", str(palavras_json), "--atraso", str(v["atraso"]), "--cauda", str(v["cauda"]),
+                       "--res", str(v["resolucao"][0]), "--no-render", "--telemetria", str(tel_teste)], env)
+        det = {"quadros": qs}
+        if ass.exists() and tel_teste.exists():
+            problemas, _ = m_verificar.conferir_legendas(ass, json.loads(tel_teste.read_text()), v["resolucao"][0],
+                                                         v["resolucao"][1], v["fps"])
+            det["legendas_problemas"] = problemas[:20]
+            if problemas:
+                raise m_pacote.ErroPacote("LEGENDA_COBRE_ZONA", "; ".join(problemas[:8]) +
+                                          " (afaste rosto e produto da faixa da legenda, 58% a 88% da altura)")
+        return det
 
     def e_render():
         total, _ = duracao()
@@ -234,7 +246,8 @@ def main():
             ex.res["metadados"]["previa_bytes"] = previa_mp4.stat().st_size
         if not rel["aprovado"]:
             falhas = [k for k, x in it.items() if x.get("ok") is False]
-            raise m_pacote.ErroPacote("VERIFICACAO_REPROVADA", ", ".join(falhas))
+            detalhes = [f"{k}: " + "; ".join(it[k].get("problemas", [])[:5]) for k in falhas if it[k].get("problemas")]
+            raise m_pacote.ErroPacote("VERIFICACAO_REPROVADA", ", ".join(falhas) + (" — " + " | ".join(detalhes) if detalhes else ""))
         return {"aprovado": rel["aprovado"], "itens": {k: x.get("ok") for k, x in it.items()}}
 
     fns = {"narracao": e_narracao, "trilha": e_trilha, "legendas": e_legendas, "teste": e_teste, "render": e_render,

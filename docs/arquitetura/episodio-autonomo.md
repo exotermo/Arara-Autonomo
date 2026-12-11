@@ -103,6 +103,22 @@ Para rodar continuamente, há duas unidades `systemd --user`, documentadas e **n
 - **Unitários:** `producao-audiovisual/testes/test_gateway.py` (caminho, preparo, permissões, conferência do repositório), `test_esteira.py` (prévia, ducking) e `test_worker.py` (envio e reenvio da prévia, música fora de `experimentos/`); no Java, `VideoNotificationTest`.
 - **Real, sem registrar nada:** o modelo de cena rodou no Blender com o roteiro pendente do piloto. A folha de teste saiu com o banheiro, o boneco, as reações e o produto em destaque.
 
+## Produção reprovada e reabertura
+
+- O `--teste` já confere se a legenda cobre o rosto ou o produto (`LEGENDA_COBRE_ZONA`), usando a telemetria sem render, em cerca de 1 min no total. Antes, isso só aparecia na verificação final, depois de uns 13 min de render.
+- Um `/result` `falhou` avisa o operador. `POST /production-packages/{id}/scene-retry` também reabre um pacote `PRODUCTION_FAILED`: a cena volta a `NEEDS_SCENE` com o motivo (código e mensagem da verificação). O gateway grava esse motivo em `falha_anterior.md`, e o Claude o corrige antes de qualquer outra mudança. O roteiro aprovado não muda, e a reabertura só vale enquanto a aprovação dele estiver no prazo.
+
+## Teste real (11/12/2026, piloto "organizador de cabos")
+
+1. O roteiro foi APROVADO pelo WhatsApp às 13:56:24 UTC.
+2. O Claude real escreveu a cena em 273 s (29 turnos).
+3. O render completo levou 761 s e a verificação reprovou: a legenda cobria o produto entre 5,5 e 6,8 s. O aviso chegou pelo WhatsApp.
+4. Depois das correções acima, o pacote foi reaberto. O Claude subiu o produto para fora da faixa da legenda em 249 s (20 turnos).
+5. O render e a verificação passaram. A prévia de 1,3 MB chegou ao WhatsApp como vídeo.
+6. O vídeo foi APROVADO às 14:41:22 UTC, e o projeto ficou em `VIDEO_APPROVED`.
+
+O `claude -p` usa o login do Claude Code, que hoje é a assinatura Pro. O `total_cost_usd` (US$ 1,37 e US$ 0,63) é só uma estimativa: não há cobrança por uso, mas cada cena consome o limite do plano.
+
 ## Limitações
 
 - O custo por cena depende do Claude: o limite é de 60 turnos e 45 min, com até 2 tentativas.

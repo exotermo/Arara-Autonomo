@@ -137,15 +137,28 @@ class ProductionController {
             "⚠️ Arara: a cena do pacote "+id.toString().substring(0,8)+" falhou "+attempts+" vezes ("+request.code()+"). O vídeo não sai até a cena ser reaberta (scene-retry) ou escrita à mão.");
         return Map.of("id",id,"sceneAttempts",attempts,"final",last);
     }
-    /** Reabre o pacote para o gateway depois de uma intervenção manual. */
+    /**
+     * Reabre o pacote para o gateway: depois de 2 falhas de cena, ou depois de uma produção reprovada
+     * (PRODUCTION_FAILED), quando a cena volta a NEEDS_SCENE com o motivo da reprovação para o Claude corrigir.
+     * O roteiro aprovado continua o mesmo; vale só enquanto a aprovação do roteiro estiver no prazo.
+     */
     @PostMapping("/production-packages/{id}/scene-retry")
     Map<String,Object> sceneRetry(@PathVariable UUID id) {
         lock(id);
-        var row=db.queryForMap("SELECT project_id,scene_status,state FROM production_package WHERE id=?",id);
-        if(!"NEEDS_SCENE".equals(row.get("scene_status")) || !"AVAILABLE".equals(row.get("state"))) throw conflict();
-        db.update("UPDATE production_package SET scene_attempts=0 WHERE id=?",id);
-        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'SCENE_RETRY')",row.get("project_id"));
-        return Map.of("id",id,"sceneAttempts",0);
+        var row=db.queryForMap("SELECT project_id,scene_status,state,(SELECT string_agg(coalesce(e->>'codigo','?')||': '||left(coalesce(e->>'mensagem',''),900),' | ') FROM jsonb_array_elements(coalesce(result->'erros','[]'::jsonb)) e) AS erros FROM production_package WHERE id=?",id);
+        if("NEEDS_SCENE".equals(row.get("scene_status")) && "AVAILABLE".equals(row.get("state"))) {
+            db.update("UPDATE production_package SET scene_attempts=0 WHERE id=?",id);
+            db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'SCENE_RETRY')",row.get("project_id"));
+            return Map.of("id",id,"sceneAttempts",0,"sceneStatus","NEEDS_SCENE");
+        }
+        if(!"PRODUCTION_FAILED".equals(row.get("state")) || db.queryForList("SELECT k.id"+FROM_APPROVED+" AND k.id=?",id).isEmpty()) throw conflict();
+        String motivo="PRODUCAO_REPROVADA: "+String.valueOf(row.get("erros"));
+        db.update("""
+            UPDATE production_package SET state='AVAILABLE',scene_status='NEEDS_SCENE',scene_sha256=NULL,scene_ready_at=NULL,
+              scene_attempts=0,scene_last_error=?,lease_id=NULL,lease_until=NULL,worker_id=NULL,claim_key=NULL,result_key=NULL WHERE id=?""",
+            motivo.substring(0,Math.min(2000,motivo.length())),id);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'SCENE_REOPENED')",row.get("project_id"));
+        return Map.of("id",id,"sceneAttempts",0,"sceneStatus","NEEDS_SCENE");
     }
     /** Aviso de texto ao operador pelo Pombo, enfileirado na mesma transação (outbox). */
     static void alert(JdbcTemplate db,String dedupe,UUID project,String text) {
@@ -216,7 +229,7 @@ class ProductionController {
             for(var e:body.path("erros")) if(codes.size()<3) codes.add(e.path("codigo").asText("?"));
             db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",project,next);
             alert(db,"production:"+id+":"+key,project,"⚠️ Arara: a produção do pacote "+id.toString().substring(0,8)+" terminou como "+next+
-                (codes.isEmpty()?".":" ("+String.join(", ",codes)+")."));
+                (codes.isEmpty()?".":" ("+String.join(", ",codes)+").")+" Para o Claude refazer a cena com esse motivo: POST /production-packages/"+id+"/scene-retry.");
         }
         return Map.of("id",id,"status",next);
     }

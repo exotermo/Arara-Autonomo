@@ -39,6 +39,13 @@ pelo operador pelo WhatsApp. O texto da narração, o apelido e o cenário **nã
    `folha_teste.png` indicada no pedido: boneco dentro do quadro, sem atravessar móveis, produto visível no
    destaque. Corrija e repita se precisar (cada teste leva ~40 s).
 
+## Reprovações
+
+- O `--teste` reprova com `LEGENDA_COBRE_ZONA` quando a legenda (faixa de 58% a 88% da altura) cobre o rosto ou o
+  produto. Mantenha o produto acima do peito ou longe do centro inferior nos planos `medio`/`close`, ou use o `geral`.
+- `falha_anterior.md` (se existir) traz o motivo da tentativa ou da produção anterior: corrija antes de qualquer outra
+  mudança.
+
 ## Ao terminar
 
 Responda em poucas linhas: o que cada beat mostra e qualquer limitação. Não registre nada na API: o gateway faz isso.
