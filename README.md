@@ -2,27 +2,62 @@
 
 Plataforma em desenvolvimento para pesquisar tendências relacionadas a compras e produzir conteúdo original, útil e divertido, com decisões humanas pelo WhatsApp. O objetivo é conectar pesquisa, produtos afiliados, criação e publicação em um fluxo rastreável.
 
-> **Status: protótipo em desenvolvimento.** Pesquisa, análise local, API e partes das aprovações já foram testadas. Em 10/12/2026, uma resposta na conversa do operador consigo mesmo aprovou o tema “organizar cabos da mesa”. A API registrou a decisão no PostgreSQL. O piloto também confirmou a decisão de produto pelo WhatsApp. A verificação do anúncio direto na Shopee permanece pendente.
+> **Atualizado em 11/12/2026, até o marco 045.** O piloto já percorreu aprovação de roteiro pelo WhatsApp, criação da cena pelo Claude, renderização, conferência automática, aprovação da prévia e entrega do vídeo final pelo Pombo. A próxima entrega é validar o link afiliado na conta Shopee e concluir a publicação em uma plataforma.
 
-## Avanço do projeto
+## Checklist de entregas concluídas
 
-Legenda: ✅ implementado no escopo descrito · 🟡 parcial / validação pendente · ⬜ planejado. Os símbolos não representam percentual de conclusão.
+- [x] ✅ API Java 21 e PostgreSQL em Docker, com migrações, autenticação local e reinício configurado.
+- [x] ✅ Pesquisa pública com YouTube e Google Trends, filtro de compras e evidências rastreáveis.
+- [x] ✅ Lumi 4B local em CPU para análise estruturada e geração de propostas de roteiro.
+- [x] ✅ Aprovação real de tema e produto pelo WhatsApp via Pombo.
+- [x] ✅ Substituição de produto com histórico preservado e nova aprovação.
+- [x] ✅ Verificador de ofertas com Playwright e Lumi, incluindo saída para revisão manual.
+- [x] ✅ Conector de conversão afiliada com perfil separado e testes em formulário fictício.
+- [x] ✅ Agente de roteiro com validação, versionamento e encaminhamento para aprovação.
+- [x] ✅ API de produção com reserva, heartbeat, recuperação e resultado idempotente.
+- [x] ✅ Worker audiovisual executado contra a API Java, com artefatos e hashes conferidos.
+- [x] ✅ Gateway para o Claude preparar a cena a partir do roteiro aprovado.
+- [x] ✅ Blender, Kokoro Santa, legendas sincronizadas e verificação de rosto/produto no enquadramento.
+- [x] ✅ Prévia enviada como vídeo pelo WhatsApp e aprovação real do piloto.
+- [x] ✅ Entrega do vídeo final aprovado pelo Pombo.
 
-| Frente | Situação | O que já existe | Próximo passo |
-|---|---|---|---|
-| Fundação e infraestrutura | 🟡 | Gitflow, commits e tags assinados, Java 21, Docker, PostgreSQL e ferramentas KVM instaladas | Validar operação após reinício, backups do Arara e criar VM posteriormente |
-| Pesquisa de tendências | 🟡 | Google Trends RSS e YouTube testados; GA4 consultado; filtros e evidências rastreáveis | Agendamento, cotas, retenção e avaliação de qualidade |
-| IA local | 🟡 | Lumi 4B em CPU, análise estruturada e testes exploratórios | Ampliar avaliação e confirmar direitos comerciais |
-| API e fila | 🟡 | Java/PostgreSQL, estados iniciais, auditoria, idempotência e fila de notificação | Observabilidade, recuperação e endurecimento operacional |
-| Aprovação pelo Pombo | 🟡 | Envio, resposta pelo WhatsApp e transições reais para `TOPIC_APPROVED` e `PRODUCT_APPROVED` | Validar link, roteiro e rejeição pelo WhatsApp |
-| Produtos e afiliados | 🟡 | Decisão de produto validada no piloto. Cadastro de link testado com simulador | Conta Shopee aprovada, pesquisa autorizada e validação de produto/link |
-| Aprovação de roteiro | ✅ | Após a aprovação do link, a API versiona o pacote e solicita revisão da narração exata pelo Pombo. Fluxo testado com simulador | Validar uma decisão real pelo WhatsApp |
-| Produção audiovisual | 🟡 | Esteira local do Claude com Blender, Kokoro e legendas. Worker executado contra a API Java com PostgreSQL descartável, três heartbeats e seis hashes conferidos | Validar roteiro pelo WhatsApp e revisar o vídeo final |
-| Revisão do vídeo | ⬜ | Formato de resultado com caminhos locais, metadados e hashes | Disponibilizar o vídeo ao operador e registrar a decisão via Pombo |
-| Publicação e comunidade | ⬜ | Fluxo e aprovações planejados | Adaptadores, publicação por destino, comentários e testes reais |
-| Operação e segurança | 🟡 | Túneis Cloudflare separados e Compose com reinício configurado | Validar migração e reinício no Fedora, VM isolada, monitoração e restauração do Arara |
+Os itens verdes confirmam o escopo descrito. Os testes do conversor afiliado usaram um formulário fictício. A aplicação na conta Shopee real segue no checklist abaixo. O relato do piloto audiovisual e os limites de cada etapa estão no [guia do episódio autônomo](docs/arquitetura/episodio-autonomo.md).
 
-O projeto **não garante renda** nem calcula vendas ou comissões a partir das tendências. A criação, alteração e renderização de vídeos e animações são exclusivas do Claude; o Codex pode trabalhar em infraestrutura, orientações e áudio independente, conforme [AGENTS.md](AGENTS.md).
+## Avanço por frente
+
+| Frente | Entrega realizada | O que falta |
+|---|---|---|
+| API, banco e fila | ✅ Estados, auditoria, idempotência, migrações e Docker | Monitoramento, reconciliação de entregas e restauração do Arara |
+| Pesquisa | ✅ YouTube, Trends, filtros e submissão de evidências | Agenda automática, cotas, retenção e avaliação de qualidade |
+| Lumi local | ✅ Análise e propostas estruturadas de roteiro | Melhorar qualidade editorial e confirmar uso comercial |
+| Aprovações pelo Pombo | ✅ Tema, produto, roteiro e vídeo exercitados no piloto | Completar testes reais de rejeição, vencimento e retomada |
+| Verificação de produto | ✅ Leitura automatizada e revisão manual quando faltam evidências | Validar leitura positiva de uma oferta real da Shopee |
+| Link afiliado Shopee | ✅ Conector Playwright e vínculo com o produto e sua versão | Conta aprovada, seletores reais, conversão e atribuição conferidas |
+| Agente de roteiro | ✅ Tarefa, geração com Lumi, validação e aprovação humana | Refinar os roteiros conforme avaliação do operador |
+| Cena e produção | ✅ Claude, acervo, Blender, voz, legendas e recuperação após falha | Ampliar testes com novos produtos e reduzir tempo de produção |
+| Revisão e entrega final | ✅ Prévia, aprovação e entrega do MP4 pelo WhatsApp | Refinar o ciclo de ajustes após rejeição |
+| Publicação | ⬜ Fluxo planejado | Metadados, thumbnail, aprovação por destino, upload e confirmação |
+| Comunidade e métricas | ⬜ Fluxo planejado | Comentários, respostas aprovadas, cliques, comissões e custos |
+| VM e operação contínua | 🟡 Ferramentas instaladas e túneis configurados | Criar VM, validar isolamento, backups e operação após reinício |
+
+## Próximos passos do piloto
+
+- [ ] Confirmar acesso e aprovação da conta no Portal de Afiliados Shopee.
+- [ ] Conferir o anúncio, a variante e a disponibilidade na conta.
+- [ ] Validar os campos do portal e converter uma URL com o conector Playwright.
+- [ ] Conferir destino e atribuição do link à conta e aprová-lo pelo Pombo.
+- [ ] Preparar título, descrição, thumbnail e identificação de publicidade para um destino.
+- [ ] Aprovar o pacote de publicação e publicar em uma plataforma.
+- [ ] Registrar URL e identificador da publicação e conferir o resultado.
+
+## Resultado do piloto audiovisual
+
+Em 11/12/2026, o roteiro do piloto foi aprovado pelo WhatsApp. O Claude gerou a cena e a primeira renderização identificou uma sobreposição entre legenda e produto. O pacote foi reaberto, a cena foi corrigida e a nova conferência passou. A prévia de 1,3 MB foi aprovada, o projeto chegou a `VIDEO_APPROVED` e o Pombo aceitou a entrega do vídeo final de 4,96 MB em 720×1280.
+
+Esse percurso está registrado no [guia do episódio autônomo](docs/arquitetura/episodio-autonomo.md). A entrega ao WhatsApp conclui a revisão do vídeo. A publicação nas plataformas compõe a próxima etapa.
+
+A criação, alteração e renderização de vídeos e animações ficam a cargo do Claude, conforme [AGENTS.md](AGENTS.md). O orçamento informado para GPT/Codex e Claude é de R$ 200/mês. O projeto acompanha a construção do fluxo e ainda precisa validar a geração de receita.
+
 
 ## Como o fluxo deve funcionar
 
@@ -50,7 +85,7 @@ docker compose -p arara-dev --profile callback ps
 curl -sS http://127.0.0.1:8085/healthz
 ```
 
-O perfil `callback` inicia o proxy local. A API, o banco e o proxy usam reinício automático quando o Docker inicia; o túnel Cloudflare do Fedora é gerenciado separadamente. Não use `down -v` no ambiente com dados que deseja preservar. A V6 pode encurtar prazos de solicitações antigas pendentes. Verifique backup antes de aplicar migrações em dados importantes. A mudança para Docker e o reinício completo do computador ainda precisam ser confirmados no ambiente do usuário.
+O perfil `callback` inicia o proxy local. A API, o banco e o proxy usam reinício automático quando o Docker inicia; o túnel Cloudflare do Fedora é gerenciado separadamente. Não use `down -v` no ambiente com dados que deseja preservar. A V6 pode encurtar prazos de solicitações antigas pendentes. Verifique backup antes de aplicar migrações em dados importantes. A API Docker foi usada nos testes reais do piloto. A retomada de todo o fluxo após reiniciar o computador ainda precisa ser validada.
 
 ```bash
 # Acompanhar a API
@@ -76,7 +111,18 @@ Segredos não devem ser adicionados ao Git nem compartilhados em mensagens. Vari
 
 ## Marcos e documentação
 
-O marco **036** registra a aprovação real de tema pelo WhatsApp. O marco **028** registra o estado local das notificações. Os marcos **029 e 030**, na branch `feature/producao-audiovisual`, entregam a esteira e o worker. O marco **031**, na branch `feature/worker-pesquisa`, entrega os endpoints de aprovação, reserva e resultado. Consulte o [histórico de marcos](docs/arquitetura/marcos.md) para escopo e validação de cada etapa.
+| Marcos recentes | Entrega |
+|---|---|
+| 036 e 038 | Aprovações reais de tema e produto |
+| 039 | Verificação do anúncio com Playwright e Lumi |
+| 040 | Worker audiovisual integrado à API Java |
+| 041 | Substituição de produto com histórico |
+| 042 | Agente de roteiro |
+| 043 | Conector de conversão afiliada Shopee |
+| 044 | Do roteiro aprovado à prévia no WhatsApp |
+| 045 | Entrega do vídeo final aprovado |
+
+O [histórico de marcos](docs/arquitetura/marcos.md) registra o percurso anterior. Os guias específicos descrevem a implementação recente e seus testes.
 
 - [Planejamento, checklist e testes](docs/arquitetura/planejamento.md)
 - [Fase 0 e ambiente](docs/arquitetura/fase-0.md)
@@ -85,7 +131,11 @@ O marco **036** registra a aprovação real de tema pelo WhatsApp. O marco **028
 - [Modelo Lumi local](docs/arquitetura/lumi.md)
 - [Pesquisa de afiliados](docs/arquitetura/pesquisa-afiliados.md)
 - [Políticas YouTube e licença Lumi](docs/arquitetura/revisao-youtube-lumi.md)
+- [Agente de roteiro](docs/arquitetura/agente-roteiro.md)
+- [Episódio autônomo e entrega final](docs/arquitetura/episodio-autonomo.md)
+- [Produção audiovisual](producao-audiovisual/README.md)
+- [Conector de afiliados](worker-pesquisa/README.md#conversão-assistida-de-link-afiliado-shopee)
 - [Prompt mestre visual](PROMPT_MESTRE.md)
 - [Gitflow e assinatura](docs/arquitetura/gitflow.md)
 
-O orçamento informado para GPT/Codex e Claude é de R$ 200/mês; gastos adicionais, APIs e uso comercial devem ser avaliados separadamente. Direitos de conteúdo de terceiros, regras das plataformas e elegibilidade dos programas afiliados precisam ser verificados antes do uso.
+Direitos de conteúdo de terceiros, regras das plataformas e elegibilidade dos programas afiliados precisam ser verificados antes do uso.
