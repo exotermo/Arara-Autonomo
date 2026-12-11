@@ -21,4 +21,15 @@ class VideoNotificationTest {
         assertFalse(text.matches("(?s).*(APROVAR|REJEITAR) [0-9a-f-]{36}.*"));
         assertTrue(PomboNotificationWorker.videoText(pkg,3,null).contains("Música"));
     }
+    @Test void finalDeliveryNamesThePathAndNeverAsksForDecision() throws Exception {
+        var mapper=new ObjectMapper();
+        var pkg=mapper.readTree("{\"roteiro\":{\"titulo\":\"Cabos em fuga\"}}");
+        var meta=mapper.readTree("{\"duracao_s\":15.68,\"resolucao\":[720,1280]}");
+        String text=PomboNotificationWorker.finalText(pkg,3,meta,"/home/x/arara-producao/p-v3/saida/p.mp4",true,4_957_943);
+        assertTrue(text.startsWith("✅ Vídeo final aprovado (v3): Cabos em fuga"));
+        assertTrue(text.contains("720×1280 · 15.7 s · 5.0 MB"));
+        assertTrue(text.contains("original fica em: /home/x/arara-producao/p-v3/saida/p.mp4"));
+        assertFalse(text.contains("APROVAR") || text.contains("REJEITAR"));
+        assertTrue(PomboNotificationWorker.finalText(pkg,3,null,"/x.mp4",false,20_000_000).contains("Grande demais"));
+    }
 }

@@ -98,7 +98,7 @@ Para substituir o candidato aprovado antes de cadastrar o link, envie os dados d
 
 ## Episódio autônomo (V11)
 
-Com o roteiro aprovado, o gateway de cena chama o Claude (`claude -p`, permissões fechadas) para escrever a cena e registra o hash. O worker audiovisual renderiza e envia a prévia em `PUT /api/v1/production-packages/{id}/preview`. A API abre o pedido `VIDEO` e o Pombo manda a prévia mp4 pelo WhatsApp. Falhas da cena (`scene-failure`, `scene-retry`) e da produção avisam o operador (`NOTIFY_ALERT`). Fluxo, permissões e testes (`python3 api/tests/episode_lifecycle.py`) estão em [episódio autônomo](../docs/arquitetura/episodio-autonomo.md). A V11 é aditiva.
+Com o roteiro aprovado, o gateway de cena chama o Claude (`claude -p`, permissões fechadas) para escrever a cena e registra o hash. O worker audiovisual renderiza e envia a prévia em `PUT /api/v1/production-packages/{id}/preview`. A API abre o pedido `VIDEO` e o Pombo manda a prévia mp4 pelo WhatsApp. Falhas da cena (`scene-failure`, `scene-retry`) e da produção avisam o operador (`NOTIFY_ALERT`). Fluxo, permissões e testes (`python3 api/tests/episode_lifecycle.py`) estão em [episódio autônomo](../docs/arquitetura/episodio-autonomo.md). A V11 é aditiva. A V12 (`package_final`) entrega o vídeo final aprovado pelo WhatsApp: listagem `status=DELIVERY`, `PUT …/final` e `POST …/final-local`.
 
 ## Contexto de afiliado
 

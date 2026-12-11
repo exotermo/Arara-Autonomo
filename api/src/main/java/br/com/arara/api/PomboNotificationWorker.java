@@ -40,8 +40,8 @@ class PomboNotificationWorker {
     }
     @Scheduled(fixedDelayString="${ARARA_POMBO_POLL_MS:5000}")
     void poll() {
-        db.update("UPDATE job SET status='FAILED' WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT') AND attempts>=5 AND ((status='LEASED' AND lease_until<now()) OR status='READY')");
-        var jobs=db.queryForList("UPDATE job SET status='LEASED',attempts=attempts+1,lease_until=now()+interval '180 seconds' WHERE id=(SELECT id FROM job WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT') AND attempts<5 AND ((status='READY' AND available_at<=now()) OR (status='LEASED' AND lease_until<now())) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,attempts,kind,payload->>'approval_id' AS approval_id,payload->>'text' AS alert_text");
+        db.update("UPDATE job SET status='FAILED' WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts>=5 AND ((status='LEASED' AND lease_until<now()) OR status='READY')");
+        var jobs=db.queryForList("UPDATE job SET status='LEASED',attempts=attempts+1,lease_until=now()+interval '180 seconds' WHERE id=(SELECT id FROM job WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts<5 AND ((status='READY' AND available_at<=now()) OR (status='LEASED' AND lease_until<now())) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,attempts,kind,payload->>'approval_id' AS approval_id,payload->>'text' AS alert_text,payload->>'package_id' AS package_id");
         if (jobs.isEmpty()) return;
         var job=jobs.getFirst(); UUID id=(UUID)job.get("id"); int attempt=((Number)job.get("attempts")).intValue(); String approvalId=(String)job.get("approval_id");
         try {
@@ -49,6 +49,17 @@ class PomboNotificationWorker {
                 String text=(String)job.get("alert_text");
                 if (text==null || text.isBlank()) { finish(id,attempt,"FAILED"); return; }
                 complete(id,attempt,send(cut(text,1500),"arara-alert-"+id,null));
+                return;
+            }
+            if ("NOTIFY_FINAL".equals(job.get("kind"))) {
+                var fin=db.queryForList("SELECT f.sha256,f.bytes,f.content,f.local_path,k.version,k.package::text AS package,k.result->'metadados' AS meta FROM package_final f JOIN production_package k ON k.id=f.package_id WHERE f.package_id=?::uuid",(String)job.get("package_id"));
+                if (fin.isEmpty()) { finish(id,attempt,"FAILED"); return; }
+                var f=fin.getFirst();
+                String text=finalText(mapper.readTree((String)f.get("package")),(Integer)f.get("version"),
+                    f.get("meta")==null?null:mapper.readTree(f.get("meta").toString()),(String)f.get("local_path"),f.get("content")!=null,((Number)f.get("bytes")).longValue());
+                Map<String,Object> anexo=f.get("content")==null?null:Map.of("filename","video-final-v"+f.get("version")+".mp4","contentType","video/mp4",
+                    "contentBase64",Base64.getEncoder().encodeToString((byte[])f.get("content")));
+                complete(id,attempt,send(text,"arara-final-"+job.get("package_id"),anexo));
                 return;
             }
             var rows=db.queryForList("SELECT a.kind,a.expires_at,a.project_id,a.project_version,p.topic,c.name,c.product_url,c.price_text,c.availability_text,c.source_url,l.url AS affiliate_url FROM approval_request a JOIN content_project p ON p.id=a.project_id LEFT JOIN product_candidate c ON c.project_id=p.id AND c.superseded_approval_id IS NULL LEFT JOIN affiliate_link l ON l.project_id=p.id WHERE a.id=?::uuid AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' END",approvalId);
@@ -114,6 +125,18 @@ class PomboNotificationWorker {
     // Repetir a chave idempotente recupera a mesma mensagem após uma falha.
     private void complete(UUID id,int attempt,UUID messageId) {
         db.update("UPDATE job SET status='DONE',pombo_message_id=?,lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",messageId,id,attempt);
+    }
+    /** Entrega do vídeo aprovado: vai sem pedido de decisão; a qualidade original fica no arquivo local. */
+    static String finalText(com.fasterxml.jackson.databind.JsonNode pkg,int version,com.fasterxml.jackson.databind.JsonNode meta,String path,boolean attached,long bytes) {
+        var out=new StringBuilder("✅ Vídeo final aprovado (v").append(version).append(")");
+        String title=pkg.at("/roteiro/titulo").asText("");
+        if (!title.isBlank()) out.append(": ").append(cut(title,120));
+        if (meta!=null && meta.path("resolucao").isArray()) out.append("\nResolução: ").append(meta.path("resolucao").get(0).asText()).append("×").append(meta.path("resolucao").get(1).asText());
+        if (meta!=null && meta.path("duracao_s").isNumber()) out.append(String.format(java.util.Locale.ROOT," · %.1f s",meta.path("duracao_s").asDouble()));
+        out.append(String.format(java.util.Locale.ROOT," · %.1f MB",bytes/1e6));
+        out.append(attached?"\nO WhatsApp recomprime o vídeo; o original fica em: ":"\nGrande demais para o WhatsApp; o arquivo está em: ").append(cut(path,300));
+        out.append("\nNada foi publicado.");
+        return out.toString();
     }
     /** Legenda da prévia: o que está sendo aprovado é o vídeo final desta versão; a prévia é só reduzida. */
     static String videoText(com.fasterxml.jackson.databind.JsonNode pkg,int version,com.fasterxml.jackson.databind.JsonNode meta) {

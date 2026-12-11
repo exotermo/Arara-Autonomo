@@ -44,7 +44,10 @@ previa = s / "previa.mp4"; previa.write_bytes(b"mp4 de mentira " * 100)
 (s / "resultado.json").write_text(json.dumps({"versao_contrato": "0.2", "pacote_id": pk["id"],
     "pacote_versao": pk["versao"], "status": "concluido", "etapas": [], "erros": [],
     "artefatos": {"previa": {"caminho": str(previa), "tipo": "video/mp4", "bytes": previa.stat().st_size,
-                             "sha256": hashlib.sha256(previa.read_bytes()).hexdigest()}}}))
+                             "sha256": hashlib.sha256(previa.read_bytes()).hexdigest()},
+                  "video": {"caminho": str(s / "final.mp4"), "tipo": "video/mp4", "bytes": 11,
+                            "sha256": hashlib.sha256(b"video final").hexdigest()}}}))
+(s / "final.mp4").write_bytes(b"video final")
 """
 ESTEIRA_QUEBRA = "import sys; print('explodiu de propósito'); sys.exit(3)\n"
 
@@ -193,6 +196,21 @@ class Worker(unittest.TestCase):
         pk["audio"] = {"musica": {"arquivo": "/etc/passwd"}}
         with self.assertRaisesRegex(ValueError, "MUSICA_FORA_DO_REPOSITORIO"):
             worker.preparar_pacote(pk, self.dir / "musica")
+
+    def test_video_aprovado_entrega_o_final(self):
+        self.esteira(ESTEIRA_CONCLUIDA)
+        pid = self.est.adicionar(pacote())
+        worker.ciclo(self.api, self.args(), self.log.append)
+        self.assertNotIn(pid, self.est.finais)                     # sem aprovação do vídeo, nada é entregue
+        self.est.pacotes[pid]["video_aprovado"] = True
+        worker.ciclo(self.api, self.args(), self.log.append)
+        dados, caminho = self.est.finais[pid]
+        self.assertEqual(dados, b"video final")
+        self.assertTrue(caminho.endswith("final.mp4"))
+        n = len([c for c in self.est.chamadas if c[0] == "PUT" and c[1].endswith("/final")])
+        worker.ciclo(self.api, self.args(), self.log.append)       # já entregue: a API não lista mais
+        self.assertEqual(len([c for c in self.est.chamadas if c[0] == "PUT" and c[1].endswith("/final")]), n)
+
 
 if __name__ == "__main__":
     unittest.main()

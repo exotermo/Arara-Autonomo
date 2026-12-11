@@ -167,7 +167,26 @@ def scenario_happy():
     assert S.api(route)[1]['videoApprovalStatus'] == 'APPROVED'
     eventos = S.sql(f"SELECT string_agg(event_type, ',' ORDER BY id) FROM audit_event WHERE project_id='{pid}'")
     assert eventos.endswith('SCRIPT_APPROVED,SCENE_READY,VIDEO_APPROVAL_REQUESTED,VIDEO_APPROVED'), eventos
-    print('OK: roteiro aprovado → Claude (simulado) escreve a cena → gateway confere e registra → worker → prévia mp4 no WhatsApp → APROVAR → VIDEO_APPROVED')
+    # Entrega: o worker manda o vídeo final aprovado e o Pombo o entrega, sem pedido de decisão.
+    assert [i['id'] for i in S.api('/api/v1/production-packages?status=DELIVERY')[1]['items']] == [kid]
+    log = []
+    assert W.ciclo(cliente(), args_worker(), log.append) is None, log
+    [final] = mensagem('Vídeo final aprovado')
+    assert base64.b64decode(final['attachments'][0]['contentBase64']) == b'video final'
+    assert 'APROVAR' not in final['text'] and 'final.mp4' in final['text']
+    for _ in range(50):
+        view = S.api(route)[1]
+        if view['deliveryStatus'] == 'DONE': break
+        time.sleep(.1)
+    assert view['deliveryStatus'] == 'DONE' and view['finalSha256'] == hashlib.sha256(b'video final').hexdigest()
+    assert not S.api('/api/v1/production-packages?status=DELIVERY')[1]['items']
+    try:
+        cliente().enviar_final(kid, b'outro arquivo', '/tmp/x.mp4'); raise AssertionError('outro final deveria dar 409')
+    except W.ErroApi as e:
+        assert e.status == 409
+    assert cliente().enviar_final(kid, b'video final', '/tmp/x.mp4')['replayed'] is True
+    assert S.count(f"SELECT count(*) FROM job WHERE dedupe_key='final:{kid}'") == 1
+    print('OK: roteiro aprovado → Claude (simulado) escreve a cena → gateway confere e registra → worker → prévia mp4 no WhatsApp → APROVAR → VIDEO_APPROVED → vídeo final entregue')
 
 
 def scenario_scene_failures_and_reject():
@@ -203,6 +222,11 @@ def scenario_scene_failures_and_reject():
     assert S.webhook('REJEITAR', approval) == 202 and S.project_status(pid) == 'VIDEO_REJECTED'
     view = S.api(route)[1]
     assert view['videoApprovalStatus'] == 'REJECTED' and view['state'] == 'PRODUCED'
+    assert kid not in [i['id'] for i in S.api('/api/v1/production-packages?status=DELIVERY')[1]['items']]
+    try:
+        cliente().enviar_final(kid, b'video final', '/tmp/x.mp4'); raise AssertionError('vídeo rejeitado não é entregue')
+    except W.ErroApi as e:
+        assert e.status == 409
     print('OK: Claude escreve fora da pasta → recusado; Claude falha → 2ª falha avisa no WhatsApp e para; reabertura; REJEITAR → VIDEO_REJECTED consultável')
 
 

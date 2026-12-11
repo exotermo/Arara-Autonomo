@@ -96,6 +96,23 @@ class Api:
                          tempo_limite=120)
 
 
+    def entregas(self, limite=10):
+        r = self._req("GET", f"/api/v1/production-packages?status=DELIVERY&limit={limite}")
+        return r.get("items", []) if isinstance(r, dict) else []
+
+    def enviar_final(self, pid, conteudo, caminho):
+        from urllib.parse import quote
+        return self._req("PUT", f"/api/v1/production-packages/{pid}/final?path={quote(caminho)}",
+                         binario=(conteudo, "video/mp4"), tempo_limite=180)
+
+    def final_local(self, pid, caminho, sha, tamanho):
+        return self._req("POST", f"/api/v1/production-packages/{pid}/final-local",
+                         {"path": caminho, "sha256": sha, "bytes": tamanho})
+
+
+FINAL_MAX_BYTES = 14_000_000   # limite da API e do anexo no Pombo
+
+
 def com_tentativas(fn, tentativas=4, espera=2.0, log=print):
     """Repete em erro de rede ou 5xx (com a mesma chave de idempotência); 4xx não se repete."""
     for n in range(1, tentativas + 1):
@@ -291,8 +308,42 @@ def pendentes_previa(api, trabalho, log=print):
             enviar_previa(api, pasta.name.rsplit("-v", 1)[0], pasta, resultado, log)   # pasta = <id na API>-v<versão>
 
 
+def entregar_finais(api, trabalho, log=print):
+    """Vídeo aprovado pelo operador: envia o arquivo final (mesmo SHA-256 do resultado) para a API mandar
+    pelo WhatsApp. Acima do limite, só o caminho vai no aviso. A API ignora repetição do mesmo arquivo."""
+    for item in com_tentativas(lambda: api.entregas(), log=log):
+        pid, versao = item["id"], item["version"]
+        res = Path(trabalho).expanduser() / f"{pid}-v{versao}" / "resultado_enviado.json"
+        if not res.exists():
+            log(f"{pid}: vídeo aprovado, mas o resultado não está nesta máquina; entrega fica para quem renderizou")
+            continue
+        art = (json.loads(res.read_text(encoding="utf-8")).get("artefatos") or {}).get("video")
+        caminho = Path(art["caminho"]) if art else None
+        if not caminho or not caminho.is_file():
+            log(f"{pid}: arquivo final não encontrado ({art and art.get('caminho')})")
+            continue
+        conteudo = caminho.read_bytes()
+        sha = hashlib.sha256(conteudo).hexdigest()
+        if sha != art["sha256"]:
+            log(f"{pid}: vídeo final mudou depois da aprovação; não entregue")
+            continue
+        try:
+            if len(conteudo) <= FINAL_MAX_BYTES:
+                r = com_tentativas(lambda: api.enviar_final(pid, conteudo, str(caminho)), log=log)
+            else:
+                r = com_tentativas(lambda: api.final_local(pid, str(caminho), sha, len(conteudo)), log=log)
+        except ErroApi as e:
+            log(f"{pid}: API recusou a entrega do vídeo final ({e.status})")
+            continue
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            log(f"{pid}: entrega do vídeo final adiada ({e})")
+            continue
+        log(f"{pid}: vídeo final enviado para entrega ({len(conteudo)} bytes, anexo={r.get('attached')})")
+
+
 def ciclo(api, args, log=print):
     pendentes_previa(api, args.trabalho, log)
+    entregar_finais(api, args.trabalho, log)
     itens = com_tentativas(lambda: api.aprovados(1), log=log)
     if not itens:
         log("nenhum pacote aprovado")

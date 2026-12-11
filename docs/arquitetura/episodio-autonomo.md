@@ -103,6 +103,15 @@ Para rodar continuamente, há duas unidades `systemd --user`, documentadas e **n
 - **Unitários:** `producao-audiovisual/testes/test_gateway.py` (caminho, preparo, permissões, conferência do repositório), `test_esteira.py` (prévia, ducking) e `test_worker.py` (envio e reenvio da prévia, música fora de `experimentos/`); no Java, `VideoNotificationTest`.
 - **Real, sem registrar nada:** o modelo de cena rodou no Blender com o roteiro pendente do piloto. A folha de teste saiu com o banheiro, o boneco, as reações e o produto em destaque.
 
+## Entrega do vídeo final (V12, marco 045)
+
+- Depois do `VIDEO_APPROVED`, o pacote aparece em `GET /production-packages?status=DELIVERY`.
+- O worker, no início de cada ciclo, envia o arquivo final com `PUT …/final?path=<caminho local>` (`video/mp4`, até 14 MB). O SHA-256 precisa ser igual ao do artefato `video` aprovado.
+- A API guarda o arquivo em `package_final` e enfileira `NOTIFY_FINAL`. O Pombo entrega o mp4 com a legenda "✅ Vídeo final aprovado", o caminho do original e "Nada foi publicado", sem pedido de decisão.
+- Acima de 14 MB, `POST …/final-local` manda só o aviso com o caminho.
+- O mesmo arquivo repetido é ignorado. Outro arquivo, vídeo rejeitado ou falha dá 409.
+- O WhatsApp recomprime o vídeo. A qualidade de publicação é a do arquivo local.
+
 ## Produção reprovada e reabertura
 
 - O `--teste` já confere se a legenda cobre o rosto ou o produto (`LEGENDA_COBRE_ZONA`), usando a telemetria sem render, em cerca de 1 min no total. Antes, isso só aparecia na verificação final, depois de uns 13 min de render.
@@ -116,6 +125,7 @@ Para rodar continuamente, há duas unidades `systemd --user`, documentadas e **n
 4. Depois das correções acima, o pacote foi reaberto. O Claude subiu o produto para fora da faixa da legenda em 249 s (20 turnos).
 5. O render e a verificação passaram. A prévia de 1,3 MB chegou ao WhatsApp como vídeo.
 6. O vídeo foi APROVADO às 14:41:22 UTC, e o projeto ficou em `VIDEO_APPROVED`.
+7. A entrega do vídeo final ainda não existia, e o operador notou que nada chegou. Depois da V12, o worker enviou o final (4,96 MB, 720×1280), e o Pombo aceitou a entrega (`NOTIFY_FINAL` DONE).
 
 O `claude -p` usa o login do Claude Code, que hoje é a assinatura Pro. O `total_cost_usd` (US$ 1,37 e US$ 0,63) é só uma estimativa: não há cobrança por uso, mas cada cena consome o limite do plano.
 

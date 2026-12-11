@@ -8,6 +8,7 @@ Implementa os endpoints propostos em contrato/CONTRATO.md §API com estado em me
   python3 producao-audiovisual/testes/api_falsa.py --porta 8095 --pacote experimentos/episodio-01-cabo-curto/pacote.json
 """
 import argparse
+import hashlib
 import json
 import threading
 import uuid
@@ -26,6 +27,7 @@ class Estado:
         self.falhar_result = 0     # quantas respostas 503 dar no /result antes de aceitar
         self.chamadas = []
         self.previas = {}          # id -> bytes
+        self.finais = {}           # id -> (bytes ou None, caminho)
         self.falhar_previa = 0     # quantas respostas 503 dar no /preview antes de aceitar
         self.trava = threading.Lock()
 
@@ -64,6 +66,11 @@ def criar_servidor(estado, porta=0):
                 return self._resp(404, {"error": "NOT_FOUND"})
             q = parse_qs(u.query)
             st = q.get("status", ["APPROVED"])[0]
+            if st == "DELIVERY":
+                with estado.trava:
+                    itens = [{"id": k, "version": v["version"], "status": "DELIVERY"} for k, v in estado.pacotes.items()
+                             if v.get("video_aprovado") and k not in estado.finais]
+                return self._resp(200, {"items": itens})
             lim = int(q.get("limit", ["10"])[0])
             with estado.trava:
                 itens = [{"id": k, "version": v["version"], "status": v["status"]}
@@ -125,10 +132,19 @@ def criar_servidor(estado, porta=0):
             if not self._auth():
                 return
             partes = u.path.strip("/").split("/")
-            if len(partes) != 5 or partes[4] != "preview" or self.headers.get("Content-Type") != "video/mp4":
+            if len(partes) != 5 or partes[4] not in ("preview", "final") or self.headers.get("Content-Type") != "video/mp4":
                 return self._resp(404, {"error": "NOT_FOUND"})
             pid = partes[3]
             dados = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if partes[4] == "final":
+                res = estado.resultados.get(pid) or {}
+                with estado.trava:
+                    if not estado.pacotes.get(pid, {}).get("video_aprovado") or \
+                            (res.get("artefatos") or {}).get("video", {}).get("sha256") != hashlib.sha256(dados).hexdigest():
+                        return self._resp(409, {"error": "CONFLICT"})
+                    replay = pid in estado.finais
+                    estado.finais[pid] = (dados, parse_qs(u.query).get("path", [""])[0])
+                return self._resp(200, {"id": pid, "replayed": replay, "attached": True})
             with estado.trava:
                 if estado.falhar_previa > 0:
                     estado.falhar_previa -= 1

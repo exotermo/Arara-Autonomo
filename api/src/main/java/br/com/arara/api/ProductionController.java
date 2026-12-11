@@ -69,7 +69,13 @@ class ProductionController {
             case "APPROVED" -> Map.of("items",db.queryForList("SELECT k.id,k.version,'APPROVED' AS status"+FROM_APPROVED+AVAILABLE+SCENE_READY+" ORDER BY a.decided_at,k.id LIMIT ?",limit));
             // Só o que o gateway de cena ainda deve tentar: pacotes com 2 falhas esperam reabertura manual (scene-retry).
             case "NEEDS_SCENE" -> Map.of("items",db.queryForList("SELECT k.id,k.version,k.project_id AS \"projectId\",'NEEDS_SCENE' AS status,k.package #>> '{visual,cena}' AS scene,k.scene_attempts AS \"sceneAttempts\""+FROM_APPROVED+" AND k.state='AVAILABLE' AND k.scene_status='NEEDS_SCENE' AND k.scene_attempts<"+MAX_SCENE_ATTEMPTS+" ORDER BY a.decided_at,k.id LIMIT ?",limit));
-            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"status deve ser APPROVED ou NEEDS_SCENE");
+            // DELIVERY: vídeo aprovado pelo operador cujo arquivo final o worker ainda não enviou para entrega.
+            case "DELIVERY" -> Map.of("items",db.queryForList("""
+                SELECT k.id,k.version,'DELIVERY' AS status FROM production_package k JOIN content_project p ON p.id=k.project_id
+                WHERE p.status='VIDEO_APPROVED' AND p.version=k.version AND k.state='PRODUCED'
+                  AND NOT EXISTS(SELECT 1 FROM package_final f WHERE f.package_id=k.id)
+                ORDER BY p.updated_at,k.id LIMIT ?""",limit));
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"status deve ser APPROVED, NEEDS_SCENE ou DELIVERY");
         };
     }
 
@@ -83,9 +89,12 @@ class ProductionController {
               k.scene_attempts,k.scene_last_error,v.sha256 AS preview_sha256,v.bytes AS preview_bytes,
               va.id AS video_approval_id,
               CASE WHEN va.status='PENDING' AND va.expires_at<=clock_timestamp() THEN 'EXPIRED' ELSE va.status END AS video_approval_status,
-              va.decided_at AS video_decided_at
+              va.decided_at AS video_decided_at,
+              f.sha256 AS final_sha256,f.bytes AS final_bytes,f.content IS NOT NULL AS final_attached,f.local_path AS final_path,
+              (SELECT j.status FROM job j WHERE j.dedupe_key='final:'||k.id::text) AS delivery_status
             FROM production_package k JOIN approval_request a ON a.id=k.approval_id JOIN content_project p ON p.id=k.project_id
             LEFT JOIN package_preview v ON v.package_id=k.id
+            LEFT JOIN package_final f ON f.package_id=k.id
             LEFT JOIN LATERAL (SELECT * FROM approval_request x WHERE x.project_id=k.project_id AND x.project_version=k.version AND x.kind='VIDEO'
               ORDER BY x.created_at DESC LIMIT 1) va ON true
             WHERE k.id=?""",id);
@@ -102,6 +111,9 @@ class ProductionController {
         out.put("previewSha256",row.get("preview_sha256")); out.put("previewBytes",row.get("preview_bytes"));
         out.put("videoApprovalId",row.get("video_approval_id")); out.put("videoApprovalStatus",row.get("video_approval_status"));
         out.put("videoDecidedAt",row.get("video_decided_at"));
+        out.put("finalSha256",row.get("final_sha256")); out.put("finalBytes",row.get("final_bytes"));
+        out.put("finalAttached",row.get("final_attached")); out.put("finalPath",row.get("final_path"));
+        out.put("deliveryStatus",row.get("delivery_status"));
         out.put("package",json.readTree((String)row.get("package")));
         return out;
     }
@@ -263,5 +275,39 @@ class ProductionController {
         db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))",UUID.randomUUID(),"approval:"+approval,approval,project);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'VIDEO_APPROVAL_REQUESTED')",project);
         return Map.of("id",id,"approvalId",approval,"previewSha256",sha,"replayed",false,"status","WAITING_VIDEO_APPROVAL");
+    }
+
+    /**
+     * Entrega do vídeo final aprovado: o worker envia o arquivo (mesmo SHA-256 do artefato "video" do resultado)
+     * e a API enfileira o envio pelo Pombo. Repetir o mesmo arquivo é seguro; outro arquivo é conflito.
+     */
+    @PutMapping(value="/production-packages/{id}/final",consumes="video/mp4")
+    Map<String,Object> finalVideo(@PathVariable UUID id,@RequestParam @Size(max=1000) String path,@RequestBody byte[] content) throws Exception {
+        require(content.length>0 && content.length<=MAX_PREVIEW_BYTES);
+        String sha=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(content));
+        return deliver(id,sha,content.length,content,path);
+    }
+    record FinalLocal(@NotBlank @Size(max=1000) String path,@NotBlank @Pattern(regexp="[a-f0-9]{64}") String sha256,@Min(1) long bytes) {}
+    /** Vídeo final grande demais para o WhatsApp: o operador recebe só o aviso com o caminho do arquivo. */
+    @PostMapping("/production-packages/{id}/final-local")
+    Map<String,Object> finalLocal(@PathVariable UUID id,@Valid @RequestBody FinalLocal request) {
+        return deliver(id,request.sha256(),request.bytes(),null,request.path());
+    }
+    private Map<String,Object> deliver(UUID id,String sha,long bytes,byte[] content,String path) {
+        require(path!=null && !path.isBlank() && path.length()<=1000);
+        String state=lock(id);
+        var stored=db.queryForList("SELECT sha256 FROM package_final WHERE package_id=?",String.class,id);
+        if(!stored.isEmpty()) {
+            if(!stored.getFirst().equals(sha)) throw conflict();
+            return Map.of("id",id,"finalSha256",sha,"replayed",true,"attached",content!=null);
+        }
+        var row=db.queryForMap("SELECT k.project_id,k.version,k.result #>> '{artefatos,video,sha256}' AS expected,p.status,p.version AS pv FROM production_package k JOIN content_project p ON p.id=k.project_id WHERE k.id=?",id);
+        if(!"PRODUCED".equals(state) || !"VIDEO_APPROVED".equals(row.get("status")) || !row.get("version").equals(row.get("pv"))) throw conflict();
+        require(sha.equalsIgnoreCase(String.valueOf(row.get("expected"))));
+        UUID project=(UUID)row.get("project_id");
+        db.update("INSERT INTO package_final(package_id,sha256,bytes,content,local_path) VALUES(?,?,?,?,?)",id,sha,bytes,content,path);
+        db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_FINAL',?,jsonb_build_object('package_id',?::text,'project_id',?::text))",UUID.randomUUID(),"final:"+id,id,project);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'VIDEO_DELIVERY_QUEUED')",project);
+        return Map.of("id",id,"finalSha256",sha,"replayed",false,"attached",content!=null);
     }
 }
