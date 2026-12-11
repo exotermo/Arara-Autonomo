@@ -1,0 +1,21 @@
+{
+  "plataforma": "tiktok",
+  "calibrado": false,
+  "nota": "Rascunho para o TikTok Studio web; calibrar no ensaio. O editor de legenda é contenteditable (modo digitar).",
+  "login": "https://www.tiktok.com/login",
+  "humano_urls": ["/login", "/signup"],
+  "humano": ["input[type=password]", "#captcha-verify-container", "[id*='captcha']", "div[class*='captcha']"],
+  "id_da_url": "/video/(\\d+)",
+  "passos": [
+    {"acao": "ir", "url": "https://www.tiktok.com/tiktokstudio/upload", "tempo": 60},
+    {"acao": "enviar", "seletor": "input[type=file][accept*='video']", "arquivo": "video", "tempo": 60},
+    {"acao": "esperar", "seletor": "div[contenteditable='true']", "tempo": 180},
+    {"acao": "preencher", "seletor": "div[contenteditable='true']", "campo": "texto", "modo": "digitar"},
+    {"acao": "visibilidade", "seletores": {
+      "PRIVATE": "[data-e2e='privacy-self'], text=Somente você",
+      "PUBLIC": "[data-e2e='privacy-public'], text=Todos"}, "opcional": false},
+    {"acao": "publicar", "seletor": "button[data-e2e='post_video_button']:not([disabled])", "tempo": 600},
+    {"acao": "confirmar", "seletor": "text=/publicad|postad|enviado/i", "tempo": 300},
+    {"acao": "url", "seletor": "a[href*='/video/']", "atributo": "href", "padrao": "https://www\\.tiktok\\.com/@[^/]+/video/\\d+", "tempo": 120}
+  ]
+}

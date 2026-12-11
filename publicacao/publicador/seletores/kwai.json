@@ -1,0 +1,20 @@
+{
+  "plataforma": "kwai",
+  "calibrado": false,
+  "nota": "Rascunho: confirmar no primeiro ensaio se o Kwai oferece upload pela web para a conta; se não, o destino fica desligado.",
+  "login": "https://www.kwai.com/",
+  "humano_urls": ["/login", "passport"],
+  "humano": ["input[type=password]", "[class*='captcha']", "[id*='captcha']"],
+  "id_da_url": "/video/(\\d+)",
+  "passos": [
+    {"acao": "ir", "url": "https://www.kwai.com/creator/upload", "tempo": 60},
+    {"acao": "enviar", "seletor": "input[type=file]", "arquivo": "video", "tempo": 60},
+    {"acao": "esperar", "seletor": "textarea, div[contenteditable='true']", "tempo": 180},
+    {"acao": "preencher", "seletor": "textarea, div[contenteditable='true']", "campo": "texto", "modo": "digitar"},
+    {"acao": "enviar", "seletor": "input[type=file][accept*='image']", "arquivo": "thumb_vertical", "opcional": true, "tempo": 10},
+    {"acao": "visibilidade", "seletores": {"PUBLIC": "text=Público"}, "opcional": true},
+    {"acao": "publicar", "seletor": "button:has-text('Publicar'):not([disabled])", "tempo": 600},
+    {"acao": "confirmar", "seletor": "text=/publicad|sucesso/i", "tempo": 300},
+    {"acao": "url", "seletor": "a[href*='/video/']", "atributo": "href", "padrao": "https://\\S+/video/\\d+", "tempo": 120}
+  ]
+}

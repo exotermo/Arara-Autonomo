@@ -1,0 +1,29 @@
+{
+  "plataforma": "youtube",
+  "calibrado": false,
+  "nota": "Rascunho a partir da estrutura conhecida do YouTube Studio; calibrar no ensaio (DRY_RUN) antes do primeiro LIVE.",
+  "login": "https://studio.youtube.com/",
+  "humano_urls": ["accounts\\.google\\.com", "/signin", "/challenge"],
+  "humano": ["input[type=password]", "iframe[src*='recaptcha']", "#captcha-form", "ytcp-verification-dialog"],
+  "id_da_url": "(?:shorts/|youtu\\.be/|v=)([A-Za-z0-9_-]{11})",
+  "passos": [
+    {"acao": "ir", "url": "https://www.youtube.com/upload", "tempo": 60},
+    {"acao": "enviar", "seletor": "input[type=file]", "arquivo": "video", "tempo": 60},
+    {"acao": "esperar", "seletor": "#title-textarea #textbox", "tempo": 120},
+    {"acao": "preencher", "seletor": "#title-textarea #textbox", "campo": "titulo"},
+    {"acao": "preencher", "seletor": "#description-textarea #textbox", "campo": "texto"},
+    {"acao": "enviar", "seletor": "#file-loader", "arquivo": "thumb_horizontal", "opcional": true, "tempo": 10},
+    {"acao": "clicar", "seletor": "tp-yt-paper-radio-button[name=VIDEO_MADE_FOR_KIDS_NOT_MFK]"},
+    {"acao": "clicar", "seletor": "#next-button"},
+    {"acao": "clicar", "seletor": "#next-button"},
+    {"acao": "clicar", "seletor": "#next-button"},
+    {"acao": "visibilidade", "seletores": {
+      "PRIVATE": "tp-yt-paper-radio-button[name=PRIVATE]",
+      "UNLISTED": "tp-yt-paper-radio-button[name=UNLISTED]",
+      "PUBLIC": "tp-yt-paper-radio-button[name=PUBLIC]"}},
+    {"acao": "publicar", "seletor": "#done-button:not([disabled])", "tempo": 900},
+    {"acao": "confirmar", "seletor": "ytcp-video-share-dialog, ytcp-uploads-still-processing-dialog", "tempo": 300},
+    {"acao": "url", "seletor": "ytcp-video-share-dialog a[href*='youtu'], ytcp-uploads-still-processing-dialog a[href*='youtu']", "atributo": "href",
+     "padrao": "https://(?:youtu\\.be|(?:www\\.)?youtube\\.com)/\\S+"}
+  ]
+}

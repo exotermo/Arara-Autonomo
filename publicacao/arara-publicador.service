@@ -1,0 +1,20 @@
+# Unidade systemd --user do publicador. DOCUMENTADA, NÃO INSTALADA.
+# Publica de verdade o que o operador aprovou pelo WhatsApp. Instalar só com autorização, depois do ensaio
+# de cada destino. Usa a sessão gráfica (navegador com janela), por isso roda como serviço de usuário.
+#   cp publicacao/arara-publicador.service ~/.config/systemd/user/
+#   printf 'ARARA_API_TOKEN=...\n' > ~/.config/arara/publicador.env && chmod 600 ~/.config/arara/publicador.env
+#   systemctl --user daemon-reload && systemctl --user enable --now arara-publicador
+[Unit]
+Description=Arara: publicador (só publicações aprovadas; confirma na API)
+After=graphical-session.target network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/videos-compras-afiliados
+EnvironmentFile=%h/.config/arara/publicador.env
+ExecStart=%h/projects/videos-compras-afiliados/publicacao/.venv/bin/python -m publicacao.publicador.publicador --intervalo 120
+Restart=on-failure
+RestartSec=300
+
+[Install]
+WantedBy=default.target

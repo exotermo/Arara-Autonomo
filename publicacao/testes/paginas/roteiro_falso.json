@@ -1,0 +1,19 @@
+{
+  "plataforma": "falsa",
+  "humano_urls": ["/entrar"],
+  "humano": ["input[type=password]"],
+  "id_da_url": "/v/([A-Za-z0-9]+)",
+  "passos": [
+    {"acao": "ir", "url": "{BASE}/upload.html{QUERY}"},
+    {"acao": "enviar", "seletor": "#video", "arquivo": "video"},
+    {"acao": "esperar", "seletor": "#titulo", "tempo": 5},
+    {"acao": "preencher", "seletor": "#titulo", "campo": "titulo"},
+    {"acao": "preencher", "seletor": "#descricao", "campo": "texto", "modo": "digitar"},
+    {"acao": "enviar", "seletor": "#thumb", "arquivo": "thumb_horizontal", "opcional": true, "tempo": 2},
+    {"acao": "clicar", "seletor": "#nao-existe-opcional", "opcional": true, "tempo": 1},
+    {"acao": "visibilidade", "seletores": {"PRIVATE": "#PRIVATE", "UNLISTED": "#UNLISTED", "PUBLIC": "#PUBLIC"}},
+    {"acao": "publicar", "seletor": "#publicar:not([disabled])", "tempo": 5},
+    {"acao": "confirmar", "seletor": "#feito", "tempo": 3},
+    {"acao": "url", "seletor": "#link", "atributo": "href", "padrao": "https://\\S+"}
+  ]
+}

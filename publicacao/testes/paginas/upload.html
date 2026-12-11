@@ -1,0 +1,35 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Estúdio falso</title></head>
+<body>
+<div id="login" hidden><input type="password" placeholder="senha"></div>
+<div id="form">
+  <input type="file" id="video" accept="video/*">
+  <div id="detalhes" hidden>
+    <input id="titulo" maxlength="100">
+    <div id="descricao" contenteditable="true" style="min-height:40px;border:1px solid #999"></div>
+    <input type="file" id="thumb" accept="image/*">
+    <label><input type="radio" name="vis" id="PRIVATE"> Privado</label>
+    <label><input type="radio" name="vis" id="UNLISTED"> Não listado</label>
+    <label><input type="radio" name="vis" id="PUBLIC"> Público</label>
+    <button id="publicar" disabled>Publicar</button>
+  </div>
+</div>
+<div id="feito" hidden>Publicado! <a id="link" href="">ver</a></div>
+<script>
+const q = new URLSearchParams(location.search);
+if (q.get('login')) { document.getElementById('login').hidden = false; document.getElementById('form').hidden = true; }
+const pub = document.getElementById('publicar');
+function liberar(){ pub.disabled = !(document.querySelector('input[name=vis]:checked') && document.getElementById('titulo').value); }
+document.getElementById('video').addEventListener('change', e => {
+  window.videoNome = e.target.files[0].name; document.getElementById('detalhes').hidden = false; });
+document.getElementById('thumb').addEventListener('change', e => { window.thumbNome = e.target.files[0].name; });
+document.querySelectorAll('input[name=vis]').forEach(r => r.addEventListener('change', liberar));
+document.getElementById('titulo').addEventListener('input', liberar);
+pub.addEventListener('click', () => {
+  window.publicado = {titulo: document.getElementById('titulo').value, texto: document.getElementById('descricao').innerText,
+    vis: document.querySelector('input[name=vis]:checked').id};
+  fetch('/registro', {method: 'POST', body: JSON.stringify(window.publicado)});
+  if (q.get('quebra')) { document.body.innerHTML = '<p>erro de rede</p>'; return; }
+  setTimeout(() => { document.getElementById('form').hidden = true; const f = document.getElementById('feito');
+    f.hidden = false; document.getElementById('link').href = 'https://videos.exemplo/v/abc123XYZ'; }, 200);
+});
+</script></body></html>
