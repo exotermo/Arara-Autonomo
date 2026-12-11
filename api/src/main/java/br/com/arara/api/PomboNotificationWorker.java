@@ -40,16 +40,28 @@ class PomboNotificationWorker {
     }
     @Scheduled(fixedDelayString="${ARARA_POMBO_POLL_MS:5000}")
     void poll() {
-        db.update("UPDATE job SET status='FAILED' WHERE kind='NOTIFY_APPROVAL' AND attempts>=5 AND ((status='LEASED' AND lease_until<now()) OR status='READY')");
-        var jobs=db.queryForList("UPDATE job SET status='LEASED',attempts=attempts+1,lease_until=now()+interval '60 seconds' WHERE id=(SELECT id FROM job WHERE kind='NOTIFY_APPROVAL' AND attempts<5 AND ((status='READY' AND available_at<=now()) OR (status='LEASED' AND lease_until<now())) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,attempts,payload->>'approval_id' AS approval_id");
+        db.update("UPDATE job SET status='FAILED' WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT') AND attempts>=5 AND ((status='LEASED' AND lease_until<now()) OR status='READY')");
+        var jobs=db.queryForList("UPDATE job SET status='LEASED',attempts=attempts+1,lease_until=now()+interval '180 seconds' WHERE id=(SELECT id FROM job WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT') AND attempts<5 AND ((status='READY' AND available_at<=now()) OR (status='LEASED' AND lease_until<now())) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,attempts,kind,payload->>'approval_id' AS approval_id,payload->>'text' AS alert_text");
         if (jobs.isEmpty()) return;
         var job=jobs.getFirst(); UUID id=(UUID)job.get("id"); int attempt=((Number)job.get("attempts")).intValue(); String approvalId=(String)job.get("approval_id");
         try {
-            var rows=db.queryForList("SELECT a.kind,a.expires_at,p.topic,c.name,c.product_url,c.price_text,c.availability_text,c.source_url,l.url AS affiliate_url FROM approval_request a JOIN content_project p ON p.id=a.project_id LEFT JOIN product_candidate c ON c.project_id=p.id AND c.superseded_approval_id IS NULL LEFT JOIN affiliate_link l ON l.project_id=p.id WHERE a.id=?::uuid AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' END",approvalId);
+            if ("NOTIFY_ALERT".equals(job.get("kind"))) {
+                String text=(String)job.get("alert_text");
+                if (text==null || text.isBlank()) { finish(id,attempt,"FAILED"); return; }
+                complete(id,attempt,send(cut(text,1500),"arara-alert-"+id,null));
+                return;
+            }
+            var rows=db.queryForList("SELECT a.kind,a.expires_at,a.project_id,a.project_version,p.topic,c.name,c.product_url,c.price_text,c.availability_text,c.source_url,l.url AS affiliate_url FROM approval_request a JOIN content_project p ON p.id=a.project_id LEFT JOIN product_candidate c ON c.project_id=p.id AND c.superseded_approval_id IS NULL LEFT JOIN affiliate_link l ON l.project_id=p.id WHERE a.id=?::uuid AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' END",approvalId);
             if (rows.isEmpty()) { finish(id,attempt,"DONE"); return; }
             var item=rows.getFirst();
+            Map<String,Object> attachment=null;
             String detail=switch((String)item.get("kind")) {
                 case "SCRIPT" -> scriptDetail(approvalId);
+                case "VIDEO" -> {
+                    var video=db.queryForMap("SELECT k.id,k.version,k.package::text AS package,k.result->'metadados' AS meta,v.content FROM production_package k JOIN package_preview v ON v.package_id=k.id WHERE k.project_id=? AND k.version=?",item.get("project_id"),item.get("project_version"));
+                    attachment=Map.of("filename","previa-v"+video.get("version")+".mp4","contentType","video/mp4","contentBase64",Base64.getEncoder().encodeToString((byte[])video.get("content")));
+                    yield videoText(mapper.readTree((String)video.get("package")),(Integer)video.get("version"),video.get("meta")==null?null:mapper.readTree(video.get("meta").toString()));
+                }
                 case "PRODUCT" -> "Produto: "+item.get("name")+"\nPreço: "+item.get("price_text")+"\nDisponibilidade: "+item.get("availability_text")+"\nProduto: "+item.get("product_url")+"\nFonte: "+item.get("source_url");
                 case "LINK" -> "Link afiliado informado: "+item.get("affiliate_url")+"\nProduto: "+item.get("name")+"\nConfira o destino e a atribuição manualmente.";
                 default -> "Tema: "+item.get("topic");
@@ -75,24 +87,45 @@ class PomboNotificationWorker {
             var expires=((java.sql.Timestamp)item.get("expires_at")).toInstant().atZone(java.time.ZoneId.of("America/Sao_Paulo"));
             String deadline=java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm z",java.util.Locale.forLanguageTag("pt-BR")).format(expires);
             String text=detail+"\nResponda APROVAR "+approvalId+" ou REJEITAR "+approvalId+". Prazo: "+deadline+".";
-            String basic=Base64.getEncoder().encodeToString((clientId+":"+clientSecret).getBytes(StandardCharsets.UTF_8));
-            HttpRequest auth=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/oauth/token"))).header("User-Agent","Arara-Autonomo/1.0").timeout(Duration.ofSeconds(10)).header("Authorization","Basic "+basic).header("Content-Type","application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials")).build();
-            var authResponse=http.send(auth,HttpResponse.BodyHandlers.ofString());
-            if (authResponse.statusCode()!=200) throw new IllegalStateException("Falha ao autenticar no Pombo");
-            String token=mapper.readTree(authResponse.body()).path("access_token").asText();
-            if (token.isBlank()) throw new IllegalStateException("Token Pombo ausente");
-            String body=mapper.writeValueAsString(Map.of("channelIdentityId",channel,"to",phone,"text",text));
-            HttpRequest send=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/api/v1/messages"))).header("User-Agent","Arara-Autonomo/1.0").timeout(Duration.ofSeconds(10)).header("Authorization","Bearer "+token).header("Content-Type","application/json").header("Idempotency-Key","arara-approval-"+approvalId).POST(HttpRequest.BodyPublishers.ofString(body)).build();
-            var response=http.send(send,HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode()!=202) throw new IllegalStateException("Pombo recusou envio: HTTP "+response.statusCode());
-            // Persistir o identificador na mesma atualização que conclui o lease.
-            // Repetir a chave idempotente recupera a mesma mensagem após uma falha.
-            UUID messageId=UUID.fromString(mapper.readTree(response.body()).path("id").asText());
-            db.update("UPDATE job SET status='DONE',pombo_message_id=?,lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",messageId,id,attempt);
+            complete(id,attempt,send(text,"arara-approval-"+approvalId,attachment));
         } catch (Exception e) {
             log.warn("Falha ao enfileirar notificação Pombo (job {}, tentativa {})",id,attempt);
             db.update("UPDATE job SET status=CASE WHEN attempts>=5 THEN 'FAILED' ELSE 'READY' END,available_at=now()+interval '30 seconds',lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",id,attempt);
         }
+    }
+    /** Envia ao Pombo; um anexo (a prévia mp4) vai como vídeo no WhatsApp. Devolve o id da mensagem no Pombo. */
+    private UUID send(String text,String idempotencyKey,Map<String,Object> attachment) throws Exception {
+        String basic=Base64.getEncoder().encodeToString((clientId+":"+clientSecret).getBytes(StandardCharsets.UTF_8));
+        HttpRequest auth=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/oauth/token"))).header("User-Agent","Arara-Autonomo/1.0").timeout(Duration.ofSeconds(10)).header("Authorization","Basic "+basic).header("Content-Type","application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials")).build();
+        var authResponse=http.send(auth,HttpResponse.BodyHandlers.ofString());
+        if (authResponse.statusCode()!=200) throw new IllegalStateException("Falha ao autenticar no Pombo");
+        String token=mapper.readTree(authResponse.body()).path("access_token").asText();
+        if (token.isBlank()) throw new IllegalStateException("Token Pombo ausente");
+        var payload=new java.util.LinkedHashMap<String,Object>(Map.of("channelIdentityId",channel,"to",phone,"text",text));
+        if (attachment!=null) payload.put("attachments",java.util.List.of(attachment));
+        String body=mapper.writeValueAsString(payload);
+        // Um vídeo de até 14 MB vira ~19 MB em base64: o envio precisa de mais tempo que um texto.
+        HttpRequest send=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/api/v1/messages"))).header("User-Agent","Arara-Autonomo/1.0").timeout(Duration.ofSeconds(attachment==null?10:120)).header("Authorization","Bearer "+token).header("Content-Type","application/json").header("Idempotency-Key",idempotencyKey).POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        var response=http.send(send,HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode()!=202) throw new IllegalStateException("Pombo recusou envio: HTTP "+response.statusCode());
+        return UUID.fromString(mapper.readTree(response.body()).path("id").asText());
+    }
+    // Persistir o identificador na mesma atualização que conclui o lease.
+    // Repetir a chave idempotente recupera a mesma mensagem após uma falha.
+    private void complete(UUID id,int attempt,UUID messageId) {
+        db.update("UPDATE job SET status='DONE',pombo_message_id=?,lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",messageId,id,attempt);
+    }
+    /** Legenda da prévia: o que está sendo aprovado é o vídeo final desta versão; a prévia é só reduzida. */
+    static String videoText(com.fasterxml.jackson.databind.JsonNode pkg,int version,com.fasterxml.jackson.databind.JsonNode meta) {
+        var out=new StringBuilder("Vídeo v").append(version).append(" pronto para aprovação (prévia em baixa resolução; o final é o mesmo vídeo em resolução cheia).");
+        String title=pkg.at("/roteiro/titulo").asText("");
+        if (!title.isBlank()) out.append("\nTítulo: ").append(cut(title,120));
+        String nickname=pkg.at("/roteiro/apelido/nome").asText("");
+        if (!nickname.isBlank()) out.append("\nApelido: ").append(pkg.at("/roteiro/apelido/artigo").asText("")).append(" ").append(nickname);
+        if (meta!=null && meta.path("duracao_s").isNumber()) out.append("\nDuração: ").append(String.format(java.util.Locale.ROOT,"%.1f",meta.path("duracao_s").asDouble())).append(" s");
+        if (meta!=null && meta.path("resolucao").isArray()) out.append("\nFinal: ").append(meta.path("resolucao").get(0).asText()).append("×").append(meta.path("resolucao").get(1).asText());
+        out.append("\nMúsica: ainda não incluída.");
+        return out.toString();
     }
     /** Texto integral da narração e o apelido escolhido; a decisão vale para esta versão exata. */
     String scriptDetail(String approvalId) throws Exception {

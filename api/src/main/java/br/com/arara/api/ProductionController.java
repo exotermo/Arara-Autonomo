@@ -59,13 +59,16 @@ class ProductionController {
         """;
     private static final String SCENE_READY=" AND k.scene_status='READY'";
     private static final String AVAILABLE=" AND (k.state='AVAILABLE' OR (k.state='IN_PRODUCTION' AND k.lease_until<=clock_timestamp()))";
+    static final int MAX_SCENE_ATTEMPTS=2;
+    static final int MAX_PREVIEW_BYTES=14_000_000;
     @GetMapping("/production-packages")
     Map<String,Object> list(@RequestParam(defaultValue="APPROVED") String status,@RequestParam(defaultValue="1") int limit) {
         require(limit>=1 && limit<=100);
         // APPROVED: pronto para o worker audiovisual. NEEDS_SCENE: aprovado, mas a cena ainda precisa ser escrita pelo Claude.
         return switch(status) {
             case "APPROVED" -> Map.of("items",db.queryForList("SELECT k.id,k.version,'APPROVED' AS status"+FROM_APPROVED+AVAILABLE+SCENE_READY+" ORDER BY a.decided_at,k.id LIMIT ?",limit));
-            case "NEEDS_SCENE" -> Map.of("items",db.queryForList("SELECT k.id,k.version,k.project_id AS \"projectId\",'NEEDS_SCENE' AS status,k.package #>> '{visual,cena}' AS scene"+FROM_APPROVED+" AND k.state='AVAILABLE' AND k.scene_status='NEEDS_SCENE' ORDER BY a.decided_at,k.id LIMIT ?",limit));
+            // Só o que o gateway de cena ainda deve tentar: pacotes com 2 falhas esperam reabertura manual (scene-retry).
+            case "NEEDS_SCENE" -> Map.of("items",db.queryForList("SELECT k.id,k.version,k.project_id AS \"projectId\",'NEEDS_SCENE' AS status,k.package #>> '{visual,cena}' AS scene,k.scene_attempts AS \"sceneAttempts\""+FROM_APPROVED+" AND k.state='AVAILABLE' AND k.scene_status='NEEDS_SCENE' AND k.scene_attempts<"+MAX_SCENE_ATTEMPTS+" ORDER BY a.decided_at,k.id LIMIT ?",limit));
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"status deve ser APPROVED ou NEEDS_SCENE");
         };
     }
@@ -76,8 +79,15 @@ class ProductionController {
             SELECT k.id,k.project_id,k.version,k.state,k.scene_status,k.scene_sha256,k.scene_ready_at,k.package::text AS package,
               a.id AS approval_id,
               CASE WHEN a.status='PENDING' AND a.expires_at<=clock_timestamp() THEN 'EXPIRED' ELSE a.status END AS approval_status,
-              a.decided_at, p.status AS project_status, p.version AS project_version
+              a.decided_at, p.status AS project_status, p.version AS project_version,
+              k.scene_attempts,k.scene_last_error,v.sha256 AS preview_sha256,v.bytes AS preview_bytes,
+              va.id AS video_approval_id,
+              CASE WHEN va.status='PENDING' AND va.expires_at<=clock_timestamp() THEN 'EXPIRED' ELSE va.status END AS video_approval_status,
+              va.decided_at AS video_decided_at
             FROM production_package k JOIN approval_request a ON a.id=k.approval_id JOIN content_project p ON p.id=k.project_id
+            LEFT JOIN package_preview v ON v.package_id=k.id
+            LEFT JOIN LATERAL (SELECT * FROM approval_request x WHERE x.project_id=k.project_id AND x.project_version=k.version AND x.kind='VIDEO'
+              ORDER BY x.created_at DESC LIMIT 1) va ON true
             WHERE k.id=?""",id);
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         var row=rows.getFirst(); var out=new LinkedHashMap<String,Object>();
@@ -87,6 +97,11 @@ class ProductionController {
         out.put("approvalId",row.get("approval_id")); out.put("approvalStatus",row.get("approval_status"));
         out.put("decidedAt",row.get("decided_at"));
         out.put("current",row.get("project_version").equals(row.get("version")));
+        out.put("projectStatus",row.get("project_status"));
+        out.put("sceneAttempts",row.get("scene_attempts")); out.put("sceneLastError",row.get("scene_last_error"));
+        out.put("previewSha256",row.get("preview_sha256")); out.put("previewBytes",row.get("preview_bytes"));
+        out.put("videoApprovalId",row.get("video_approval_id")); out.put("videoApprovalStatus",row.get("video_approval_status"));
+        out.put("videoDecidedAt",row.get("video_decided_at"));
         out.put("package",json.readTree((String)row.get("package")));
         return out;
     }
@@ -105,6 +120,36 @@ class ProductionController {
         db.update("UPDATE production_package SET scene_status='READY',scene_sha256=?,scene_ready_at=now() WHERE id=?",request.sha256(),id);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'SCENE_READY')",row.get("project_id"));
         return Map.of("id",id,"sceneStatus","READY","replayed",false);
+    }
+
+    record SceneFailure(@NotBlank @Pattern(regexp="[A-Z][A-Z0-9_]{2,59}") String code,@Size(max=2000) String message) {}
+    /** O gateway de cena registra uma tentativa que não produziu cena válida; na última, avisa o operador. */
+    @PostMapping("/production-packages/{id}/scene-failure")
+    Map<String,Object> sceneFailure(@PathVariable UUID id,@Valid @RequestBody SceneFailure request) {
+        lock(id);
+        var row=db.queryForMap("SELECT project_id,scene_status,state,scene_attempts FROM production_package WHERE id=?",id);
+        if(!"NEEDS_SCENE".equals(row.get("scene_status")) || !"AVAILABLE".equals(row.get("state")) || (Integer)row.get("scene_attempts")>=MAX_SCENE_ATTEMPTS) throw conflict();
+        String message=request.message()==null?"":request.message();
+        int attempts=db.queryForObject("UPDATE production_package SET scene_attempts=scene_attempts+1,scene_last_error=? WHERE id=? RETURNING scene_attempts",Integer.class,request.code()+": "+message,id);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'SCENE_FAILED')",row.get("project_id"));
+        boolean last=attempts>=MAX_SCENE_ATTEMPTS;
+        if(last) alert(db,"scene-failed:"+id+":"+attempts,(UUID)row.get("project_id"),
+            "⚠️ Arara: a cena do pacote "+id.toString().substring(0,8)+" falhou "+attempts+" vezes ("+request.code()+"). O vídeo não sai até a cena ser reaberta (scene-retry) ou escrita à mão.");
+        return Map.of("id",id,"sceneAttempts",attempts,"final",last);
+    }
+    /** Reabre o pacote para o gateway depois de uma intervenção manual. */
+    @PostMapping("/production-packages/{id}/scene-retry")
+    Map<String,Object> sceneRetry(@PathVariable UUID id) {
+        lock(id);
+        var row=db.queryForMap("SELECT project_id,scene_status,state FROM production_package WHERE id=?",id);
+        if(!"NEEDS_SCENE".equals(row.get("scene_status")) || !"AVAILABLE".equals(row.get("state"))) throw conflict();
+        db.update("UPDATE production_package SET scene_attempts=0 WHERE id=?",id);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'SCENE_RETRY')",row.get("project_id"));
+        return Map.of("id",id,"sceneAttempts",0);
+    }
+    /** Aviso de texto ao operador pelo Pombo, enfileirado na mesma transação (outbox). */
+    static void alert(JdbcTemplate db,String dedupe,UUID project,String text) {
+        db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_ALERT',?,jsonb_build_object('project_id',?::text,'text',?::text)) ON CONFLICT (dedupe_key) DO NOTHING",UUID.randomUUID(),dedupe,project,text);
     }
 
     record Claim(@NotBlank @Size(max=200) String workerId,@Min(1) @Max(14400) int leaseSeconds) {}
@@ -165,6 +210,45 @@ class ProductionController {
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         };
         db.update("UPDATE production_package SET state=?,result_key=?,result=?::jsonb,lease_until=NULL WHERE id=?",next,key,data,id);
+        if(!"PRODUCED".equals(next)) {
+            UUID project=db.queryForObject("SELECT project_id FROM production_package WHERE id=?",UUID.class,id);
+            var codes=new ArrayList<String>();
+            for(var e:body.path("erros")) if(codes.size()<3) codes.add(e.path("codigo").asText("?"));
+            db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",project,next);
+            alert(db,"production:"+id+":"+key,project,"⚠️ Arara: a produção do pacote "+id.toString().substring(0,8)+" terminou como "+next+
+                (codes.isEmpty()?".":" ("+String.join(", ",codes)+")."));
+        }
         return Map.of("id",id,"status",next);
+    }
+
+    /**
+     * O worker envia a prévia reduzida do vídeo concluído. Na mesma transação: guarda a prévia, abre o pedido VIDEO
+     * e enfileira a notificação com o mp4. Repetir o mesmo arquivo devolve o mesmo pedido.
+     */
+    @PutMapping(value="/production-packages/{id}/preview",consumes="video/mp4")
+    Map<String,Object> preview(@PathVariable UUID id,@RequestBody byte[] content) throws Exception {
+        require(content.length>0 && content.length<=MAX_PREVIEW_BYTES);
+        String state=lock(id);
+        String sha=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(content));
+        var row=db.queryForMap("SELECT project_id,version,result #>> '{artefatos,previa,sha256}' AS expected FROM production_package WHERE id=?",id);
+        UUID project=(UUID)row.get("project_id"); int version=(Integer)row.get("version");
+        var stored=db.queryForList("SELECT sha256 FROM package_preview WHERE package_id=?",String.class,id);
+        if(!stored.isEmpty()) {
+            if(!stored.getFirst().equals(sha)) throw conflict();
+            UUID approval=db.queryForObject("SELECT id FROM approval_request WHERE project_id=? AND project_version=? AND kind='VIDEO' ORDER BY created_at LIMIT 1",UUID.class,project,version);
+            return Map.of("id",id,"approvalId",approval,"previewSha256",sha,"replayed",true);
+        }
+        if(!"PRODUCED".equals(state)) throw conflict();
+        require(sha.equalsIgnoreCase(String.valueOf(row.get("expected"))));
+        var projects=db.queryForList("SELECT status,version FROM content_project WHERE id=? FOR UPDATE",project);
+        if(!"SCRIPT_APPROVED".equals(projects.getFirst().get("status")) || !Integer.valueOf(version).equals(projects.getFirst().get("version"))) throw conflict();
+        if(db.queryForObject("SELECT EXISTS(SELECT 1 FROM approval_request WHERE project_id=? AND status='PENDING')",Boolean.class,project)) throw conflict();
+        UUID approval=UUID.randomUUID();
+        db.update("INSERT INTO package_preview(package_id,sha256,bytes,content) VALUES(?,?,?,?)",id,sha,content.length,content);
+        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) VALUES(?,?,?,'PENDING',now()+interval '10 hours','VIDEO')",approval,project,version);
+        db.update("UPDATE content_project SET status='WAITING_VIDEO_APPROVAL',updated_at=now() WHERE id=?",project);
+        db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))",UUID.randomUUID(),"approval:"+approval,approval,project);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'VIDEO_APPROVAL_REQUESTED')",project);
+        return Map.of("id",id,"approvalId",approval,"previewSha256",sha,"replayed",false,"status","WAITING_VIDEO_APPROVAL");
     }
 }
