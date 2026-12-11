@@ -1,0 +1,79 @@
+services:
+  postgres:
+    image: postgres:16.11
+    environment:
+      POSTGRES_DB: arara
+      POSTGRES_USER: arara
+      POSTGRES_PASSWORD: ${ARARA_DATABASE_PASSWORD:?Defina ARARA_DATABASE_PASSWORD}
+    ports:
+      - "127.0.0.1:${ARARA_DB_HOST_PORT:-55432}:5432"
+    volumes:
+      - arara_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arara -d arara"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+  api:
+    build:
+      context: ./api
+    environment:
+      ARARA_BIND_ADDRESS: 0.0.0.0
+      ARARA_WAIT_FOR_DB_HOST: postgres
+      ARARA_DATABASE_URL: jdbc:postgresql://postgres:5432/arara
+      ARARA_DATABASE_USER: arara
+      ARARA_DATABASE_PASSWORD: ${ARARA_DATABASE_PASSWORD:?Defina ARARA_DATABASE_PASSWORD}
+      ARARA_API_TOKEN: ${ARARA_API_TOKEN:?Defina ARARA_API_TOKEN}
+      ARARA_POMBO_OUTBOUND_ENABLED: ${ARARA_POMBO_OUTBOUND_ENABLED:-false}
+      POMBO_WEBHOOK_SECRET: ${POMBO_WEBHOOK_SECRET:-}
+      POMBO_TENANT_ID: ${POMBO_TENANT_ID:-}
+      POMBO_INTEGRATION_ID: ${POMBO_INTEGRATION_ID:-}
+      POMBO_CHANNEL_ID: ${POMBO_CHANNEL_ID:-}
+      POMBO_OPERATOR_CONTACT_ID: ${POMBO_OPERATOR_CONTACT_ID:-}
+      POMBO_BASE_URL: ${POMBO_BASE_URL:-}
+      POMBO_CLIENT_ID: ${POMBO_CLIENT_ID:-}
+      POMBO_CLIENT_SECRET: ${POMBO_CLIENT_SECRET:-}
+      POMBO_OPERATOR_PHONE: ${POMBO_OPERATOR_PHONE:-}
+      POMBO_CF_ACCESS_CLIENT_ID: ${POMBO_CF_ACCESS_CLIENT_ID:-}
+      POMBO_CF_ACCESS_CLIENT_SECRET: ${POMBO_CF_ACCESS_CLIENT_SECRET:-}
+    ports:
+      - "127.0.0.1:${ARARA_API_HOST_PORT:-8085}:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8085/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+  callback-proxy:
+    profiles: [callback]
+    build:
+      context: ./scripts
+      dockerfile: Dockerfile.callback
+    # Linux: o proxy usa 127.0.0.1 do Fedora para acessar a API e o cloudflared.
+    network_mode: host
+    environment:
+      ARARA_API_HOST_PORT: ${ARARA_API_HOST_PORT:-8085}
+      ARARA_CALLBACK_PROXY_PORT: ${ARARA_CALLBACK_PROXY_PORT:-18085}
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+volumes:
+  arara_postgres:

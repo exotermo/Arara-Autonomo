@@ -1,51 +1,41 @@
 # Fase 0 — fundação do ambiente
 
-Atualizado em 07/12/2026. Este arquivo registra o que foi verificado e o que falta; não representa uma VM já criada.
+Atualizado em 09/12/2026. A fase 0 está **parcialmente concluída**. Por decisão do usuário, a criação da VM fica para uma etapa posterior; pesquisas atuais executam no host, sem acesso automatizado a contas Shopee ou TikTok Shop.
 
 ## Verificado
 
-- CPU Xeon E5-2650 v4 com VT-x; módulos `kvm` e `kvm_intel` carregados. `/dev/kvm` visível no host. Isso ainda não comprova uma VM funcional.
-- GPU Radeon RX 580 2048SP no host, usada na renderização da v3; `/dev/dri/renderD128` visível. GPU continua no host; VM inicial não recebe GPU.
-- 31 GiB RAM e cerca de 40 GiB livres na partição `/` no momento da verificação; valores variam. Trabalhar com disco virtual pequeno e monitorar antes de baixar imagens ou renderizar.
-- Java 21.0.12 Temurin já instalado no SDKMAN; Java 17 segue como padrão do usuário. `.sdkmanrc` fixa a escolha deste projeto sem alterar a versão global. Para ativar no shell, use `sdk env` na raiz caso SDKMAN esteja carregado; confirme com `java -version` e `mvn -version`.
-- Maven, Python, Podman, Docker, Blender e FFmpeg presentes. QEMU, virsh, virt-install e virt-manager não estavam no PATH. O comando `docker compose ps` não conseguiu acessar o socket no sandbox; isso não comprova que o daemon esteja parado no host.
-- O repositório ainda não possui commit nem remoto. Mídia de referência, saídas, modelos e ambientes Python estão ignorados pelo Git. Não foi criada conta/repositório remoto nem publicada mídia.
-- Há alterações locais em `~/projects/pombo-correio/whatsapp-sidecar/src/inboundFilter.ts` e seu teste; preservá-las.
+- CPU Xeon E5-2650 v4 com VT-x e módulos KVM carregados; `/dev/kvm` visível no host. Isso não comprova funcionamento de uma VM.
+- RX 580 2048SP utilizada pelo Blender EEVEE no experimento v3. GPU permanece no host; VM proposta inicialmente sem GPU.
+- 31 GiB RAM e cerca de 40 GiB livres em `/` na última medição; o usuário informou outros HDs disponíveis, mas somente `/dev/sda` apareceu em `lsblk` na consulta anterior. Verificar novamente antes de escolher armazenamento; não formatar nem particionar discos existentes.
+- Java 21.0.12 Temurin instalado no SDKMAN e ativado pelo usuário com `sdk env`; `.sdkmanrc` seleciona versão no projeto. O Java global pode continuar 17. Maven, Python, Podman, Docker, Blender e FFmpeg disponíveis.
+- QEMU/KVM, libvirt, virt-install e virt-manager instalados; `qemu:///session` respondeu e não listou VMs. Socket do modo de sistema não estava disponível na última verificação. Não há VM criada ou isolamento validado.
+- Repositório [Arara-Autonomo](https://github.com/exotermo/Arara-Autonomo) criado e conectado via SSH; `main` e `develop` publicadas. Nome e e-mail locais configurados, Gitflow e Dependabot configurados; commits e tags locais assinados e verificados. A exigência de assinaturas no GitHub e o registro da chave como Signing key ainda não foram confirmados. A branch de trabalho pode conter commits ou tags ainda não enviados; consultar `git status -sb` e `git log`.
+- Arquivos de mídia, modelos, relatórios e ambientes virtuais estão no `.gitignore`. Não foi testada restauração de backup.
+- Banco PostgreSQL separado do Pombo foi criado e testado com credenciais e registros fictícios. O volume de desenvolvimento foi preservado; confira o estado atual dos contêineres antes de operar. Sua senha de inicialização não muda apenas alterando variável de ambiente; consulte [API README](../../api/README.md) antes de reutilizar.
+- O usuário confirmou criação da chave YouTube e execução real de consultas; o resultado retornou dados e sem erro. O usuário autorizou uma propriedade GA4 e executou consulta real, também sem erro; os relatórios estavam vazios. Não armazenar credenciais nem o identificador da propriedade no repositório. O token OAuth é temporário e renovação automática não foi implementada.
+- O Pombo roda separadamente. O piloto validou WEBHOOK_TEST real e aprovação de tema em conversa própria com Access e callback assinado.
 
 Execute `./scripts/verificar-ambiente.sh` no host para atualizar o diagnóstico. O script não instala, inicia nem altera serviços; resultados dentro de sandbox podem diferir dos do host.
 
-## Pendente: pacotes de virtualização
+## Escolhas e pendências
 
-No Fedora, é possível instalar a pilha QEMU/KVM e libvirt pelo gerenciador oficial. Esta etapa exige senha administrativa e não foi executada. No terminal do host:
+- [x] Escolher Shopee como primeiro programa candidato e TikTok/YouTube como possíveis canais; o usuário informou que começará as contas do zero.
+- [ ] Inscrever-se e obter aprovação na Shopee; confirmar regras de automação, comissões e canais aceitos antes de acessar o portal automaticamente ou gerar links. TikTok Shop fica condicionado à elegibilidade e aprovação.
+- [x] Escolher nome Arara-Autonomo e criar repositório; configurar assinatura Git local e estrutura Gitflow.
+- [ ] Confirmar visibilidade do repositório, Signing key cadastrada, e-mail verificado e regras de commits assinados no GitHub. Dependabot para Maven, pip, Actions e Compose está configurado, sujeito a execução efetiva no GitHub.
+- [x] Instalar ferramentas de virtualização e verificar libvirt em modo de usuário.
+- [ ] Criar VM e validar isolamento, rede e backup **depois das etapas priorizadas**, conforme solicitação do usuário. Escolher localização do disco e confirmar HD montado.
+- [ ] Definir proteção, backup e teste de restauração do PostgreSQL e dos artefatos; os dados de teste não são produção.
+- [x] Identificar o Lumi 4B do CEIA/UFG; modelo local quantizado e servidor CPU testados.
+- [ ] Confirmar termos de uso comercial e avaliar qualidade, desempenho e segurança antes da produção.
+- [ ] Definir e registrar nicho inicial e limites de despesas adicionais. Houve pesquisa de casa, organização e cozinha; isso ainda não é seleção definitiva do nicho.
 
-```bash
-sudo dnf install qemu-kvm libvirt virt-install virt-manager
-```
+## VM proposta — adiada
 
-Revise os pacotes e espaço antes de confirmar. Depois verifique `virsh --version`, `virt-install --version`, `qemu-system-x86_64 --version` e o serviço libvirt disponível no host. A criação e configuração da rede da VM dependem de examinar a instalação efetiva; não presumir que uma rede NAT existente seja privada ou esteja pronta para produção. Ver [Fedora Developer Portal](https://developer.fedoraproject.org/tools/virtualization/installing-libvirt-and-virt-install-on-fedora-linux.html).
+KVM/QEMU, Linux atualizado, rede controlada, conta sem privilégios e sem pastas compartilhadas, clipboard, USB, segredos de publicação ou GPU por padrão. Começar com recursos ajustados ao armazenamento real. Trocar dados por canal autenticado; downloads ficam em quarentena e não são executados automaticamente no host. Testar isolamento, reinício, backup/restauração e GPU do host antes de considerá-la pronta. VM reduz exposição, mas não elimina risco.
 
-## VM proposta, ainda não criada
+A ISO local `~/Downloads/debian-13.5.0-amd64-netinst.iso` teve SHA-256 coincidente com catálogo independente; sua assinatura oficial não foi verificada diretamente. Antes de instalar, conferir fonte, assinatura e atualizações. O modo de sistema libvirt e a rede devem ser configurados apenas após verificar o ambiente existente.
 
-- KVM/QEMU, Linux convidado atualizado, 4 vCPUs, 6–8 GiB de RAM e disco limitado após conferir o espaço disponível. Alocar disco conforme necessidade e evitar supercomprometer a partição quase cheia.
-- Pesquisa em rede NAT e filtragem de saída a implementar e testar; não compartilhar HOME, pastas, clipboard, dispositivos, sessões ou credenciais de publicação.
-- Troca inicial por dados estruturados e autenticados; downloads permanecem em quarentena, não são automaticamente abertos no host. VM não garante isolamento absoluto.
-- Escolher imagem oficial e validar checksum/assinatura conforme instruções do fornecedor antes de instalar. Criar snapshot e backup após configuração e testar restauração. Nenhuma imagem foi baixada.
-- Testes de aceite: guest sem acesso aos diretórios pessoais ou credenciais, rede e separação de serviços verificadas, desligamento/reinício e restore, GPU ainda funcional no host para Blender.
+## Próximo passo recomendado
 
-## Decisões e próximos passos
-
-- [ ] Definir programa afiliado e nicho do piloto.
-- [ ] Identificar qual Lumi e como poderá ser integrado.
-- [ ] Definir nome/visibilidade do repositório; configurar identidade Git sem inferir nome ou e-mail. Ferramenta `gh` não foi encontrada; autenticação SSH não cria repositórios por si só.
-- [ ] Instalar ferramentas de virtualização e verificar serviço libvirt; depois escolher imagem e criar VM.
-- [ ] Definir acesso PostgreSQL separado do Pombo e versão; ainda não instalado/configurado para este projeto.
-- [ ] Fazer backup do estado útil do projeto e testar restauração antes de depender dele.
-
-Detalhes e testes de fase posteriores: [planejamento](planejamento.md) e [implantação](implantacao.md).
-
-## Atualização após instalação
-
-- Usuário confirmou Java 21 ativo com `sdk env` e instalou QEMU/KVM, libvirt, virt-install e virt-manager. Verificados no host: virsh 12.0.0, virt-install 5.1.0 e QEMU 10.2.2.
-- `qemu:///session` respondeu e não listou VMs. O modo de sistema não respondeu porque o socket `virtqemud-sock` não estava disponível; não foi habilitado serviço de sistema nem alterada rede global.
-- A ISO existente `~/Downloads/debian-13.5.0-amd64-netinst.iso` tem SHA-256 `95838884f5ea6c82421dfe6baaa5a639dbbe6756c1e380f9fe7a7cb0c1949d2a`, coincidente com o [catálogo independente linux.wtf](https://linux.wtf/distributions/debian?history_page=1), que relata conferência contra fonte oficial. A assinatura oficial não foi verificada diretamente; a imagem é antiga e deverá receber atualizações após instalação.
-- `lsblk` mostrou apenas `/dev/sda` e sua partição Fedora montada; outros HDs citados não estavam visíveis na consulta. Aguardando escolha de diretório para o disco da VM. Não formatar, particionar ou montar discos sem identificá-los.
+O próximo passo do piloto é a aprovação de produto para o tema já aprovado. Consulte o [planejamento](planejamento.md) e o [guia do Pombo](implantacao.md).

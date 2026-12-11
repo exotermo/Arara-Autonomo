@@ -1,0 +1,5 @@
+FROM python:3.12-alpine@sha256:f78d4aeebc7903c6a445e7480e2d765dc0f67e6d235564e66f1f556172e60612
+WORKDIR /app
+COPY proxy-callback-arara.py ./proxy-callback-arara.py
+USER 10001:10001
+ENTRYPOINT ["python3", "-u", "/app/proxy-callback-arara.py"]

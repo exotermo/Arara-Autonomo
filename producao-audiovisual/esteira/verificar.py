@@ -1,0 +1,235 @@
+"""Verificações reproduzíveis de um episódio renderizado -> relatorio.json + conferencia.png.
+
+Cada item tem "ok" (true/false/null = não verificável aqui) e os valores medidos.
+Nada aqui substitui a revisão humana de pronúncia, timing cômico e deformações
+(ver producao-audiovisual/CHECKLIST.md).
+
+Uso: python3 verificar.py video.mp4 --palavras palavras.json --ass legendas.ass [--telemetria tel.json]
+         [--recursos recursos.json --pasta <episodio>] [--atraso 0.35] [--quadros 328]
+         [--marcas 0.5,3.2,7.0] --saida relatorio.json --folha conferencia.png
+"""
+import argparse
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+MIDIA = {".png", ".jpg", ".jpeg", ".exr", ".hdr", ".tif", ".tiff", ".webp", ".wav", ".mp3", ".flac", ".ogg",
+         ".ttf", ".otf", ".mp4", ".mov", ".mkv", ".blend", ".fbx", ".obj", ".glb", ".gltf"}
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def ffprobe(video):
+    r = run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(video)])
+    return json.loads(r.stdout)
+
+
+def loudness(video):
+    r = run(["ffmpeg", "-hide_banner", "-i", str(video), "-map", "0:a", "-af", "ebur128=peak=true", "-f", "null", "-"])
+    resumo = r.stderr[r.stderr.rfind("Summary:"):]
+    i = re.search(r"I:\s+(-?[\d.]+|-inf) LUFS", resumo)
+    tp = re.search(r"Peak:\s+(-?[\d.]+|-inf) dBFS", resumo)
+    return float(i.group(1)), float(tp.group(1))
+
+
+def faixas_som(video, limiar=-40, min_sil=0.25):
+    r = run(["ffmpeg", "-hide_banner", "-i", str(video), "-map", "0:a", "-af",
+             f"silencedetect=n={limiar}dB:d={min_sil}", "-f", "null", "-"])
+    ini = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", r.stderr)]
+    fim = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", r.stderr)]
+    return ini, fim
+
+
+def eventos_ass(ass):
+    ev = []
+    for linha in Path(ass).read_text(encoding="utf-8").splitlines():
+        if linha.startswith("Dialogue:"):
+            partes = linha.split(",", 9)
+
+            def seg(t):
+                h, m, s = t.split(":")
+                return int(h) * 3600 + int(m) * 60 + float(s)
+            ev.append((seg(partes[1]), seg(partes[2]), re.sub(r"\{[^}]*\}", "", partes[9])))
+    return ev
+
+
+def caixa_legenda(ass, t, W, H):
+    """Renderiza o ASS sobre preto no instante t e mede a caixa dos pixels acesos."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=black:s={W}x{H}:r=24:d={t + 0.5:.3f}",
+                        "-vf", f"ass={ass},format=gray", "-ss", f"{t:.3f}", "-frames:v", "1", "-f", "rawvideo", "-"],
+                       capture_output=True, check=True)
+    img = np.frombuffer(r.stdout, dtype=np.uint8)[: W * H].reshape(H, W)
+    ys, xs = np.nonzero(img > 40)
+    if not len(xs):
+        return None
+    return [int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())]
+
+
+def intersecao(a, b):
+    if not a or not b:
+        return 0
+    x0, y0 = max(a[0], b[0]), max(a[1], b[1])
+    x1, y1 = min(a[2], b[2]), min(a[3], b[3])
+    return max(0, x1 - x0) * max(0, y1 - y0)
+
+
+def folha(video, tempos, saida, W):
+    """Conferência visual: quadros do MP4 final (com legenda) lado a lado, com o tempo."""
+    filtros, entradas = [], []
+    for k, t in enumerate(tempos):
+        entradas += ["-ss", f"{t:.3f}", "-i", str(video)]
+        filtros.append(f"[{k}:v]trim=end_frame=1,scale=240:-2,drawtext=text='{t:.2f}s':x=6:y=6:fontsize=18:"
+                       f"fontcolor=yellow:box=1:boxcolor=black@0.6[v{k}]")
+    n = len(tempos)
+    cols = 6 if n > 6 else n
+    linhas = (n + cols - 1) // cols
+    h = round(240 * 16 / 9)   # xstack usa posições absolutas
+    filtros.append("".join(f"[v{k}]" for k in range(n)) + f"xstack=inputs={n}:layout=" +
+                   "|".join(f"{(k % cols) * 240}_{(k // cols) * h}" for k in range(n)) + ":fill=black[o]")
+    run(["ffmpeg", "-v", "error", "-y", *entradas, "-filter_complex", ";".join(filtros), "-map", "[o]",
+         "-frames:v", "1", str(saida)], check=True)
+    return {"linhas": linhas, "colunas": cols}
+
+
+def direitos(recursos_json, pasta):
+    rec = json.loads(Path(recursos_json).read_text())
+    listados = {r["arquivo"] for r in rec.get("recursos", []) if r.get("arquivo")}
+    achados = []
+    for f in Path(pasta).rglob("*"):
+        if f.is_file() and f.suffix.lower() in MIDIA and "saida" not in f.relative_to(pasta).parts:
+            achados.append(str(f.relative_to(pasta)))
+    nao_listados = sorted(set(achados) - listados)
+    sem_licenca = [r for r in rec.get("recursos", []) if not r.get("licenca")]
+    # cena.py não deve carregar imagens/sons externos
+    externos = []
+    for py in Path(pasta).glob("*.py"):
+        txt = py.read_text()
+        for padrao in ("images.load", "sounds.load", "import_scene", "import_mesh", "fonts.load"):
+            if padrao in txt:
+                externos.append(f"{py.name}: {padrao}")
+    return {"ok": not nao_listados and not sem_licenca and not externos, "midia_nao_listada": nao_listados,
+            "sem_licenca": [r.get("nome") for r in sem_licenca], "carregamentos_externos": externos,
+            "recursos": rec.get("recursos", [])}
+
+
+def verificar(video, palavras, ass, atraso=0.35, telemetria=None, recursos=None, pasta=None, quadros=None,
+              largura=720, altura=1280, fps=24, lufs_alvo=-16.0, marcas=(), folha_saida=None,
+              faixa_segura=(0.58, 0.88), margem_x=0.04):
+    rel = {"arquivo": str(video), "itens": {}}
+    it = rel["itens"]
+    info = ffprobe(video)
+    v = next((s for s in info["streams"] if s["codec_type"] == "video"), None)
+    a = next((s for s in info["streams"] if s["codec_type"] == "audio"), None)
+    dur = float(info["format"]["duration"])
+    num, den = (v["r_frame_rate"].split("/") if v else ("0", "1"))
+    it["video"] = {"ok": bool(v) and v["codec_name"] == "h264" and v["pix_fmt"] == "yuv420p"
+                   and v["width"] == largura and v["height"] == altura and abs(int(num) / int(den) - fps) < 1e-3,
+                   "codec": v and v["codec_name"], "perfil": v and v.get("profile"), "pix_fmt": v and v["pix_fmt"],
+                   "resolucao": v and [v["width"], v["height"]], "fps": v and int(num) / int(den)}
+    nq = int(v.get("nb_frames", 0)) if v else 0
+    it["quadros"] = {"ok": quadros is None or nq == quadros, "medido": nq, "esperado": quadros}
+    it["audio"] = {"ok": bool(a) and a["codec_name"] == "aac" and int(a["sample_rate"]) == 48000,
+                   "codec": a and a["codec_name"], "taxa": a and a["sample_rate"], "canais": a and a["channels"]}
+    dec = run(["ffmpeg", "-v", "error", "-i", str(video), "-f", "null", "-"])
+    it["decodificacao"] = {"ok": dec.returncode == 0 and not dec.stderr.strip(), "erros": dec.stderr.strip()[:500]}
+    cabeca = Path(video).read_bytes()[:4 * 1024 * 1024]
+    moov, mdat = cabeca.find(b"moov"), cabeca.find(b"mdat")
+    it["compatibilidade"] = {"ok": 0 <= moov < mdat or (moov >= 0 and mdat < 0),
+                             "moov_antes_de_mdat": 0 <= moov < mdat,
+                             "nota": "MP4 com índice no início (+faststart): toca enquanto baixa"}
+    # narração inteira dentro do vídeo
+    dados = json.loads(Path(palavras).read_text())
+    ult = dados["palavras"][-1]["fim"] + atraso
+    pri = dados["palavras"][0]["inicio"] + atraso
+    it["duracao"] = {"ok": ult + 0.2 <= dur, "video_s": round(dur, 3), "ultima_palavra_s": round(ult, 3),
+                     "primeira_palavra_s": round(pri, 3), "folga_final_s": round(dur - ult, 3)}
+    ini, fim = faixas_som(video)
+    inicio_som = fim[0] if ini and ini[0] <= 0.01 and fim else 0.0
+    it["sincronia_inicio"] = {"ok": abs(inicio_som - pri) < 0.25, "som_comeca_s": round(inicio_som, 3),
+                              "palavra_1_s": round(pri, 3),
+                              "nota": "silencedetect -40 dB; diferença < 0,25 s"}
+    i, tp = loudness(video)
+    it["loudness"] = {"ok": abs(i - lufs_alvo) <= 1.5 and tp <= -1.0, "lufs": i, "pico_verdadeiro_dbtp": tp,
+                      "alvo_lufs": lufs_alvo}
+    # legendas: posição e zonas protegidas
+    tel = json.loads(Path(telemetria).read_text()) if telemetria and Path(telemetria).exists() else None
+    evs = eventos_ass(ass)
+    problemas, caixas = [], []
+    blocos_vistos = {}
+    for (t0, t1, txt) in evs:
+        chave = txt
+        if chave in blocos_vistos:
+            continue
+        meio = (t0 + t1) / 2
+        cx = caixa_legenda(ass, meio, largura, altura)
+        blocos_vistos[chave] = cx
+        caixas.append({"t": round(meio, 2), "texto": txt.replace("\\N", " / "), "caixa": cx})
+        if not cx:
+            problemas.append(f"{meio:.2f}s: legenda não apareceu")
+            continue
+        if cx[1] < altura * faixa_segura[0] or cx[3] > altura * faixa_segura[1]:
+            problemas.append(f"{meio:.2f}s: fora da faixa vertical segura {cx}")
+        if cx[0] < largura * margem_x or cx[2] > largura * (1 - margem_x):
+            problemas.append(f"{meio:.2f}s: encosta na lateral {cx}")
+        if tel:
+            for q in range(int(t0 * fps) + 1, int(t1 * fps) + 2):
+                z = tel["quadros"].get(str(q))
+                if not z:
+                    continue
+                for nome, caixa in z.items():
+                    inter = intersecao(cx, caixa)
+                    if caixa and inter > 0.08 * (caixa[2] - caixa[0]) * (caixa[3] - caixa[1]):
+                        problemas.append(f"{q / fps:.2f}s: legenda cobre {nome} ({inter} px²)")
+                        break
+    # evita repetir o mesmo aviso em todos os quadros de um evento
+    vistos, unicos = set(), []
+    for pb in problemas:
+        k = pb.split(":", 1)[1]
+        if k not in vistos:
+            vistos.add(k)
+            unicos.append(pb)
+    it["legendas"] = {"ok": not unicos, "eventos": len(evs), "blocos_medidos": len(caixas), "problemas": unicos[:30],
+                      "faixa_segura": faixa_segura, "zonas_protegidas": bool(tel), "caixas": caixas}
+    if recursos and pasta:
+        it["direitos"] = direitos(recursos, pasta)
+    else:
+        it["direitos"] = {"ok": None, "nota": "recursos.json não informado"}
+    if folha_saida:
+        tempos = sorted(set([round(x, 2) for x in marcas] + [round(dur * k / 11, 2) for k in range(12)]))
+        tempos = [min(t, dur - 0.05) for t in tempos][:18]
+        rel["conferencia"] = str(folha_saida)
+        folha(video, tempos, folha_saida, largura)
+    rel["aprovado"] = all(x.get("ok") is not False for x in it.values())
+    return rel
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("video")
+    ap.add_argument("--palavras", required=True)
+    ap.add_argument("--ass", required=True)
+    ap.add_argument("--atraso", type=float, default=0.35)
+    ap.add_argument("--telemetria")
+    ap.add_argument("--recursos")
+    ap.add_argument("--pasta")
+    ap.add_argument("--quadros", type=int)
+    ap.add_argument("--marcas", default="")
+    ap.add_argument("--lufs", type=float, default=-16.0)
+    ap.add_argument("--saida", required=True)
+    ap.add_argument("--folha")
+    a = ap.parse_args()
+    rel = verificar(a.video, a.palavras, a.ass, a.atraso, a.telemetria, a.recursos, a.pasta, a.quadros,
+                    lufs_alvo=a.lufs, marcas=[float(x) for x in a.marcas.split(",") if x], folha_saida=a.folha)
+    Path(a.saida).write_text(json.dumps(rel, ensure_ascii=False, indent=1))
+    for k, x in rel["itens"].items():
+        print(f"{'OK ' if x.get('ok') else ('-- ' if x.get('ok') is None else 'FALHA')} {k}")
+    print("APROVADO" if rel["aprovado"] else "REPROVADO")
+
+
+if __name__ == "__main__":
+    main()

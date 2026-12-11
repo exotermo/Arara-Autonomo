@@ -1,0 +1,10 @@
+{
+ "nota": "Inventário de recursos do episódio. Nenhum asset externo (modelo 3D, textura, som ou música) foi baixado: geometria, materiais, efeitos sonoros e bipe são gerados por código.",
+ "recursos": [
+  {"nome": "Geometria, materiais, animação", "origem": "cena.py + producao-audiovisual/blender/estudio (procedural, autoria própria)", "licenca": "próprio do projeto"},
+  {"nome": "Narração", "origem": "Kokoro-82M v1.0 (ONNX) via kokoro-onnx, voz pm_santa, gerada localmente", "licenca": "Apache-2.0 (modelo Kokoro-82M); verificar termos da voz antes de uso comercial"},
+  {"nome": "Efeitos sonoros e bipe", "origem": "producao-audiovisual/esteira/audio.py (síntese numérica)", "licenca": "próprio do projeto"},
+  {"nome": "Fonte das legendas", "origem": "Noto Sans Black (pacote google-noto-sans-fonts do Fedora)", "licenca": "SIL Open Font License 1.1"},
+  {"nome": "Blender / FFmpeg / FilmCraft", "origem": "ferramentas locais", "licenca": "GPL / LGPL-GPL / MIT-Apache-2.0 (ferramentas; não transferem licença ao conteúdo)"}
+ ]
+}

@@ -1,0 +1,153 @@
+{
+ "versao_contrato": "0.1",
+ "id": "exemplo-episodio",
+ "versao": 1,
+ "aprovacao": {
+  "id": "apr-0000",
+  "aprovado_por": "(nome de quem aprovou)",
+  "em": "2026-12-09T12:00:00-03:00",
+  "observacao": "exemplo"
+ },
+ "roteiro": {
+  "titulo": "Cabo curto",
+  "texto_narracao": "Três por cento de bateria, e o cabo do carregador não chega na cama. Aí o cidadão vira contorcionista... e cai de cara no chão, caralho! Solução: um cabo mais comprido. Agora alcança a cama... e o celular alcança a tua cara.",
+  "beats": [
+   {
+    "ancora": "três",
+    "descricao": "Close da tela: bateria vermelha piscando (3%)."
+   },
+   {
+    "ancora": "bateria",
+    "descricao": "Corte para a cama: ele arregala os olhos."
+   },
+   {
+    "ancora": "carregador",
+    "descricao": "Estica o braço até a ponta do cabo, pendurada antes da cama, e conecta."
+   },
+   {
+    "ancora": "chega",
+    "descricao": "Puxa o celular de volta: o carregador salta da tomada (ploc) e cai na cama."
+   },
+   {
+    "ancora": "aí",
+    "descricao": "Corte: pendurado de cabeça para baixo na lateral da cama, perto da tomada."
+   },
+   {
+    "ancora": "chão",
+    "descricao": "Despenca de cara no chão: tremor forte, áudio estourado; xingamento bipado."
+   },
+   {
+    "ancora": "solução",
+    "descricao": "Plano do produto: cabo trançado comprido enrolado no chão."
+   },
+   {
+    "ancora": "agora",
+    "descricao": "De volta à cama, confortável, cabo sobrando."
+   },
+   {
+    "ancora": "cara",
+    "descricao": "Pega no sono e o celular cai na cara (bonk)."
+   }
+  ]
+ },
+ "narracao": {
+  "motor": "kokoro",
+  "voz": "pm_santa",
+  "velocidade": 1.0,
+  "idioma": "pt-br",
+  "pronuncia": {
+   "contorcionista": "kˌoŋtoɾsjonˈistæ",
+   "cento": "sˈẽntʊ",
+   "caralho": "kaɾˈaʎʊ"
+  }
+ },
+ "censura": {
+  "palavras": [
+   "caralho"
+  ],
+  "estilo": "bipe"
+ },
+ "audio": {
+  "lufs": -16.0,
+  "efeitos": [
+   {
+    "tipo": "ploc",
+    "palavra": "chega"
+   },
+   {
+    "tipo": "whoosh",
+    "palavra": "cai"
+   },
+   {
+    "tipo": "impacto",
+    "palavra": "chão",
+    "desloc": -0.05
+   },
+   {
+    "tipo": "bonk",
+    "palavra": "cara",
+    "n": 1
+   }
+  ],
+  "estouro": [
+   {
+    "de": "cara",
+    "ate": "caralho",
+    "folga": 0.15
+   }
+  ]
+ },
+ "produto": {
+  "nome_generico": "cabo de carregador mais comprido (trançado)",
+  "marca": null,
+  "afirmacoes": [
+   {
+    "texto": "(exemplo) 2 metros de comprimento",
+    "fontes": [
+     "(página do fabricante ou anúncio conferido)"
+    ]
+   }
+  ],
+  "observacao": "Produto ilustrativo e genérico. O vídeo só mostra que um cabo mais comprido alcança mais longe; não cita preço, potência, durabilidade nem disponibilidade."
+ },
+ "visual": {
+  "cena": "../../experimentos/episodio-01-cabo-curto/cena.py",
+  "resolucao": [
+   720,
+   1280
+  ],
+  "fps": 24,
+  "amostras": 48,
+  "atraso": 0.35,
+  "cauda": 0.9,
+  "quadros_teste": [
+   13,
+   39,
+   66,
+   83,
+   95,
+   111,
+   135,
+   159,
+   176,
+   205,
+   248,
+   284,
+   301,
+   320
+  ]
+ },
+ "legendas": {
+  "max_car": 15,
+  "base_frac": 0.8,
+  "fonte": "Noto Sans Black"
+ },
+ "montagem": {
+  "backend": "ffmpeg",
+  "projeto_filmcraft": true
+ },
+ "saida": {
+  "diretorio": "/tmp/exemplo-episodio",
+  "manter_quadros": false
+ }
+}
