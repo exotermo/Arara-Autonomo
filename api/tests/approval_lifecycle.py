@@ -176,7 +176,11 @@ def main():
         assert webhook(renewed['approvalId'])==202 and api('/api/v1/projects/'+pid)[1]['status']=='WAITING_PRODUCT_APPROVAL'
         assert webhook(replacement['approvalId'])==202
         assert api(replace,new_product)[0]==409
-        status,link=api('/api/v1/projects/'+pid+'/affiliate-link',{'url':'https://example.com/l'}); assert status==201
+        status,context=api('/api/v1/projects/'+pid+'/affiliate-context'); assert status==200
+        assert context['name']=='Substituto de teste'
+        assert api('/api/v1/projects/'+pid+'/affiliate-link',{'url':'https://example.com/l','candidateId':context['candidate_id'],'projectVersion':context['project_version']-1})[0]==409
+        status,link=api('/api/v1/projects/'+pid+'/affiliate-link',{'url':'https://example.com/l','candidateId':context['candidate_id'],'projectVersion':context['project_version']}); assert status==201
+        assert api('/api/v1/projects/'+pid+'/affiliate-context')[0]==409
         expire(link['approvalId']); link_path='/api/v1/projects/'+pid+'/approvals/'+link['approvalId']+'/renew'
         assert api(link_path,{})[0]==400
         status,new_link=api(link_path,{'reviewConfirmed':True}); assert status==201

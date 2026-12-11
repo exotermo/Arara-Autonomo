@@ -57,3 +57,7 @@ Verificar assinaturas com a configuração de `gpg.ssh.allowedSignersFile` adequ
 Marco `marco-039-verificacao-produto`: consulta do anúncio direto com Chromium/Playwright e comparação do nome com Lumi local antes da submissão pelo worker Python. O anúncio do piloto caiu em revisão manual. A validação positiva de uma oferta real da Shopee continua pendente.
 
 Marco `marco-040-worker-api-real`: worker do Claude e API Java em ambiente isolado. A execução de Cabo curto com `--teste` retornou PRODUCED_PARTIAL, renovou o lease três vezes e permitiu conferir seis artefatos contra o resultado no PostgreSQL.
+
+Marco `marco-043-conversor-afiliado`: conector Playwright para conversão assistida,
+perfil separado, registro de tentativas e submissão vinculada ao candidato e à
+versão. Formulário fictício e API testados. Conta real e interface do portal pendentes.

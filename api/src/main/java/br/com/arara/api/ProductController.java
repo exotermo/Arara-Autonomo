@@ -20,7 +20,7 @@ class ProductController {
     record Candidate(@NotBlank @Size(max=300) String name,@NotBlank @Size(max=2048) String productUrl,
                      @Size(max=100) String priceText,@Size(max=150) String availabilityText,
                      @NotBlank @Size(max=2048) String sourceUrl) {}
-    record Link(@NotBlank @Size(max=2048) String url) {}
+    record Link(@NotBlank @Size(max=2048) String url, UUID candidateId, Integer projectVersion) {}
     static void validateUrl(String value) {
         try {
             var u=URI.create(value);
@@ -59,7 +59,20 @@ class ProductController {
     }
     @PostMapping("/affiliate-link") @ResponseStatus(HttpStatus.CREATED) @Transactional
     Map<String,Object> link(@PathVariable UUID projectId,@Valid @RequestBody Link link) {
-        validateUrl(link.url()); advance(projectId,"PRODUCT_APPROVED","WAITING_LINK_APPROVAL");
+        validateUrl(link.url());
+        if (link.candidateId()!=null || link.projectVersion()!=null) {
+            if (link.candidateId()==null || link.projectVersion()==null)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Informe candidato e versão juntos");
+            int changed=db.update("""
+                UPDATE content_project p SET status='WAITING_LINK_APPROVAL',updated_at=now()
+                WHERE p.id=? AND p.status='PRODUCT_APPROVED' AND p.version=?
+                  AND EXISTS(SELECT 1 FROM product_candidate c WHERE c.project_id=p.id AND c.id=?
+                    AND c.superseded_approval_id IS NULL)
+                """,projectId,link.projectVersion(),link.candidateId());
+            if (changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Produto ou versão mudou");
+        } else {
+            advance(projectId,"PRODUCT_APPROVED","WAITING_LINK_APPROVAL");
+        }
         db.update("INSERT INTO affiliate_link(id,project_id,url) VALUES(?,?,?)",UUID.randomUUID(),projectId,link.url());
         return enqueue(projectId,"LINK");
     }

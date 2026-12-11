@@ -91,3 +91,10 @@ O worker usa Bearer e consulta `GET /api/v1/production-packages?status=APPROVED&
 O teste `python3 api/tests/approval_lifecycle.py` usa PostgreSQL descartável e Pombo simulado. Ele verifica a aprovação do roteiro, a disputa por reserva, o retorno do pacote após expiração e a repetição idempotente do resultado. No Fedora, execute `ARARA_TEST_REAL_AV_WORKER=1 python3 api/tests/approval_lifecycle.py` para incluir o worker real em modo `--uma-vez -- --teste`. Ele usa o episódio Cabo curto, simula a decisão no Pombo e confere o JSON persistido, os tamanhos e os hashes dos artefatos em `~/arara-producao/testes-api/`. Requer os recursos locais do Claude, Blender e Kokoro. O teste encerra a API de laboratório e remove o PostgreSQL descartável.
 
 Para substituir o candidato aprovado antes de cadastrar o link, envie os dados do novo produto para `POST /api/v1/projects/{projectId}/candidate/replace/{approvalId}`, usando o ID da aprovação vigente de produto. A V9 preserva o candidato anterior vinculado à decisão original. A API avança a versão e enfileira uma nova aprovação de produto. Repetir a chamada com a decisão antiga retorna 409.
+
+## Contexto de afiliado
+
+`GET /api/v1/projects/{id}/affiliate-context` retorna candidato e versão do produto
+atual aprovado. O POST affiliate-link aceita candidateId e projectVersion opcionais
+em conjunto. A atualização condicional na transação impede associar o link a outra
+versão do produto. O cadastro manual com apenas url permanece aceito.
