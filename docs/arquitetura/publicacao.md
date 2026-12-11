@@ -114,6 +114,14 @@ Serviços: `publicacao/arara-kit.service` e `publicacao/arara-publicador.service
 3. **Envio:** o vídeo subiu como privado (`DxMyHDA9Ak4`) e a publicação ficou `PUBLISHED` com a URL.
 4. **Thumb:** foi recusada com HTTP 403 ("doesn't have permissions to upload and set custom video thumbnails"). A causa provável é o canal não estar verificado por telefone; ainda não foi confirmada.
 
+### TikTok: primeiro envio real (11/12/2026)
+
+1. **Login:** feito pela pessoa com QR code. O "Continuar com Google" é recusado pelo Google em navegador automatizado.
+2. **Ensaio:** passou depois de calibrar os seletores (`seletores/tiktok.json`).
+3. **Envio real:** com a aprovação pelo WhatsApp, o vídeo subiu como "Somente você" e ficou "Conteúdo sob análise".
+4. **Estado `UNKNOWN`:** o roteiro não reconheceu o link, porque o TikTok Studio usa href relativo (`/@conta/video/<id>`). Isso já está corrigido com `urljoin`.
+5. **Conciliação:** o operador confirmou o link pela lista de publicações e pelo timestamp do id, e a publicação foi conciliada como `PUBLISHED`.
+
 ## Riscos aceitos e pendências
 
 - **Automação de navegador:** no TikTok e no Kwai, viola os termos das plataformas e pode levar a bloqueio da conta. O operador aceitou o risco até as auditorias saírem. O Google recusou o login automatizado no YouTube (11/12/2026), por isso ele foi para a API oficial. Se TikTok ou Kwai também recusarem, o destino fica desligado. Não usamos técnicas de evasão.

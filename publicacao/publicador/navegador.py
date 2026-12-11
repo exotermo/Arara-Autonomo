@@ -13,6 +13,7 @@ Regras:
 """
 import json
 import re
+from urllib.parse import urljoin
 from pathlib import Path
 
 from .base import Desconhecido, Falhou, PrecisaHumano, Resultado
@@ -145,6 +146,8 @@ class Motor:
                     loc = self.p.locator(s["seletor"]).first
                     loc.wait_for(state="attached", timeout=int(s.get("tempo", 60)) * 1000)
                     bruto = loc.get_attribute(s["atributo"]) if s.get("atributo") else loc.inner_text()
+                    if bruto and s.get("atributo") == "href":
+                        bruto = urljoin(self.p.url, bruto)  # TikTok Studio usa href relativo (/@conta/video/id)
                     m = re.search(s.get("padrao", r"https://\S+"), bruto or "")
                     remote_url = m.group(0) if m else None
                 elif s["acao"] == "clicar":
