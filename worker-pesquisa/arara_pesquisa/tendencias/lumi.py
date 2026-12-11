@@ -33,18 +33,24 @@ def validate_analysis(data, count):
         raise ValueError('Referências de evidências inválidas')
     return data
 
-def fetch_local(payload):
+def lumi_url():
+    """URL base do llama-server (LUMI_URL); padrão no loopback, como no guia do modelo."""
+    return os.environ.get('LUMI_URL','http://127.0.0.1:8088').rstrip('/')
+
+def fetch_local(payload, timeout=300):
     token=os.environ.get('LUMI_API_TOKEN','')
     if len(token)<32: raise RuntimeError('LUMI_API_TOKEN ausente ou menor que 32 caracteres')
-    req=urllib.request.Request('http://127.0.0.1:8088/v1/chat/completions',
+    base=lumi_url()
+    if not base.startswith(('http://','https://')): raise RuntimeError('LUMI_URL inválida')
+    req=urllib.request.Request(base+'/v1/chat/completions',
         data=json.dumps(payload,ensure_ascii=False).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+token},method='POST')
     try:
-        with urllib.request.urlopen(req,timeout=300) as response:
+        with urllib.request.urlopen(req,timeout=timeout) as response:
             raw=response.read(1_000_001)
             if len(raw)>1_000_000: raise ValueError('Resposta do modelo muito grande')
             return json.loads(raw)
     except (urllib.error.URLError,TimeoutError,OSError) as exc:
-        raise RuntimeError('Servidor Lumi indisponível em 127.0.0.1:8088') from exc
+        raise RuntimeError(f'Servidor Lumi indisponível em {base}') from exc
 
 def analyze(submission, fetch=None):
     evidence=submission['evidence'][:10]
