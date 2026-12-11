@@ -15,7 +15,7 @@
   "etapas": {"type": "array", "items": {"type": "object", "required": ["nome", "status"], "properties": {
    "nome": {"enum": ["narracao", "trilha", "legendas", "teste", "render", "montagem", "verificacao"]},
    "status": {"enum": ["ok", "falhou"]}, "duracao_s": {"type": "number"}, "detalhes": {"type": "object"}}}},
-  "artefatos": {"type": "object", "description": "nome -> arquivo. Nomes possíveis: video, narracao, trilha, palavras, legendas_ass, legendas_srt, blend, telemetria, conferencia, relatorio, folha_teste, projeto_filmcraft",
+  "artefatos": {"type": "object", "description": "nome -> arquivo. Nomes possíveis: video, narracao, trilha, palavras, legendas_ass, legendas_srt, blend, telemetria, conferencia, relatorio, folha_teste, projeto_filmcraft, previa (cópia 360×640 do vídeo final para aprovação, até 12 MB)",
    "additionalProperties": {"type": "object", "required": ["caminho", "tipo", "sha256"], "properties": {
     "caminho": {"type": "string"}, "tipo": {"type": "string"}, "bytes": {"type": "integer"}, "sha256": {"type": "string"}}}},
   "metadados": {"type": "object", "properties": {

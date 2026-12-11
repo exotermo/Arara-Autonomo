@@ -35,6 +35,35 @@ def montar_ffmpeg(padrao_quadros, trilha, ass, saida, duracao, fps=24):
     return {"backend": "ffmpeg", "comando": " ".join(cmd)}
 
 
+PREVIA_MAX_BYTES = 12_000_000  # o Pombo aceita ~14 MB por anexo; a API, 14 MB
+
+
+def previa(video, destino, largura=360, max_bytes=PREVIA_MAX_BYTES):
+    """Cópia reduzida do vídeo final para aprovação pelo WhatsApp (9:16, H.264/AAC, faststart).
+    Se passar do limite, refaz com bitrate calculado pela duração."""
+    enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    escala = f"scale={largura}:-2:flags=lanczos"
+    def codificar(bitrate_k=None):
+        if "libx264" in enc:
+            v = ["-c:v", "libx264", "-preset", "medium"] + (["-b:v", f"{bitrate_k}k", "-maxrate", f"{bitrate_k}k",
+                                                              "-bufsize", f"{2 * bitrate_k}k"] if bitrate_k else ["-crf", "28"])
+        else:
+            v = ["-c:v", "libopenh264", "-b:v", f"{bitrate_k or 900}k"]
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(video), "-vf", escala, *v,
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart",
+                        str(destino)], check=True)
+        return Path(destino).stat().st_size
+    tamanho, tentativa = codificar(), {"modo": "crf" if "libx264" in enc else "bitrate"}
+    if tamanho > max_bytes:
+        dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                    str(video)], capture_output=True, text=True, check=True).stdout.strip())
+        alvo = max(150, int(max_bytes * 8 * 0.9 / dur / 1000) - 96)
+        tamanho, tentativa = codificar(alvo), {"modo": "bitrate", "kbps": alvo}
+    if tamanho > max_bytes:
+        raise RuntimeError(f"prévia com {tamanho} bytes passa do limite de {max_bytes}")
+    return {"bytes": tamanho, "largura": largura, **tentativa}
+
+
 def filmcraft_disponivel(cli=None):
     cli = Path(cli or os.environ.get("FILMCRAFT_CLI", FILMCRAFT_PADRAO))
     return cli if cli.exists() else None

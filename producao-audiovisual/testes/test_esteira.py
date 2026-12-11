@@ -196,6 +196,57 @@ class Esquemas(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
+def _sondar(arquivo, campos):
+    return subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", f"stream={campos}",
+                           "-of", "csv=p=0", str(arquivo)], capture_output=True, text=True, check=True).stdout.strip()
+
+
+class Previa(unittest.TestCase):
+    """Prévia para aprovação: cópia reduzida 9:16 do vídeo final, abaixo do limite do Pombo."""
+    def test_reduz_e_respeita_limite(self):
+        import montagem
+        with tempfile.TemporaryDirectory() as tmp:
+            final, prev = Path(tmp, "final.mp4"), Path(tmp, "previa.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=720x1280:rate=24:duration=3",
+                            "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-pix_fmt", "yuv420p",
+                            *montagem.encoder_h264(), "-c:a", "aac", "-shortest", str(final)], check=True)
+            info = montagem.previa(final, prev)
+            self.assertEqual(_sondar(prev, "width,height"), "360,640")
+            self.assertEqual(info["bytes"], prev.stat().st_size)
+            self.assertLess(prev.stat().st_size, montagem.PREVIA_MAX_BYTES)
+            limite = int(info["bytes"] * 0.95)                           # força o modo por bitrate
+            info = montagem.previa(final, prev, max_bytes=limite)
+            self.assertEqual(info["modo"], "bitrate")
+            self.assertLessEqual(prev.stat().st_size, limite)
+
+
+class Musica(unittest.TestCase):
+    def test_ducking_abaixa_musica_durante_a_fala(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as tmp:
+            voz, mus, out = Path(tmp, "voz.wav"), Path(tmp, "mus.wav"), Path(tmp, "out.wav")
+            sr = audio.SR
+            x = np.zeros(sr * 4)
+            x[sr:2 * sr] = 0.5 * np.sin(2 * np.pi * 300 * np.arange(sr) / sr)   # "fala" só entre 1 s e 2 s
+            audio.gravar_wav(voz, x)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=1000:duration=1.5",
+                            str(mus)], check=True)                           # curta: precisa repetir
+            reg = audio.com_musica(voz, mus, out, 4.0, ganho_db=-6.0, ducking=True)
+            self.assertTrue(reg["ducking"])
+            import wave
+            with wave.open(str(out)) as w:
+                self.assertAlmostEqual(w.getnframes() / w.getframerate(), 4.0, places=1)
+                y = np.frombuffer(w.readframes(w.getnframes()), "<i2").reshape(-1, 2)[:, 0] / 32768
+
+            def energia_1khz(a, b):
+                seg = y[int(a * sr):int(b * sr)]
+                f = np.abs(np.fft.rfft(seg))
+                fr = np.fft.rfftfreq(len(seg), 1 / sr)
+                return f[(fr > 950) & (fr < 1050)].sum()
+            self.assertGreater(energia_1khz(0.2, 0.9), 0)                 # música presente antes da fala
+            self.assertGreater(energia_1khz(2.6, 3.0), 0)                 # e depois do loop (1,5 s repetido)
+            self.assertLess(energia_1khz(1.3, 1.9), 0.5 * energia_1khz(0.2, 0.8))   # abaixa sob a voz
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -62,7 +62,10 @@
      "n": {"type": "integer", "default": 0}, "desloc": {"type": "number", "default": 0}, "ganho_db": {"type": "number"}}}},
    "estouro": {"type": "array", "items": {"type": "object", "required": ["de", "ate"], "properties": {
      "de": {"type": "string"}, "ate": {"type": "string"}, "folga": {"type": "number"}}},
-     "description": "Trechos com saturação proposital (o pico final continua limitado)"}}},
+     "description": "Trechos com saturação proposital (o pico final continua limitado)"},
+   "musica": {"type": "object", "required": ["arquivo"], "description": "Opcional. Música sob a trilha; repete se for curta e termina com fade. O arquivo fica em experimentos/ e precisa constar em recursos.json com a licença (MUSICA_SEM_LICENCA)", "properties": {
+     "arquivo": {"type": "string"}, "ganho_db": {"type": "number", "default": -18},
+     "ducking": {"type": "boolean", "default": true, "description": "Abaixa a música enquanto há fala"}}}}},
   "produto": {"type": "object", "properties": {
    "nome_generico": {"type": "string"}, "marca": {"type": ["string", "null"]},
    "afirmacoes": {"type": "array", "items": {"type": "object", "required": ["texto", "fontes"], "properties": {

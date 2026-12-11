@@ -51,17 +51,19 @@ class Api:
             raise ValueError("ARARA_API_TOKEN ausente ou inválido (mínimo de 32 caracteres)")
         self.base, self.token, self.tempo_limite = base.rstrip("/"), token, tempo_limite
 
-    def _req(self, metodo, rota, corpo=None, chave=None):
+    def _req(self, metodo, rota, corpo=None, chave=None, binario=None, tempo_limite=None):
         cab = {"Authorization": "Bearer " + self.token, "Accept": "application/json"}
         dados = None
         if corpo is not None:
             dados = json.dumps(corpo, ensure_ascii=False).encode()
             cab["Content-Type"] = "application/json"
+        if binario is not None:
+            dados, cab["Content-Type"] = binario
         if chave:
             cab["Idempotency-Key"] = chave
         req = urllib.request.Request(self.base + rota, data=dados, headers=cab, method=metodo)
         try:
-            with urllib.request.urlopen(req, timeout=self.tempo_limite) as r:
+            with urllib.request.urlopen(req, timeout=tempo_limite or self.tempo_limite) as r:
                 txt = r.read().decode() or "null"
                 return json.loads(txt)
         except urllib.error.HTTPError as e:
@@ -86,6 +88,12 @@ class Api:
     def entregar(self, pid, lease_id, resultado, chave):
         return self._req("POST", f"/api/v1/production-packages/{pid}/result",
                          {"leaseId": lease_id, "result": resultado}, chave=chave)
+
+
+    def enviar_previa(self, pid, conteudo):
+        """A API guarda a prévia e abre o pedido de aprovação VIDEO; repetir o mesmo arquivo é seguro."""
+        return self._req("PUT", f"/api/v1/production-packages/{pid}/preview", binario=(conteudo, "video/mp4"),
+                         tempo_limite=120)
 
 
 def com_tentativas(fn, tentativas=4, espera=2.0, log=print):
@@ -133,6 +141,12 @@ def preparar_pacote(pacote, pasta):
         if not (a.is_file() and _dentro(exp, a)):
             raise ValueError(f"NARRACAO_FORA_DO_REPOSITORIO: {arq!r}")
         pk["narracao"]["arquivo"] = str(a.resolve())
+    mu = (pk.get("audio") or {}).get("musica")
+    if mu and mu.get("arquivo"):
+        m = Path(mu["arquivo"]) if Path(mu["arquivo"]).is_absolute() else RAIZ / mu["arquivo"]
+        if not (m.is_file() and _dentro(exp, m)):
+            raise ValueError(f"MUSICA_FORA_DO_REPOSITORIO: {mu['arquivo']!r}")
+        mu["arquivo"] = str(m.resolve())
     pk.setdefault("saida", {})["diretorio"] = str((pasta / "saida").resolve())
     rec = cena.parent / "recursos.json"
     pasta.mkdir(parents=True, exist_ok=True)
@@ -231,10 +245,54 @@ def processar(api, item, args, log=print):
         return "lease_perdido"
     com_tentativas(lambda: api.entregar(pid, lease_id, resultado, chave), log=log)
     log(f"{pid}: resultado entregue ({resultado['status']}, {batimento.batidas} heartbeats)")
+    if resultado["status"] == "concluido":
+        enviar_previa(api, pid, pasta, resultado, log)
     return resultado["status"]
 
 
+def enviar_previa(api, pid, pasta, resultado, log=print):
+    """Depois do resultado aceito, manda a prévia (mesmo SHA-256 do artefato). Uma marca local evita reenvio;
+    se a API estiver fora, o próximo ciclo tenta de novo (pendentes_previa)."""
+    marca = pasta / "previa_enviada.json"
+    if marca.exists():
+        return True
+    art = (resultado.get("artefatos") or {}).get("previa")
+    if not art:
+        log(f"{pid}: resultado sem prévia; nada a enviar")
+        return False
+    conteudo = Path(art["caminho"]).read_bytes()
+    if hashlib.sha256(conteudo).hexdigest() != art["sha256"]:
+        log(f"{pid}: prévia mudou depois do resultado; não enviada")
+        return False
+    try:
+        r = com_tentativas(lambda: api.enviar_previa(pid, conteudo), log=log)
+    except ErroApi as e:
+        log(f"{pid}: API recusou a prévia ({e.status})")
+        if 400 <= e.status < 500 and e.status not in (408, 429):
+            # Recusa definitiva (ex.: projeto mudou de versão): registra e não tenta de novo.
+            marca.write_text(json.dumps({"recusada": e.status, "corpo": str(e.corpo)[:300]}, ensure_ascii=False),
+                             encoding="utf-8")
+        return False
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        log(f"{pid}: prévia não enviada ({e}); tento de novo no próximo ciclo")
+        return False
+    marca.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
+    log(f"{pid}: prévia enviada ({len(conteudo)} bytes); aprovação {r.get('approvalId')}")
+    return True
+
+
+def pendentes_previa(api, trabalho, log=print):
+    for res in sorted(Path(trabalho).expanduser().glob("*/resultado_enviado.json")):
+        pasta = res.parent
+        if (pasta / "previa_enviada.json").exists():
+            continue
+        resultado = json.loads(res.read_text(encoding="utf-8"))
+        if resultado.get("status") == "concluido" and (resultado.get("artefatos") or {}).get("previa"):
+            enviar_previa(api, pasta.name.rsplit("-v", 1)[0], pasta, resultado, log)   # pasta = <id na API>-v<versão>
+
+
 def ciclo(api, args, log=print):
+    pendentes_previa(api, args.trabalho, log)
     itens = com_tentativas(lambda: api.aprovados(1), log=log)
     if not itens:
         log("nenhum pacote aprovado")

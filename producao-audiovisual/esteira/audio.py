@@ -209,14 +209,37 @@ def loudnorm(entrada, saida, lufs=-16.0, tp=-2.0):
     return {"input_i": i0, "input_tp": tp0, "output_i": i1, "output_tp": tp1, "ganho_db": round(ganho, 2)}
 
 
+def com_musica(entrada, musica, saida, duracao, ganho_db=-18.0, ducking=True):
+    """Coloca a música por baixo da trilha (voz + efeitos): repete se for curta, corta na duração com
+    fade de saída e, com ducking, abaixa a música enquanto há fala (sidechaincompress)."""
+    fade = min(1.0, duracao / 4)
+    m = (f"[1:a]aresample={SR},aformat=channel_layouts=stereo,volume={ganho_db:.2f}dB,atrim=0:{duracao:.3f},"
+         f"asetpts=N/SR/TB,afade=t=out:st={max(0.0, duracao - fade):.3f}:d={fade:.3f}[m]")
+    if ducking:
+        filtro = (f"{m};[0:a]aformat=channel_layouts=stereo,asplit=2[v][sc];"
+                  "[m][sc]sidechaincompress=threshold=0.03:ratio=8:attack=15:release=350[md];"
+                  "[v][md]amix=inputs=2:normalize=0:duration=first[o]")
+    else:
+        filtro = f"{m};[0:a]aformat=channel_layouts=stereo[v];[v][m]amix=inputs=2:normalize=0:duration=first[o]"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(entrada), "-stream_loop", "-1", "-i", str(musica),
+                    "-filter_complex", filtro, "-map", "[o]", "-ar", str(SR), "-ac", "2", "-c:a", "pcm_s16le",
+                    "-t", f"{duracao:.4f}", str(saida)], check=True)
+    return {"arquivo": Path(musica).name, "ganho_db": ganho_db, "ducking": bool(ducking)}
+
+
 def construir(palavras_json, saida, duracao, atraso=0.35, censura=(), efeitos=(), estouro=(), lufs=-16.0,
-              ganho_voz_db=0.0, bipe=None):
+              ganho_voz_db=0.0, bipe=None, musica=None):
     dados = json.loads(Path(palavras_json).read_text())
     voz = ler_voz(dados["wav"])
     mix, reg = mixar(dados["palavras"], voz, atraso, duracao, censura, efeitos, estouro, ganho_voz_db, bipe)
     with tempfile.TemporaryDirectory() as tmp:
         bruto = Path(tmp) / "mix.wav"
         gravar_wav(bruto, mix * 0.5)
+        if musica:
+            com = Path(tmp) / "mix_musica.wav"
+            reg["musica"] = com_musica(bruto, musica["arquivo"], com, duracao, musica.get("ganho_db", -18.0),
+                                       musica.get("ducking", True))
+            bruto = com
         med = loudnorm(bruto, saida, lufs)
     reg["loudness"] = med
     return reg

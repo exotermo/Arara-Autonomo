@@ -108,6 +108,7 @@ def main():
     trilha, ass, srt = saida / "trilha.wav", saida / "legendas.ass", saida / "legendas.srt"
     eventos_json = saida / "legendas_eventos.json"
     mp4 = saida / f"{pk['id']}.mp4"
+    previa_mp4 = saida / f"{pk['id']}_previa.mp4"
     blend = saida / f"{pk['id']}.blend"
     quadros = saida / "frames"
     tel = saida / "telemetria.json"
@@ -135,8 +136,22 @@ def main():
     def e_trilha():
         _, dur = duracao()
         reg = m_audio.construir(palavras_json, trilha, dur, v["atraso"], pk["censura"]["palavras"], aud["efeitos"],
-                                aud["estouro"], aud["lufs"], aud.get("ganho_voz_db", 0.0), pk["censura"].get("bipe"))
+                                aud["estouro"], aud["lufs"], aud.get("ganho_voz_db", 0.0), pk["censura"].get("bipe"),
+                                musica())
         return reg
+
+    def musica():
+        """audio.musica é opcional; o arquivo precisa constar em recursos.json (licença conferida)."""
+        mu = aud.get("musica")
+        if not mu:
+            return None
+        arq = m_pacote.caminho(pk, mu["arquivo"])
+        if not arq.is_file():
+            raise m_pacote.ErroPacote("MUSICA_INEXISTENTE", mu["arquivo"])
+        rec = Path(pk["_base"]) / "recursos.json"
+        if not rec.exists() or arq.name not in rec.read_text(encoding="utf-8"):
+            raise m_pacote.ErroPacote("MUSICA_SEM_LICENCA", f"{arq.name} não consta em recursos.json")
+        return {**mu, "arquivo": str(arq)}
 
     def e_legendas():
         _, dur = duracao()
@@ -198,6 +213,8 @@ def main():
         if not pk["saida"].get("manter_quadros"):
             m_montagem.limpar_quadros(quadros)
             det["quadros_apagados"] = True
+        # Prévia para aprovação: cópia reduzida do MESMO vídeo final.
+        det["previa"] = m_montagem.previa(mp4, previa_mp4)
         return det
 
     def e_verificacao():
@@ -213,6 +230,8 @@ def main():
                                "fps": it["video"]["fps"], "quadros": it["quadros"]["medido"],
                                "lufs": it["loudness"]["lufs"], "pico_dbtp": it["loudness"]["pico_verdadeiro_dbtp"],
                                "codec_video": it["video"]["codec"], "codec_audio": it["audio"]["codec"]}
+        if previa_mp4.exists():
+            ex.res["metadados"]["previa_bytes"] = previa_mp4.stat().st_size
         if not rel["aprovado"]:
             falhas = [k for k, x in it.items() if x.get("ok") is False]
             raise m_pacote.ErroPacote("VERIFICACAO_REPROVADA", ", ".join(falhas))
@@ -227,7 +246,7 @@ def main():
     except Exception:
         ex.res["status"] = "falhou"
     finally:
-        for nome, cam, tipo in (("video", mp4, "video/mp4"), ("narracao", wav, "audio/wav"), ("trilha", trilha, "audio/wav"),
+        for nome, cam, tipo in (("video", mp4, "video/mp4"), ("previa", previa_mp4, "video/mp4"), ("narracao", wav, "audio/wav"), ("trilha", trilha, "audio/wav"),
                                 ("palavras", palavras_json, "application/json"), ("legendas_ass", ass, "text/x-ass"),
                                 ("legendas_srt", srt, "application/x-subrip"), ("blend", blend, "application/x-blender"),
                                 ("telemetria", tel, "application/json"), ("conferencia", saida / "conferencia.png", "image/png"),

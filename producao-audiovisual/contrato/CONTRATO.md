@@ -109,6 +109,7 @@ o vídeo fica local, e a API recebe só os caminhos e os SHA-256.
 | `POST /api/v1/production-packages/{id}/claim` | `{"workerId": str, "leaseSeconds": 1800}` + `Idempotency-Key` | `200 {"id", "version", "status": "IN_PRODUCTION", "leaseId", "leaseExpiresAt", "package": {pacote.json}}`; `409` se já reservado; `404` |
 | `POST /api/v1/production-packages/{id}/heartbeat` | `{"leaseId"}` | `200 {"leaseExpiresAt"}`; `409` se o lease foi perdido ou expirou |
 | `POST /api/v1/production-packages/{id}/result` | `{"leaseId", "result": {resultado.json}}` + `Idempotency-Key` | `200 {"id", "status"}`; a mesma chave repetida devolve a mesma resposta; `409` se o lease foi perdido |
+| `PUT /api/v1/production-packages/{id}/preview` | bytes do `artefatos.previa` (`Content-Type: video/mp4`, até 14 MB) | `200 {"id", "approvalId", "previewSha256", "replayed"}`; abre a aprovação `VIDEO` e manda a prévia pelo WhatsApp; o mesmo arquivo repetido devolve o mesmo pedido; `409` se outro arquivo ou se o projeto mudou |
 
 Estados sugeridos: `APPROVED` → (claim) `IN_PRODUCTION` → (result) `PRODUCED` (status `concluido`),
 `PRODUCED_PARTIAL` (`parcial`) ou `PRODUCTION_FAILED` (`falhou`). Se o lease vencer sem
@@ -122,6 +123,8 @@ Comportamento do worker (`worker/worker.py`):
 4. roda `executar.py` como subprocesso, com tempo limite, enviando heartbeat a cada `lease/3`;
 5. envia `resultado.json`, repetindo em erro de rede ou 5xx com a mesma `Idempotency-Key`
    (`result-<id>-v<versão>-<leaseId>`).
+6. se o status for `concluido`, envia a prévia (`PUT …/preview`) e grava `previa_enviada.json`; se a API
+   estiver fora, tenta de novo no ciclo seguinte. Ver `docs/arquitetura/episodio-autonomo.md`.
 
 Se a esteira morrer sem resultado, ele envia `status: falhou` com o código `SEM_RESULTADO` e o fim
 do log. Com o lease perdido, a esteira é interrompida e o resultado fica só local.

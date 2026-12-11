@@ -35,6 +35,17 @@ s = Path(pk["saida"]["diretorio"]); s.mkdir(parents=True, exist_ok=True)
     "pacote_versao": pk["versao"], "status": "parcial", "etapas": [], "artefatos": {}, "erros": [],
     "args": sys.argv[2:], "cena": pk["visual"]["cena"]}))
 """
+ESTEIRA_CONCLUIDA = """
+import hashlib, json, sys
+from pathlib import Path
+pk = json.load(open(sys.argv[1]))
+s = Path(pk["saida"]["diretorio"]); s.mkdir(parents=True, exist_ok=True)
+previa = s / "previa.mp4"; previa.write_bytes(b"mp4 de mentira " * 100)
+(s / "resultado.json").write_text(json.dumps({"versao_contrato": "0.2", "pacote_id": pk["id"],
+    "pacote_versao": pk["versao"], "status": "concluido", "etapas": [], "erros": [],
+    "artefatos": {"previa": {"caminho": str(previa), "tipo": "video/mp4", "bytes": previa.stat().st_size,
+                             "sha256": hashlib.sha256(previa.read_bytes()).hexdigest()}}}))
+"""
 ESTEIRA_QUEBRA = "import sys; print('explodiu de propósito'); sys.exit(3)\n"
 
 
@@ -145,6 +156,43 @@ class Worker(unittest.TestCase):
         self.assertEqual(len([k for k in self.est.chaves if k.startswith("result-")]), 1)
         self.assertEqual(self.est.pacotes[pid]["status"], "PRODUCED_PARTIAL")
 
+    def test_concluido_envia_previa_uma_vez(self):
+        self.esteira(ESTEIRA_CONCLUIDA)
+        pid = self.est.adicionar(pacote())
+        self.assertEqual(worker.ciclo(self.api, self.args(), self.log.append), "concluido")
+        self.assertEqual(self.est.previas[pid], b"mp4 de mentira " * 100)
+        pasta = self.dir / "trab" / f"{pid}-v3"
+        self.assertEqual(json.loads((pasta / "previa_enviada.json").read_text())["approvalId"], "aprov-" + pid)
+        n = len([c for c in self.est.chamadas if c[0] == "PUT"])
+        worker.ciclo(self.api, self.args(), self.log.append)   # marca local: não reenvia
+        self.assertEqual(len([c for c in self.est.chamadas if c[0] == "PUT"]), n)
+
+    def test_api_fora_reenvia_no_proximo_ciclo(self):
+        self.esteira(ESTEIRA_CONCLUIDA)
+        pid = self.est.adicionar(pacote())
+        self.est.falhar_previa = 10                          # todas as tentativas do 1º ciclo falham
+        orig = worker.time.sleep
+        worker.time.sleep = lambda s: None
+        try:
+            worker.ciclo(self.api, self.args(), self.log.append)
+            self.assertNotIn(pid, self.est.previas)
+            self.est.falhar_previa = 0
+            worker.ciclo(self.api, self.args(), self.log.append)
+        finally:
+            worker.time.sleep = orig
+        self.assertIn(pid, self.est.previas)
+
+    def test_parcial_nao_envia_previa(self):
+        self.esteira(ESTEIRA_OK)
+        self.est.adicionar(pacote())
+        worker.ciclo(self.api, self.args(), self.log.append)
+        self.assertEqual(self.est.previas, {})
+
+    def test_musica_fora_de_experimentos(self):
+        pk = pacote()
+        pk["audio"] = {"musica": {"arquivo": "/etc/passwd"}}
+        with self.assertRaisesRegex(ValueError, "MUSICA_FORA_DO_REPOSITORIO"):
+            worker.preparar_pacote(pk, self.dir / "musica")
 
 if __name__ == "__main__":
     unittest.main()

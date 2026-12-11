@@ -45,6 +45,12 @@ def sintetizar(texto, voz="pm_santa", velocidade=1.0, lang="pt-br", pronuncia=No
     palavras_txt = texto.split()
     pf = fonemas.split()
     if len(pf) != len(palavras_txt):
+        # Nomes como "WhatsApp" viram duas palavras fonéticas e quebram o alinhamento palavra a palavra.
+        # Alternativa: fonetiza palavra por palavra e cola os pedaços de cada uma (perde um pouco de
+        # contexto entre palavras, mas mantém o texto aprovado intacto).
+        pf = ["".join(tok.phonemize(w, lang).split()) or w for w in palavras_txt]
+        fonemas = " ".join(pf)
+    if len(pf) != len(palavras_txt):
         raise RuntimeError(f"{len(pf)} palavras fonéticas vs {len(palavras_txt)} no texto; "
                            "evite números/símbolos soltos (escreva por extenso)")
     # pronúncia: troca os fonemas da palavra (mantendo a pontuação colada)

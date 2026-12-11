@@ -3,6 +3,7 @@
 Implementa os endpoints propostos em contrato/CONTRATO.md §API com estado em memória:
   GET  /api/v1/production-packages?status=APPROVED&limit=N
   POST /api/v1/production-packages/{id}/claim | heartbeat | result
+  PUT  /api/v1/production-packages/{id}/preview  (video/mp4; SHA-256 igual ao artefato "previa")
 
   python3 producao-audiovisual/testes/api_falsa.py --porta 8095 --pacote experimentos/episodio-01-cabo-curto/pacote.json
 """
@@ -24,6 +25,8 @@ class Estado:
         self.heartbeats = 0
         self.falhar_result = 0     # quantas respostas 503 dar no /result antes de aceitar
         self.chamadas = []
+        self.previas = {}          # id -> bytes
+        self.falhar_previa = 0     # quantas respostas 503 dar no /preview antes de aceitar
         self.trava = threading.Lock()
 
     def adicionar(self, pacote, pid=None, versao=None):
@@ -114,6 +117,32 @@ def criar_servidor(estado, porta=0):
                 if chave:
                     estado.chaves[chave] = r
             self._resp(*r)
+
+        def do_PUT(self):
+            import hashlib
+            u = urlsplit(self.path)
+            estado.chamadas.append(("PUT", u.path))
+            if not self._auth():
+                return
+            partes = u.path.strip("/").split("/")
+            if len(partes) != 5 or partes[4] != "preview" or self.headers.get("Content-Type") != "video/mp4":
+                return self._resp(404, {"error": "NOT_FOUND"})
+            pid = partes[3]
+            dados = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            with estado.trava:
+                if estado.falhar_previa > 0:
+                    estado.falhar_previa -= 1
+                    return self._resp(503, {"error": "TEMPORARILY_UNAVAILABLE"})
+                p, res = estado.pacotes.get(pid), estado.resultados.get(pid) or {}
+                sha = hashlib.sha256(dados).hexdigest()
+                if pid in estado.previas:
+                    if hashlib.sha256(estado.previas[pid]).hexdigest() != sha:
+                        return self._resp(409, {"error": "CONFLICT"})
+                    return self._resp(200, {"id": pid, "approvalId": "aprov-" + pid, "replayed": True})
+                if not p or p["status"] != "PRODUCED" or (res.get("artefatos") or {}).get("previa", {}).get("sha256") != sha:
+                    return self._resp(409 if p else 404, {"error": "CONFLICT"})
+                estado.previas[pid] = dados
+            self._resp(200, {"id": pid, "approvalId": "aprov-" + pid, "replayed": False})
 
     srv = ThreadingHTTPServer(("127.0.0.1", porta), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
