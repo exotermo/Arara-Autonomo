@@ -1,0 +1,20 @@
+# Unidade systemd --user do worker de kit de publicação. DOCUMENTADA, NÃO INSTALADA.
+# Instalar só com autorização (chama Lumi local, Codex e Blender para os quadros):
+#   cp publicacao/arara-kit.service ~/.config/systemd/user/
+#   printf 'ARARA_API_TOKEN=...\nLUMI_API_TOKEN=...\n' > ~/.config/arara/kit.env && chmod 600 ~/.config/arara/kit.env
+#   systemctl --user daemon-reload && systemctl --user enable --now arara-kit
+[Unit]
+Description=Arara: kit de publicação (textos e thumbs; nunca publica)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/videos-compras-afiliados
+EnvironmentFile=%h/.config/arara/kit.env
+ExecStart=/usr/bin/bash -c 'export BLENDER_OCIO=$(producao-audiovisual/blender/ocio.sh); exec publicacao/.venv/bin/python -m publicacao.kit.kit --intervalo 120'
+Restart=on-failure
+RestartSec=120
+Nice=10
+
+[Install]
+WantedBy=default.target
