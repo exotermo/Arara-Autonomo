@@ -25,7 +25,7 @@ jobs:
           PY
       - name: Testar validação do worker
         run: PYTHONPATH=worker-pesquisa python3 -m unittest discover -s worker-pesquisa/tests -v
-      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: '21'
