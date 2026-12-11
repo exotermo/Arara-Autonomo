@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16.11
+    image: postgres:19.0
     environment:
       POSTGRES_DB: arara
       POSTGRES_USER: arara
