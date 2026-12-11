@@ -74,3 +74,9 @@ Marco `marco-047-publicador`: publicador.
 - O ensaio não clica em publicar; `UNKNOWN` nunca se repete; a reconciliação é feita pelo operador.
 - Testado com Playwright real em páginas falsas, Graph falso e ponta a ponta com a API. Nenhuma plataforma real foi chamada.
 
+Marco `marco-048-youtube-api`: YouTube pela API oficial.
+- O Google recusou o login no navegador automatizado; não contornamos a detecção.
+- `YOUTUBE_SHORTS` e `YOUTUBE` passam a usar a YouTube Data API v3, com OAuth de app instalado (loopback + PKCE) autorizado pela pessoa no navegador normal.
+- Upload resumável com retomada, thumb por `thumbnails.set` e só privado até a auditoria.
+- Testado contra um Google falso; o navegador fica só para TikTok e Kwai.
+

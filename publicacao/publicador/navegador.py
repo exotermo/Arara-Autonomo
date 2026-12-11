@@ -1,4 +1,4 @@
-"""Publicação pelo navegador (YouTube Studio, TikTok Studio, Kwai), dirigida por seletores/<plataforma>.json.
+"""Publicação pelo navegador (TikTok Studio, Kwai), dirigida por seletores/<plataforma>.json.
 
 Um roteiro é uma lista de passos; as páginas mudam, então a calibração é feita no JSON, não no código.
 Ações: ir, enviar (input de arquivo), preencher, clicar, visibilidade, esperar, publicar (o clique final),
@@ -19,7 +19,7 @@ from .base import Desconhecido, Falhou, PrecisaHumano, Resultado
 
 SELETORES = Path(__file__).resolve().parent / "seletores"
 PERFIS = Path("~/.local/share/arara/perfis").expanduser()
-PLATAFORMA = {"YOUTUBE_SHORTS": "youtube", "YOUTUBE": "youtube", "TIKTOK": "tiktok", "KWAI": "kwai"}
+PLATAFORMA = {"TIKTOK": "tiktok", "KWAI": "kwai"}  # YouTube é pela API (youtube.py): o Google recusa login automatizado
 
 
 def roteiro(plataforma):

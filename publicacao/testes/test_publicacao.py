@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from publicacao.kit import textos, thumbs
-from publicacao.publicador import meta, navegador, publicador
+from publicacao.publicador import meta, navegador, publicador, youtube
 from publicacao.publicador.base import Desconhecido, Envio, Falhou, PrecisaHumano, Resultado
 
 AQUI = Path(__file__).resolve().parent
@@ -164,7 +164,7 @@ class Navegador(unittest.TestCase):
     def envio(self, ensaio=False, vis="PRIVATE"):
         pasta = self.tmp / f"envio-{len(os.listdir(self.tmp))}"
         pasta.mkdir()
-        return Envio("p1", "YOUTUBE_SHORTS", ensaio, vis, "Cabos em fuga #shorts", "Texto com acento ç ã. Link de afiliado.",
+        return Envio("p1", "TIKTOK", ensaio, vis, "Cabos em fuga #shorts", "Texto com acento ç ã. Link de afiliado.",
                      self.video, self.thumb, self.thumb, pasta, marcar=self.marcas.append)
 
     def test_publica_preenche_tudo_e_le_a_url(self):
@@ -200,7 +200,7 @@ class Navegador(unittest.TestCase):
 
     def test_roteiros_reais_sao_validos(self):
         acoes = {"ir", "enviar", "preencher", "clicar", "visibilidade", "esperar", "publicar", "confirmar", "url"}
-        for plataforma in ("youtube", "tiktok", "kwai"):
+        for plataforma in ("tiktok", "kwai"):
             rot = navegador.roteiro(plataforma)
             self.assertTrue({s["acao"] for s in rot["passos"]} <= acoes, plataforma)
             self.assertEqual([s["acao"] for s in rot["passos"]].count("publicar"), 1, plataforma)
@@ -321,6 +321,208 @@ class Meta(unittest.TestCase):
             meta.carregar_config(f)
         f.chmod(stat.S_IRUSR | stat.S_IWUSR)
         self.assertEqual(meta.carregar_config(f)["META_PAGE_TOKEN"], "x")
+
+
+# ---------------------------------------------------------------- YouTube (Google falso)
+class _Google(BaseHTTPRequestHandler):
+    estado = {}
+
+    def _json(self, codigo, corpo, cab=None):
+        dados = json.dumps(corpo).encode()
+        self.send_response(codigo)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(dados)))
+        for k, v in (cab or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def _corpo(self):
+        return self.rfile.read(int(self.headers.get("Content-Length") or 0))
+
+    def _cair(self):
+        self.close_connection = True  # fecha sem resposta: o cliente vê a conexão cair
+
+    def do_GET(self):
+        e = _Google.estado
+        e["chamadas"].append(("GET", self.path))
+        if self.headers.get("Authorization") != "Bearer at":
+            return self._json(401, {"error": {"code": 401, "errors": [{"reason": "authError"}]}})
+        if self.path.startswith("/api/channels"):
+            return self._json(200, {"items": [{"id": "UC1", "snippet": {"title": "Arara Teste"}}]})
+        if self.path.startswith("/api/videos"):
+            e["polls"] += 1
+            return self._json(200, {"items": [{"processingDetails": {
+                "processingStatus": "succeeded" if e["polls"] >= 2 else "processing"}}]})
+        self._json(404, {})
+
+    def do_POST(self):
+        e = _Google.estado
+        corpo = self._corpo()
+        e["chamadas"].append(("POST", self.path))
+        if self.path == "/token":
+            f = dict(x.split("=", 1) for x in corpo.decode().split("&"))
+            if f["grant_type"] == "refresh_token":
+                if f["refresh_token"] == "ruim":
+                    return self._json(400, {"error": "invalid_grant"})
+                return self._json(200, {"access_token": "at"})
+            e["troca"] = f
+            return self._json(200, {"access_token": "at", "refresh_token": "rt-novo"})
+        if self.path.startswith("/upload/videos"):
+            e["inicio"] = (json.loads(corpo), self.headers.get("X-Upload-Content-Length"))
+            return self._json(200, {}, {"Location": f"http://127.0.0.1:{self.server.server_port}/sessao"})
+        if self.path.startswith("/upload/thumbnails/set"):
+            if e.get("thumb_ruim"):
+                return self._json(403, {"error": {"code": 403, "message": "canal não verificado",
+                                                  "errors": [{"reason": "forbidden"}]}})
+            e["thumb"] = (self.path, self.headers.get("Content-Type"), len(corpo))
+            return self._json(200, {})
+        self._json(404, {})
+
+    def do_PUT(self):
+        e = _Google.estado
+        corpo = self._corpo()
+        faixa = self.headers.get("Content-Range")
+        e["chamadas"].append(("PUT", faixa))
+        total = 1000
+        if faixa == f"bytes */{total}":  # consulta de status
+            if e["modo"] == "morta":
+                return self._cair()
+            return self._json(308, {}, {"Range": f"bytes=0-{len(e['recebido']) - 1}"} if e["recebido"] else {})
+        if e["modo"] == "morta" or (e["modo"] == "queda" and not e["recebido"]):
+            e["recebido"] += corpo[:400] if e["modo"] == "queda" else b""
+            return self._cair()
+        e["recebido"] += corpo
+        e["marcas_no_put"] = list(e["marcas"])
+        return self._json(201, {"id": "VID1", "status": {"uploadStatus": "uploaded", "privacyStatus": "private"}})
+
+    def log_message(self, *a):
+        pass
+
+
+class YouTube(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), _Google)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        b = f"http://127.0.0.1:{cls.srv.server_port}"
+        cls.cfg = {**youtube.PADRAO, "YOUTUBE_OAUTH_URL": b + "/auth", "YOUTUBE_TOKEN_URL": b + "/token",
+                   "YOUTUBE_API_URL": b + "/api", "YOUTUBE_UPLOAD_URL": b + "/upload",
+                   "client_id": "cid", "client_secret": "cs", "refresh_token": "rt"}
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.video = cls.tmp / "v.mp4"
+        cls.video.write_bytes(bytes(range(256)) * 3 + b"z" * 232)  # 1000 bytes
+        cls.thumb = cls.tmp / "t.png"
+        png(cls.thumb, (1280, 720))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def setUp(self):
+        self.marcas = []
+        _Google.estado = {"chamadas": [], "polls": 0, "modo": "ok", "recebido": b"", "marcas": self.marcas}
+
+    def envio(self, ensaio=False, vis="PRIVATE", destino="YOUTUBE_SHORTS"):
+        return Envio("p", destino, ensaio, vis, "Cabos em fuga #shorts", "Descrição. Link de afiliado.",
+                     self.video, self.thumb, self.thumb, self.tmp, self.marcas.append)
+
+    def yt(self, **cfg):
+        return youtube.YouTube({**self.cfg, **cfg}, espera=0.01, limite_s=5)
+
+    def metodos(self):
+        return [m for m, _ in _Google.estado["chamadas"]]
+
+    def test_ensaio_confere_canal_e_nao_envia(self):
+        r = youtube.publicar(self.envio(ensaio=True), self.yt())
+        self.assertEqual((r.status, r.remote_id), ("ensaiado", "UC1"))
+        self.assertIn("Arara Teste", r.nota)
+        self.assertNotIn("PUT", self.metodos())
+        self.assertFalse(any(p.startswith("/upload") for _, p in _Google.estado["chamadas"]))
+
+    def test_privado_marca_antes_dos_bytes_e_aplica_thumb(self):
+        r = youtube.publicar(self.envio(), self.yt())
+        e = _Google.estado
+        self.assertEqual((r.status, r.remote_id, r.url, r.nota), ("publicado", "VID1", "https://youtube.com/shorts/VID1", None))
+        self.assertEqual(e["recebido"], self.video.read_bytes())
+        self.assertEqual(e["marcas_no_put"], ["yt-sessao"])
+        self.assertEqual(self.marcas, ["yt-sessao", "yt:VID1"])
+        meta_, tamanho = e["inicio"]
+        self.assertEqual((meta_["status"]["privacyStatus"], meta_["snippet"]["title"], tamanho), ("private", "Cabos em fuga #shorts", "1000"))
+        self.assertEqual(e["thumb"][:2], ("/upload/thumbnails/set?videoId=VID1", "image/png"))
+
+    def test_youtube_normal_usa_watch(self):
+        r = youtube.publicar(self.envio(destino="YOUTUBE"), self.yt())
+        self.assertEqual(r.url, "https://www.youtube.com/watch?v=VID1")
+
+    def test_publico_sem_auditoria_falha_antes_de_qualquer_chamada(self):
+        with self.assertRaises(Falhou):
+            youtube.publicar(self.envio(vis="PUBLIC"), self.yt())
+        self.assertEqual(_Google.estado["chamadas"], [])
+
+    def test_publico_com_auditoria_passa(self):
+        self.assertEqual(youtube.publicar(self.envio(vis="PUBLIC"), self.yt(YOUTUBE_AUDITADO="true")).status, "publicado")
+
+    def test_queda_no_upload_retoma_do_byte_certo(self):
+        _Google.estado["modo"] = "queda"
+        r = youtube.publicar(self.envio(), self.yt())
+        self.assertEqual(r.status, "publicado")
+        self.assertEqual(_Google.estado["recebido"], self.video.read_bytes())
+        self.assertIn(("PUT", "bytes 400-999/1000"), _Google.estado["chamadas"])
+
+    def test_queda_sem_retomada_e_desconhecido(self):
+        _Google.estado["modo"] = "morta"
+        with self.assertRaises(Desconhecido):
+            youtube.publicar(self.envio(), self.yt())
+        self.assertEqual(self.marcas, ["yt-sessao"])
+
+    def test_refresh_recusado_pede_humano(self):
+        with self.assertRaises(PrecisaHumano):
+            youtube.publicar(self.envio(), self.yt(refresh_token="ruim"))
+
+    def test_thumb_recusada_ainda_e_publicado_com_nota(self):
+        _Google.estado["thumb_ruim"] = True
+        r = youtube.publicar(self.envio(), self.yt())
+        self.assertEqual(r.status, "publicado")
+        self.assertIn("thumb não aplicada", r.nota)
+
+    def test_sem_autorizacao_pede_humano(self):
+        with self.assertRaises(PrecisaHumano):
+            youtube.YouTube({**self.cfg, "refresh_token": None})
+
+    def test_autorizar_pelo_loopback_grava_token_0600(self):
+        pasta = Path(tempfile.mkdtemp()) / "cfg"
+        pasta.mkdir()
+        cliente = pasta / "youtube-client.json"
+        cliente.write_text(json.dumps({"installed": {"client_id": "cid", "client_secret": "cs"}}))
+        cliente.chmod(0o600)
+        env = pasta / "youtube.env"
+        env.write_text("".join(f"{k}={self.cfg[k]}\n" for k in ("YOUTUBE_OAUTH_URL", "YOUTUBE_TOKEN_URL")))
+        env.chmod(0o600)
+
+        def navegador_falso(url):
+            import urllib.parse
+            import urllib.request
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query))
+            self.assertEqual((q["code_challenge_method"], q["access_type"]), ("S256", "offline"))
+            threading.Thread(target=lambda: urllib.request.urlopen(
+                f"{q['redirect_uri']}/?code=codigo-ok&state={q['state']}").read(), daemon=True).start()
+
+        youtube.autorizar(pasta, abrir=navegador_falso, prazo_s=10, log=lambda m: None)
+        token = pasta / "youtube-token.json"
+        self.assertEqual(stat.S_IMODE(token.stat().st_mode), 0o600)
+        self.assertEqual(json.loads(token.read_text())["refresh_token"], "rt-novo")
+        troca = _Google.estado["troca"]
+        self.assertEqual((troca["grant_type"], troca["code"]), ("authorization_code", "codigo-ok"))
+        self.assertTrue(troca["code_verifier"])
+
+    def test_cliente_com_permissao_aberta_e_recusado(self):
+        pasta = Path(tempfile.mkdtemp())
+        c = pasta / "youtube-client.json"
+        c.write_text("{}")
+        c.chmod(0o644)
+        with self.assertRaises(Falhou):
+            youtube.carregar_config(pasta)
 
 
 # ---------------------------------------------------------------- laço do publicador

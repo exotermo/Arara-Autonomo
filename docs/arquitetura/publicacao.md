@@ -1,4 +1,4 @@
-# Publicação (marcos 046 e 047)
+# Publicação (marcos 046, 047 e 048)
 
 Estado em 11/12/2026: **funciona em teste isolado**. O teste usa PostgreSQL descartável, Pombo, Lumi e Codex simulados, um adaptador simulado e Playwright real em páginas falsas. Nenhuma plataforma real foi chamada. Os destinos são ligados um a um, depois de um ensaio.
 
@@ -24,7 +24,7 @@ Estados da publicação:
 
 | Código | Como | Observações |
 |---|---|---|
-| `YOUTUBE_SHORTS` | navegador (YouTube Studio) | Até a auditoria da YouTube Data API: um projeto sem auditoria sobe vídeos travados como privados. O operador aceitou o risco de automação no Studio. |
+| `YOUTUBE_SHORTS` | YouTube Data API v3 (marco 048) | O Google recusou o login no navegador automatizado ("Esse navegador ou app pode não ser seguro") e não contornamos a detecção. Projeto sem auditoria só sobe **privado**: o publicador recusa outra visibilidade até `YOUTUBE_AUDITADO=true`. |
 | `YOUTUBE` | — | **Desligado:** o vídeo é vertical e curto, então no YouTube ele já é um Short. Exige uma versão horizontal (outra produção). A API recusa ligar. |
 | `IG_REELS` | API Graph da Meta | `share_to_feed=true`: aparece também no feed. Post só de imagem exige URL pública e fica para depois. **Não existe vídeo privado:** use ensaio, ou PUBLIC. |
 | `IG_STORY` | API Graph da Meta | A API não aceita legenda nem link sticker; o texto aprovado fica só como registro. |
@@ -52,7 +52,7 @@ Estados da publicação:
 
 ## Publicador e segurança
 
-- **Login:** login, 2FA e CAPTCHA são sempre da pessoa (`publicador login youtube|tiktok|kwai`). O código não digita senha e não contorna verificação. Página de login ou CAPTCHA resulta em `NEEDS_HUMAN` e aviso no WhatsApp.
+- **Login:** login, 2FA e CAPTCHA são sempre da pessoa (`publicador login tiktok|kwai`; no YouTube, `publicador autorizar youtube` no navegador normal). O código não digita senha e não contorna verificação. Página de login ou CAPTCHA resulta em `NEEDS_HUMAN` e aviso no WhatsApp.
 - **Roteiros por plataforma:** os passos ficam em `publicacao/publicador/seletores/<plataforma>.json`, porque as páginas mudam. `"calibrado": false` até o primeiro ensaio real passar.
 - **Ensaio:** faz tudo menos o clique final. As screenshots ficam em `~/arara-producao/publicacao/<id>-<destino>/` e nunca são enviadas.
 - **Estado incerto:**
@@ -64,6 +64,7 @@ Estados da publicação:
   - `request-again` para um novo pedido com o modo e a visibilidade atuais do destino (ensaio → real, rejeitado, vencido).
 - **Tokens e perfis:**
   - o token da Meta fica em `~/.config/arara/publicacao/meta.env` (0600, recusado se aberto);
+  - YouTube: `youtube-client.json` (credencial OAuth), `youtube-token.json` (refresh token) e `youtube.env` opcional, na mesma pasta e também 0600;
   - os perfis de navegador ficam em `~/.local/share/arara/perfis/<plataforma>` (0700);
   - nada disso vai para Git ou logs.
 - **Um envio por ciclo**, com `flock`.
@@ -76,7 +77,8 @@ curl -X PUT …/api/v1/publication-destinations/YOUTUBE_SHORTS -d '{"enabled":tr
 # Kit e publicador (raiz do repositório)
 ARARA_API_TOKEN=… publicacao/.venv/bin/python -m publicacao.kit.kit --uma-vez
 ARARA_API_TOKEN=… publicacao/.venv/bin/python -m publicacao.publicador.publicador --uma-vez
-publicacao/.venv/bin/python -m publicacao.publicador.publicador login youtube
+publicacao/.venv/bin/python -m publicacao.publicador.publicador autorizar youtube   # uma vez, navegador normal
+publicacao/.venv/bin/python -m publicacao.publicador.publicador login tiktok        # ou kwai
 # Testes
 publicacao/.venv/bin/python -m unittest discover -s publicacao/testes -t .
 publicacao/.venv/bin/python api/tests/publication_lifecycle.py
@@ -91,9 +93,23 @@ Serviços: `publicacao/arara-kit.service` e `publicacao/arara-publicador.service
 3. O gancho longo do Lumi ("ORGANIZADOR DE CABOS QUE…") era cortado na thumb. Agora gancho acima de 4 palavras ou 24 caracteres vira "DEU CERTO?!".
 4. O kit final saiu com textos do Lumi, ancorados nas falas do roteiro, e thumbs do Codex (vertical e horizontal), conferidas e aceitas pela API. Nenhum destino estava ligado.
 
+## YouTube pela API (marco 048)
+
+1. **Projeto e API:** no console do Google Cloud, criar um projeto e ativar a **YouTube Data API v3**.
+2. **Tela de consentimento OAuth:** tipo "Externo", com o próprio e-mail como usuário de teste. Em modo Teste o refresh token vence em 7 dias; passar o app para "Em produção" evita isso. Para uso próprio não é preciso verificação, e aparece o aviso de "app não verificado" ao autorizar.
+3. **Credencial:** criar uma credencial OAuth do tipo **App para computador** e salvá-la com `install -m 600 ~/Downloads/client_secret_*.json ~/.config/arara/publicacao/youtube-client.json`.
+4. **Autorização:** rodar `publicador autorizar youtube`. Ele abre a URL no navegador normal; um servidor em loopback (`127.0.0.1`, com PKCE) recebe o código e grava o refresh token em 0600. Escopos: `youtube.upload` e `youtube.readonly`.
+5. **Publicação:**
+   - **Ensaio:** confere o canal e os metadados e não envia nada.
+   - **Envio real:** abre a sessão de upload resumável, chama `marcar("yt-sessao")` antes dos bytes e retoma depois de queda pelo `Content-Range` até 3 vezes. Sem confirmação, o resultado é `UNKNOWN`.
+   - Com o id, chama `marcar("yt:<id>")`, espera o processamento e aplica a thumb horizontal (`thumbnails.set`).
+   - Thumb recusada (canal sem verificação por telefone em youtube.com/verify) não derruba a publicação: o resultado é `PUBLISHED` com nota.
+6. **Cota:** pela documentação consultada em 11/12/2026, `videos.insert` usa o balde dedicado de uploads (padrão de 100 por dia por projeto).
+7. **Público:** só depois de aprovada a auditoria ("YouTube API Services – Audit and Quota Extension") e de gravar `YOUTUBE_AUDITADO=true` em `youtube.env`.
+
 ## Riscos aceitos e pendências
 
-- **Automação de navegador:** no YouTube Studio e no TikTok, viola os termos das plataformas e pode levar a bloqueio da conta. O operador aceitou o risco até as auditorias saírem. O Google pode recusar login em navegador controlado por automação; nesse caso, o YouTube fica para a API depois da auditoria. Não usamos técnicas de evasão.
+- **Automação de navegador:** no TikTok e no Kwai, viola os termos das plataformas e pode levar a bloqueio da conta. O operador aceitou o risco até as auditorias saírem. O Google recusou o login automatizado no YouTube (11/12/2026), por isso ele foi para a API oficial. Se TikTok ou Kwai também recusarem, o destino fica desligado. Não usamos técnicas de evasão.
 - **Pendências:**
   - pedir auditoria da YouTube Data API e do TikTok;
   - criar o app da Meta e converter o Instagram para conta profissional;

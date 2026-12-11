@@ -1,7 +1,8 @@
 """Publicador (marco 047): reserva publicações aprovadas (ou ensaios), publica e confirma na API.
 
   python3 -m publicacao.publicador.publicador --uma-vez            (na raiz do repositório)
-  python3 -m publicacao.publicador.publicador login youtube        (a pessoa entra na conta; nunca o código)
+  python3 -m publicacao.publicador.publicador autorizar youtube    (OAuth no navegador normal da pessoa, uma vez)
+  python3 -m publicacao.publicador.publicador login tiktok|kwai    (a pessoa entra na conta; nunca o código)
 
 Um envio por vez (flock). A API grava PUBLISHING antes de qualquer ação remota; se este processo morrer no
 meio, o lease vence e a publicação vira UNKNOWN, com aviso no WhatsApp. Nada é repetido sozinho.
@@ -17,16 +18,19 @@ import time
 from pathlib import Path
 
 from ..comum import Api, ErroApi
-from . import meta, navegador
+from . import meta, navegador, youtube
 from .base import Desconhecido, Envio, Falhou, PrecisaHumano
 
 META = {"IG_REELS", "IG_STORY", "FACEBOOK_REELS"}
-NAVEGADOR = {"YOUTUBE_SHORTS", "YOUTUBE", "TIKTOK", "KWAI"}
+YOUTUBE_API = {"YOUTUBE_SHORTS", "YOUTUBE"}  # o Google recusa login em navegador automatizado
+NAVEGADOR = {"TIKTOK", "KWAI"}
 
 
 def adaptador_padrao(envio, args, log):
     if envio.destino in META:
         return meta.publicar(envio)
+    if envio.destino in YOUTUBE_API:
+        return youtube.publicar(envio)
     if envio.destino in NAVEGADOR:
         return navegador.publicar(envio, headless=args.headless, log=log)
     raise Falhou(f"destino sem adaptador: {envio.destino}")
@@ -95,7 +99,7 @@ def ciclo(api, args, adaptador=adaptador_padrao, log=print):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("comando", nargs="*", help="vazio para publicar; 'login <plataforma>' para entrar na conta")
+    ap.add_argument("comando", nargs="*", help="vazio para publicar; 'autorizar youtube' ou 'login tiktok|kwai'")
     ap.add_argument("--uma-vez", action="store_true")
     ap.add_argument("--intervalo", type=int, default=120)
     ap.add_argument("--trabalho", default="~/arara-producao")
@@ -103,9 +107,13 @@ def main():
     ap.add_argument("--lease", type=int, default=1800)
     ap.add_argument("--worker-id", default=f"publicador@{socket.gethostname()}")
     args = ap.parse_args()
+    if args.comando[:1] == ["autorizar"]:
+        if args.comando[1:] != ["youtube"]:
+            ap.error("use: autorizar youtube")
+        return youtube.autorizar()
     if args.comando[:1] == ["login"]:
-        if len(args.comando) != 2 or args.comando[1] not in ("youtube", "tiktok", "kwai"):
-            ap.error("use: login youtube|tiktok|kwai")
+        if len(args.comando) != 2 or args.comando[1] not in ("tiktok", "kwai"):
+            ap.error("use: login tiktok|kwai (YouTube é pela API: autorizar youtube)")
         navegador.login(args.comando[1])
         return 0
     trava = Path(args.trabalho).expanduser() / "publicador.lock"
