@@ -485,6 +485,8 @@ class YouTube(unittest.TestCase):
         r = youtube.publicar(self.envio(), self.yt())
         self.assertEqual(r.status, "publicado")
         self.assertIn("thumb não aplicada", r.nota)
+        self.assertIn("youtube.com/verify", r.nota)
+        self.assertNotIn("autorize de novo", r.nota)
 
     def test_sem_autorizacao_pede_humano(self):
         with self.assertRaises(PrecisaHumano):

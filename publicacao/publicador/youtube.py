@@ -195,6 +195,9 @@ class YouTube:
         tipo = "image/jpeg" if dados[:3] == b"\xff\xd8\xff" else "image/png"
         c, _, corpo = _http("POST", f"{self.up}/thumbnails/set?videoId={vid}", dados,
                             self._cab({"Content-Type": tipo}), 120)
+        if c == 403:  # thumb personalizada exige canal verificado (youtube.com/verify); reautorizar não resolve
+            raise Falhou("o YouTube não permite thumb personalizada neste canal; verifique o canal por telefone "
+                         "em youtube.com/verify. " + str(_erro(c, corpo, "aplicar thumb")).split(". ", 1)[-1])
         if c != 200:
             raise _erro(c, corpo, "aplicar thumb")
 

@@ -107,6 +107,13 @@ Serviços: `publicacao/arara-kit.service` e `publicacao/arara-publicador.service
 6. **Cota:** pela documentação consultada em 11/12/2026, `videos.insert` usa o balde dedicado de uploads (padrão de 100 por dia por projeto).
 7. **Público:** só depois de aprovada a auditoria ("YouTube API Services – Audit and Quota Extension") e de gravar `YOUTUBE_AUDITADO=true` em `youtube.env`.
 
+### Primeiro envio real (11/12/2026)
+
+1. **Ensaio:** confirmou o canal de teste.
+2. **Aprovação:** o pedido `PUBLICATION` LIVE/PRIVATE foi aprovado pelo WhatsApp.
+3. **Envio:** o vídeo subiu como privado (`DxMyHDA9Ak4`) e a publicação ficou `PUBLISHED` com a URL.
+4. **Thumb:** foi recusada com HTTP 403 ("doesn't have permissions to upload and set custom video thumbnails"). A causa provável é o canal não estar verificado por telefone; ainda não foi confirmada.
+
 ## Riscos aceitos e pendências
 
 - **Automação de navegador:** no TikTok e no Kwai, viola os termos das plataformas e pode levar a bloqueio da conta. O operador aceitou o risco até as auditorias saírem. O Google recusou o login automatizado no YouTube (11/12/2026), por isso ele foi para a API oficial. Se TikTok ou Kwai também recusarem, o destino fica desligado. Não usamos técnicas de evasão.
