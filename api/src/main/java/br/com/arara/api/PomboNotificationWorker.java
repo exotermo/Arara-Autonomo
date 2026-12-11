@@ -62,7 +62,7 @@ class PomboNotificationWorker {
                 complete(id,attempt,send(text,"arara-final-"+job.get("package_id"),anexo));
                 return;
             }
-            var rows=db.queryForList("SELECT a.kind,a.expires_at,a.project_id,a.project_version,p.topic,c.name,c.product_url,c.price_text,c.availability_text,c.source_url,l.url AS affiliate_url FROM approval_request a JOIN content_project p ON p.id=a.project_id LEFT JOIN product_candidate c ON c.project_id=p.id AND c.superseded_approval_id IS NULL LEFT JOIN affiliate_link l ON l.project_id=p.id WHERE a.id=?::uuid AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' END",approvalId);
+            var rows=db.queryForList("SELECT a.kind,a.expires_at,a.project_id,a.project_version,p.topic,c.name,c.product_url,c.price_text,c.availability_text,c.source_url,l.url AS affiliate_url FROM approval_request a JOIN content_project p ON p.id=a.project_id LEFT JOIN product_candidate c ON c.project_id=p.id AND c.superseded_approval_id IS NULL LEFT JOIN affiliate_link l ON l.project_id=p.id WHERE a.id=?::uuid AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' WHEN 'PUBLICATION' THEN 'VIDEO_APPROVED' END",approvalId);
             if (rows.isEmpty()) { finish(id,attempt,"DONE"); return; }
             var item=rows.getFirst();
             Map<String,Object> attachment=null;
@@ -72,6 +72,16 @@ class PomboNotificationWorker {
                     var video=db.queryForMap("SELECT k.id,k.version,k.package::text AS package,k.result->'metadados' AS meta,v.content FROM production_package k JOIN package_preview v ON v.package_id=k.id WHERE k.project_id=? AND k.version=?",item.get("project_id"),item.get("project_version"));
                     attachment=Map.of("filename","previa-v"+video.get("version")+".mp4","contentType","video/mp4","contentBase64",Base64.getEncoder().encodeToString((byte[])video.get("content")));
                     yield videoText(mapper.readTree((String)video.get("package")),(Integer)video.get("version"),video.get("meta")==null?null:mapper.readTree(video.get("meta").toString()));
+                }
+                case "PUBLICATION" -> {
+                    var pub=db.queryForMap("SELECT x.destination,x.visibility,k.version,t.metadata::text AS metadata,t.thumb_vertical,t.thumb_horizontal FROM publication x JOIN publication_kit t ON t.package_id=x.package_id JOIN production_package k ON k.id=x.package_id WHERE x.approval_id=?::uuid",approvalId);
+                    String dest=(String)pub.get("destination");
+                    byte[] thumb=(byte[])(dest.startsWith("YOUTUBE")?pub.get("thumb_horizontal"):pub.get("thumb_vertical"));
+                    boolean png=thumb.length>1 && (thumb[0]&0xff)==0x89;
+                    // Imagem vai como documento no WhatsApp (o Pombo só manda mp4 como mídia): serve para conferir a thumb.
+                    attachment=Map.of("filename","thumb-"+dest.toLowerCase(java.util.Locale.ROOT)+(png?".png":".jpg"),"contentType",png?"image/png":"image/jpeg",
+                        "contentBase64",Base64.getEncoder().encodeToString(thumb));
+                    yield publicationText(dest,(String)pub.get("visibility"),(Integer)pub.get("version"),mapper.readTree((String)pub.get("metadata")).path(dest));
                 }
                 case "PRODUCT" -> "Produto: "+item.get("name")+"\nPreço: "+item.get("price_text")+"\nDisponibilidade: "+item.get("availability_text")+"\nProduto: "+item.get("product_url")+"\nFonte: "+item.get("source_url");
                 case "LINK" -> "Link afiliado informado: "+item.get("affiliate_url")+"\nProduto: "+item.get("name")+"\nConfira o destino e a atribuição manualmente.";
@@ -93,7 +103,7 @@ class PomboNotificationWorker {
                 }
             }
             // O roteiro vai inteiro (até 1.400 caracteres de narração); os demais avisos são resumidos.
-            int limit="SCRIPT".equals(item.get("kind"))?4000:1500;
+            int limit=java.util.Set.of("SCRIPT","PUBLICATION").contains(item.get("kind"))?4000:1500;
             if (detail.length()>limit) detail=detail.substring(0,limit)+"…";
             var expires=((java.sql.Timestamp)item.get("expires_at")).toInstant().atZone(java.time.ZoneId.of("America/Sao_Paulo"));
             String deadline=java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm z",java.util.Locale.forLanguageTag("pt-BR")).format(expires);
@@ -136,6 +146,17 @@ class PomboNotificationWorker {
         out.append(String.format(java.util.Locale.ROOT," · %.1f MB",bytes/1e6));
         out.append(attached?"\nO WhatsApp recomprime o vídeo; o original fica em: ":"\nGrande demais para o WhatsApp; o arquivo está em: ").append(cut(path,300));
         out.append("\nNada foi publicado.");
+        return out.toString();
+    }
+    /** Pedido de publicação: o operador aprova exatamente este texto, neste destino, com esta visibilidade. */
+    static String publicationText(String destination,String visibility,int version,com.fasterxml.jackson.databind.JsonNode meta) {
+        String vis=switch(visibility){ case "PUBLIC" -> "PÚBLICO"; case "UNLISTED" -> "não listado"; default -> "privado"; };
+        var out=new StringBuilder("📣 Publicar o vídeo v").append(version).append(" em ").append(PublicationController.NAMES.getOrDefault(destination,destination))
+            .append("? Visibilidade: ").append(vis).append(".");
+        String title=meta.path("titulo").asText("");
+        if (!title.isBlank()) out.append("\nTítulo: ").append(title);
+        out.append("\nTexto:\n").append(cut(meta.path("texto").asText(""),2600));
+        out.append("\nThumb em anexo. Aprovar publica de verdade nesta plataforma.");
         return out.toString();
     }
     /** Legenda da prévia: o que está sendo aprovado é o vídeo final desta versão; a prévia é só reduzida. */

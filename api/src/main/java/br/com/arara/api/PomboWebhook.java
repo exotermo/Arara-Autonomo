@@ -77,10 +77,17 @@ class PomboWebhook {
         UUID approval;
         try { approval=UUID.fromString(parts[1]); } catch (IllegalArgumentException e) { return; }
         String status=action.equals("APROVAR") ? "APPROVED" : "REJECTED";
-        var rows=db.queryForList("UPDATE approval_request a SET status=?,decided_at=now(),decided_by=? FROM content_project p WHERE a.id=? AND a.project_id=p.id AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' END RETURNING a.project_id,a.kind",status,contact,approval);
+        var rows=db.queryForList("UPDATE approval_request a SET status=?,decided_at=now(),decided_by=? FROM content_project p WHERE a.id=? AND a.project_id=p.id AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' WHEN 'PUBLICATION' THEN 'VIDEO_APPROVED' END RETURNING a.project_id,a.kind",status,contact,approval);
         if (rows.isEmpty()) return;
         UUID project=(UUID)rows.getFirst().get("project_id");
         String kind=(String)rows.getFirst().get("kind");
+        // Publicação: a decisão vale só para aquele destino; o projeto continua no vídeo aprovado.
+        if ("PUBLICATION".equals(kind)) {
+            db.update("UPDATE publication SET state=?,updated_at=now() WHERE approval_id=? AND state='WAITING_APPROVAL'",status,approval);
+            db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",project,"PUBLICATION_"+status);
+            db.update("UPDATE pombo_inbox SET result=? WHERE webhook_id=?",status,delivery);
+            return;
+        }
         // Vídeo rejeitado não encerra o projeto como os demais: o pacote e o roteiro aprovado continuam consultáveis.
         String next=action.equals("APROVAR")?kind+"_APPROVED":("VIDEO".equals(kind)?"VIDEO_REJECTED":"REJECTED");
         db.update("UPDATE content_project SET status=?,updated_at=now() WHERE id=?",next,project);

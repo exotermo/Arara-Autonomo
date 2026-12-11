@@ -32,4 +32,22 @@ class VideoNotificationTest {
         assertFalse(text.contains("APROVAR") || text.contains("REJEITAR"));
         assertTrue(PomboNotificationWorker.finalText(pkg,3,null,"/x.mp4",false,20_000_000).contains("Grande demais"));
     }
+    @Test void publicationRequestShowsExactTextDestinationAndVisibility() throws Exception {
+        var meta=new ObjectMapper().readTree("{\"titulo\":\"Cabos em fuga\",\"texto\":\"Organizador que salva sua mesa. Link de afiliado: posso receber comissão. #publi\"}");
+        String text=PomboNotificationWorker.publicationText("YOUTUBE_SHORTS","PRIVATE",3,meta);
+        assertTrue(text.startsWith("📣 Publicar o vídeo v3 em YouTube Shorts? Visibilidade: privado."));
+        assertTrue(text.contains("Título: Cabos em fuga") && text.contains("Link de afiliado"));
+        assertTrue(PomboNotificationWorker.publicationText("TIKTOK","PUBLIC",3,meta).contains("PÚBLICO"));
+        assertEquals("📣 Publicado em TikTok (não listado): https://x/1",PublicationController.publishedText("TikTok","UNLISTED","https://x/1"));
+    }
+    @Test void kitMetadataNeedsEveryDestinationAndDisclosure() throws Exception {
+        var mapper=new ObjectMapper();
+        var ok=mapper.createObjectNode();
+        for(String d:PublicationController.DESTINATIONS) ok.putObject(d).put("titulo","Título").put("texto","Texto. Link de afiliado.");
+        PublicationController.validateMetadata(ok);
+        var semDivulgacao=ok.deepCopy(); ((com.fasterxml.jackson.databind.node.ObjectNode)semDivulgacao.path("KWAI")).put("texto","Compre já");
+        assertThrows(Exception.class,()->PublicationController.validateMetadata(semDivulgacao));
+        var semDestino=ok.deepCopy(); semDestino.remove("IG_STORY");
+        assertThrows(Exception.class,()->PublicationController.validateMetadata(semDestino));
+    }
 }

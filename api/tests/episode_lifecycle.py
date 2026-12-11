@@ -187,6 +187,7 @@ def scenario_happy():
     assert cliente().enviar_final(kid, b'video final', '/tmp/x.mp4')['replayed'] is True
     assert S.count(f"SELECT count(*) FROM job WHERE dedupe_key='final:{kid}'") == 1
     print('OK: roteiro aprovado → Claude (simulado) escreve a cena → gateway confere e registra → worker → prévia mp4 no WhatsApp → APROVAR → VIDEO_APPROVED → vídeo final entregue')
+    return pid, kid
 
 
 def scenario_scene_failures_and_reject():
@@ -266,7 +267,7 @@ def scenario_expiry_and_production_failure():
     print('OK: aprovação VIDEO vence → APROVAR atrasado ignorado → renovação reenvia a prévia; produção falhou → aviso no WhatsApp → reabertura com o motivo → nova cena → prévia')
 
 
-def main():
+def main(cenarios=None):
     global LUMI_PORT
     sock = socket.socket(); busy = sock.connect_ex(('127.0.0.1', S.PORT)) == 0; sock.close()
     if busy: raise RuntimeError('Porta de teste já está ocupada')
@@ -301,9 +302,8 @@ def main():
             except (OSError, urllib.error.URLError): pass
             time.sleep(.5)
         else: raise RuntimeError('Tempo de inicialização excedido')
-        scenario_happy()
-        scenario_scene_failures_and_reject()
-        scenario_expiry_and_production_failure()
+        for cenario in cenarios or (scenario_happy, scenario_scene_failures_and_reject, scenario_expiry_and_production_failure):
+            cenario()
     finally:
         if process:
             os.killpg(process.pid, signal.SIGTERM)
