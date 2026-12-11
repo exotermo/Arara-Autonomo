@@ -83,6 +83,8 @@ class PomboWebhook {
         String kind=(String)rows.getFirst().get("kind");
         db.update("UPDATE content_project SET status=?,updated_at=now() WHERE id=?",action.equals("APROVAR")?kind+"_APPROVED":"REJECTED",project);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",project,kind+"_"+status);
+        // Link aprovado: a tarefa de roteiro nasce na mesma transação da decisão (outbox).
+        if ("LINK".equals(kind) && "APPROVED".equals(status)) ScriptTaskController.createFor(db,project,"pombo");
         db.update("UPDATE pombo_inbox SET result=? WHERE webhook_id=?",status,delivery);
     }
 }

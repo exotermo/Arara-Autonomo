@@ -105,7 +105,9 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] API aceita candidato de produto e link informado manualmente, cada um com aprovação, testado no Pombo simulado.
 - [ ] Obter conta Shopee aprovada; integrar fonte/portal por meio autorizado; validar produto, estoque, link e comissão. Não automatizar enquanto a permissão não estiver confirmada.
 - [x] Versionar o pacote após aprovação do link e encaminhar a narração exata para aprovação humana.
-- [ ] Integrar o agente que escreve o roteiro e avaliar o Lumi para essa tarefa.
+- [x] Integrar o agente de roteiro (marco 042): tarefa criada com o link aprovado, Lumi local, validação, pedido SCRIPT pelo Pombo e pacote com cena pendente. Testado com PostgreSQL descartável, Pombo simulado e Lumi simulado e real; ver [agente de roteiro](agente-roteiro.md).
+- [ ] Validar a decisão real de roteiro pelo WhatsApp com o agente; avaliar a qualidade do Lumi 4B (fraca no teste de 11/12/2026) ou outro modelo.
+- [ ] Gerar a cena a partir dos beats; hoje cada pacote aprovado espera o Claude.
 
 ### Fase 5 — Claude e produção
 - [x] Prompt mestre, voz Kokoro Santa e vídeo 3D v3 criados; usuário aprovou o visual.

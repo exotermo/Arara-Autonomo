@@ -82,6 +82,19 @@ Mesmo padrão do worker de pesquisa: `http://127.0.0.1:8085`, `Authorization: Be
 A API **não recebe vídeo**. Os artefatos ficam na máquina do worker (`~/arara-producao/<id>-v<versão>/saida/`)
 e a API guarda só os caminhos e os SHA-256. A revisão humana e a publicação são outra frente.
 
+## Agente de roteiro (marco 042, branch `feature/agente-roteiro`)
+
+O usuário liberou o Claude para trabalhar na API, no worker Python e na documentação desta etapa.
+
+- **Criação da tarefa:** o LINK aprovado cria uma `script_task` (migração V10) na mesma transação.
+- **Geração:** o agente `worker-pesquisa/arara_pesquisa/roteiro` reserva a tarefa, gera falas com o Lumi, valida e envia em `POST /script-tasks/{id}/proposal`. Essa rota reaproveita o caminho do `script-approval`.
+- **Pacotes do agente:**
+  - nascem com `scene_status=NEEDS_SCENE`;
+  - o worker audiovisual só os vê depois de `POST /production-packages/{id}/scene`, um passo manual do Claude;
+  - o claim leva `visual.cena_sha256`.
+- **O que não mudou:** a decisão continua sendo só o callback autorizado do Pombo.
+- **Mais detalhes:** rotas, estados, consistência, comandos e o teste real preparado estão em `docs/arquitetura/agente-roteiro.md`.
+
 ## Como testar sem a API real
 
 ```bash
@@ -116,6 +129,7 @@ worker, que fica do lado audiovisual.
 
 - Piloto "organizar cabos da mesa": tema e produto aprovados pelo WhatsApp (marcos 036 e 038). Faltam a verificação da oferta na Shopee (marco 039 caiu em revisão manual), o link e o roteiro. Com o roteiro e o apelido aprovados, o Claude escreve a cena e o pacote segue pela `script-approval`.
 - Primeira execução do worker audiovisual contra a API real (`--uma-vez`).
+- Agente de roteiro (042): teste real pelo WhatsApp ainda não feito. O Lumi 4B gera texto fraco e as cenas ainda são manuais.
 - A tag `marco-038-aprovacao-produto` só existe na máquina local; enviar ao GitHub se for o caso.
 - O GitHub mostra os commits como "Unverified" até a chave SSH ser cadastrada como chave de assinatura (ver `docs/arquitetura/fase-0.md`).
 - Termos: ver `TERMOS.md`. Há risco residual na licença dos voicepacks do Kokoro, e o rótulo de

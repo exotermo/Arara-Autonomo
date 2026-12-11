@@ -61,6 +61,17 @@ class Worker(unittest.TestCase):
     def args(self, *extra):
         return worker.argumentos(["--uma-vez", "--trabalho", str(self.dir / "trab"), "--lease", "3", *extra])
 
+    def test_cena_com_hash_registrado(self):
+        import hashlib
+        cena = worker.RAIZ / "experimentos/episodio-01-cabo-curto/cena.py"
+        pk = {"visual": {"cena": "experimentos/episodio-01-cabo-curto/cena.py",
+                         "cena_sha256": hashlib.sha256(cena.read_bytes()).hexdigest()}}
+        caminho, _ = worker.preparar_pacote(pk, self.dir / "ok")
+        self.assertNotIn("cena_sha256", json.loads(caminho.read_text())["visual"])
+        pk["visual"]["cena_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "CENA_ALTERADA"):
+            worker.preparar_pacote(pk, self.dir / "alterada")
+
     def test_token_curto(self):
         with self.assertRaises(ValueError):
             worker.Api("http://127.0.0.1:1", "curto")

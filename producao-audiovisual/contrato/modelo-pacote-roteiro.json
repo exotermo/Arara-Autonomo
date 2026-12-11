@@ -1,0 +1,61 @@
+{
+ "_sobre": "Partes fixas do pacote montado pelo agente de roteiro (arara_pesquisa.roteiro). O Lumi só preenche dados (texto, apelido, beats, cenário, referências, afirmações, censura e ressalvas); voz, áudio, formato e montagem vêm daqui. Mantido pelo Claude. 'palavroes' é a lista fechada do que pode ir para censura.palavras (bipe); fica fora do pacote.",
+ "versao_contrato": "0.2",
+ "narracao": {
+  "motor": "kokoro",
+  "voz": "pm_santa",
+  "velocidade": 1.0,
+  "idioma": "pt-br",
+  "pronuncia": {},
+  "pausas": []
+ },
+ "censura": {
+  "palavras": [],
+  "estilo": "bipe",
+  "bipe": {
+   "modo": "parcial",
+   "de": 0.28,
+   "ate": 0.55,
+   "db": -16
+  }
+ },
+ "audio": {
+  "lufs": -16.0,
+  "efeitos": [],
+  "estouro": []
+ },
+ "visual": {
+  "resolucao": [
+   720,
+   1280
+  ],
+  "fps": 24,
+  "amostras": 48,
+  "atraso": 0.35,
+  "cauda": 0.9,
+  "quadros_teste": []
+ },
+ "legendas": {
+  "max_car": 15,
+  "base_frac": 0.8,
+  "fonte": "Noto Sans Black"
+ },
+ "montagem": {
+  "backend": "ffmpeg",
+  "projeto_filmcraft": true,
+  "destaque_filmcraft": "graficos"
+ },
+ "palavroes": [
+  "caralho",
+  "porra",
+  "merda",
+  "bosta",
+  "cacete",
+  "puta",
+  "foda",
+  "fodeu",
+  "desgraça",
+  "desgraçado",
+  "caramba"
+ ]
+}

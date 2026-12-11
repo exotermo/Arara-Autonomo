@@ -49,7 +49,7 @@ class PomboNotificationWorker {
             if (rows.isEmpty()) { finish(id,attempt,"DONE"); return; }
             var item=rows.getFirst();
             String detail=switch((String)item.get("kind")) {
-                case "SCRIPT" -> "Roteiro para aprovação:\n"+db.queryForObject("SELECT package #>> '{roteiro,texto_narracao}' FROM production_package WHERE approval_id=?::uuid",String.class,approvalId);
+                case "SCRIPT" -> scriptDetail(approvalId);
                 case "PRODUCT" -> "Produto: "+item.get("name")+"\nPreço: "+item.get("price_text")+"\nDisponibilidade: "+item.get("availability_text")+"\nProduto: "+item.get("product_url")+"\nFonte: "+item.get("source_url");
                 case "LINK" -> "Link afiliado informado: "+item.get("affiliate_url")+"\nProduto: "+item.get("name")+"\nConfira o destino e a atribuição manualmente.";
                 default -> "Tema: "+item.get("topic");
@@ -69,7 +69,9 @@ class PomboNotificationWorker {
                     detail+="\nEvidências completas disponíveis na API Arara.";
                 }
             }
-            if (detail.length()>1500) detail=detail.substring(0,1500)+"…";
+            // O roteiro vai inteiro (até 1.400 caracteres de narração); os demais avisos são resumidos.
+            int limit="SCRIPT".equals(item.get("kind"))?4000:1500;
+            if (detail.length()>limit) detail=detail.substring(0,limit)+"…";
             var expires=((java.sql.Timestamp)item.get("expires_at")).toInstant().atZone(java.time.ZoneId.of("America/Sao_Paulo"));
             String deadline=java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm z",java.util.Locale.forLanguageTag("pt-BR")).format(expires);
             String text=detail+"\nResponda APROVAR "+approvalId+" ou REJEITAR "+approvalId+". Prazo: "+deadline+".";
@@ -92,5 +94,33 @@ class PomboNotificationWorker {
             db.update("UPDATE job SET status=CASE WHEN attempts>=5 THEN 'FAILED' ELSE 'READY' END,available_at=now()+interval '30 seconds',lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",id,attempt);
         }
     }
+    /** Texto integral da narração e o apelido escolhido; a decisão vale para esta versão exata. */
+    String scriptDetail(String approvalId) throws Exception {
+        var row=db.queryForMap("SELECT version,scene_status,package::text AS package FROM production_package WHERE approval_id=?::uuid",approvalId);
+        var pkg=mapper.readTree((String)row.get("package"));
+        return scriptText(pkg,(Integer)row.get("version"),(String)row.get("scene_status"));
+    }
+    static String scriptText(com.fasterxml.jackson.databind.JsonNode pkg,int version,String sceneStatus) {
+        var out=new StringBuilder("Roteiro v").append(version).append(" para aprovação. Texto exato da narração:\n")
+            .append(pkg.at("/roteiro/texto_narracao").asText()).append("\n");
+        String nickname=pkg.at("/roteiro/apelido/nome").asText("");
+        if (!nickname.isBlank()) out.append("\nApelido: ").append(pkg.at("/roteiro/apelido/artigo").asText("")).append(" ").append(nickname);
+        String scenario=pkg.at("/roteiro/cenario").asText("");
+        if (!scenario.isBlank()) out.append("\nCenário: ").append(scenario);
+        if ("NEEDS_SCENE".equals(sceneStatus)) out.append("\nCena: ainda será escrita pelo Claude depois da aprovação; o vídeo não sai antes disso.");
+        var claims=pkg.at("/produto/afirmacoes");
+        if (claims.isArray() && !claims.isEmpty()) {
+            out.append("\nAfirmações sobre o produto:");
+            for (var claim:claims) out.append("\n- ").append(cut(claim.path("texto").asText(),160)).append(" (").append(claim.path("fontes").size()).append(" fonte(s))");
+        }
+        var cautions=pkg.at("/roteiro/ressalvas");
+        if (cautions.isArray() && !cautions.isEmpty()) {
+            out.append("\nRessalvas para revisar:");
+            int n=0; for (var c:cautions) if (n++<6) out.append("\n- ").append(cut(c.asText(),200));
+        }
+        if (pkg.at("/geracao/modelo").isTextual()) out.append("\nProposta gerada por ").append(pkg.at("/geracao/modelo").asText()).append(": sugestão, não aprovação.");
+        return out.toString();
+    }
+    private static String cut(String s,int n) { return s.length()<=n?s:s.substring(0,n)+"…"; }
     private void finish(UUID id,int attempt,String status) { db.update("UPDATE job SET status=?,lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",status,id,attempt); }
 }

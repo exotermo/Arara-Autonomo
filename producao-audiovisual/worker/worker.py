@@ -15,6 +15,7 @@ Uso:
   ARARA_API_TOKEN=... python3 producao-audiovisual/worker/worker.py --intervalo 60
 """
 import argparse
+import hashlib
 import json
 import os
 import socket
@@ -121,6 +122,10 @@ def preparar_pacote(pacote, pasta):
     cena = cena if cena.is_absolute() else RAIZ / cena
     if not (cena.suffix == ".py" and cena.is_file() and _dentro(exp, cena)):
         raise ValueError(f"CENA_FORA_DO_REPOSITORIO: {pk.get('visual', {}).get('cena')!r} (precisa existir em experimentos/)")
+    esperado = pk["visual"].pop("cena_sha256", None)
+    if esperado and hashlib.sha256(cena.read_bytes()).hexdigest() != esperado:
+        # A API libera o pacote com o hash da cena registrado pelo Claude; outra cena não roda.
+        raise ValueError(f"CENA_ALTERADA: {pk['visual']['cena']!r} difere do hash registrado na API")
     pk["visual"]["cena"] = str(cena.resolve())
     arq = pk.get("narracao", {}).get("arquivo")
     if arq:
