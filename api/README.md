@@ -96,6 +96,10 @@ Ao aprovar o link pelo callback, a API cria uma `script_task` na mesma transaç�
 
 Para substituir o candidato aprovado antes de cadastrar o link, envie os dados do novo produto para `POST /api/v1/projects/{projectId}/candidate/replace/{approvalId}`, usando o ID da aprovação vigente de produto. A V9 preserva o candidato anterior vinculado à decisão original. A API avança a versão e enfileira uma nova aprovação de produto. Repetir a chamada com a decisão antiga retorna 409.
 
+## Episódio autônomo (V11)
+
+Com o roteiro aprovado, o gateway de cena chama o Claude (`claude -p`, permissões fechadas) para escrever a cena e registra o hash. O worker audiovisual renderiza e envia a prévia em `PUT /api/v1/production-packages/{id}/preview`. A API abre o pedido `VIDEO` e o Pombo manda a prévia mp4 pelo WhatsApp. Falhas da cena (`scene-failure`, `scene-retry`) e da produção avisam o operador (`NOTIFY_ALERT`). Fluxo, permissões e testes (`python3 api/tests/episode_lifecycle.py`) estão em [episódio autônomo](../docs/arquitetura/episodio-autonomo.md). A V11 é aditiva.
+
 ## Contexto de afiliado
 
 `GET /api/v1/projects/{id}/affiliate-context` retorna candidato e versão do produto

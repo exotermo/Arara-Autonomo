@@ -107,7 +107,7 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] Versionar o pacote após aprovação do link e encaminhar a narração exata para aprovação humana.
 - [x] Integrar o agente de roteiro (marco 042): tarefa criada com o link aprovado, Lumi local, validação, pedido SCRIPT pelo Pombo e pacote com cena pendente. Testado com PostgreSQL descartável, Pombo simulado e Lumi simulado e real; ver [agente de roteiro](agente-roteiro.md).
 - [ ] Validar a decisão real de roteiro pelo WhatsApp com o agente; avaliar a qualidade do Lumi 4B (fraca no teste de 11/12/2026) ou outro modelo.
-- [ ] Gerar a cena a partir dos beats; hoje cada pacote aprovado espera o Claude.
+- [x] Gerar a cena a partir dos beats (marco 044): gateway chama o Claude em `claude -p` com permissões fechadas, confere e registra; ver [episódio autônomo](episodio-autonomo.md).
 
 ### Fase 5 — Claude e produção
 - [x] Prompt mestre, voz Kokoro Santa e vídeo 3D v3 criados; usuário aprovou o visual.
@@ -115,7 +115,9 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] Exercitar a esteira local e o worker contra a API falsa na branch audiovisual.
 - [x] Integrar o worker real à API Java em laboratório com decisão simulada, heartbeat e conferência dos artefatos.
 - [ ] Executar o worker contra a API Java com roteiro aprovado pelo WhatsApp e verificar hashes dos arquivos no host.
-- [ ] Implementar revisão do vídeo final via Pombo.
+- [x] Implementar revisão do vídeo final via Pombo (marco 044): prévia 360×640 do vídeo final como anexo mp4, pedido `VIDEO`, testada com Pombo simulado.
+- [ ] Validar o episódio autônomo com decisão real (roteiro, cena pelo Claude real, prévia no WhatsApp).
+- [ ] Escolher acervo de música sem direitos autorais (o encaixe `audio.musica` já existe).
 - [ ] Validar direitos de áudio/recursos, consistência, hashes, falhas e retomada.
 
 ### Fase 6 — publicação e comunidade

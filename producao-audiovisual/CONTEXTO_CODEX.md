@@ -95,6 +95,16 @@ O usuário liberou o Claude para trabalhar na API, no worker Python e na documen
 - **O que não mudou:** a decisão continua sendo só o callback autorizado do Pombo.
 - **Mais detalhes:** rotas, estados, consistência, comandos e o teste real preparado estão em `docs/arquitetura/agente-roteiro.md`.
 
+## Episódio autônomo (marco 044, branch `feature/episodio-autonomo`)
+
+- **Gateway de cena** (`producao-audiovisual/gateway/`):
+  - pega pacotes `NEEDS_SCENE` com aprovação válida e chama o Claude em `claude -p` com permissões fechadas (só escreve em `experimentos/roteiros/<tarefa>/`);
+  - confere o repositório, roda o `--teste` e registra o hash;
+  - na 2ª falha, a API avisa pelo WhatsApp (`NOTIFY_ALERT`).
+- **Esteira:** gera a prévia 360×640 (artefato `previa`) e já aceita `audio.musica` opcional, com ducking. Ainda não há música no acervo.
+- **Worker:** manda a prévia em `PUT /production-packages/{id}/preview`. A API (V11) abre o pedido `VIDEO` e o Pombo envia o mp4 pelo WhatsApp. A decisão leva a `VIDEO_APPROVED` ou `VIDEO_REJECTED`.
+- **Mais detalhes:** `docs/arquitetura/episodio-autonomo.md`.
+
 ## Como testar sem a API real
 
 ```bash
@@ -129,7 +139,8 @@ worker, que fica do lado audiovisual.
 
 - Piloto "organizar cabos da mesa": tema e produto aprovados pelo WhatsApp (marcos 036 e 038). Faltam a verificação da oferta na Shopee (marco 039 caiu em revisão manual), o link e o roteiro. Com o roteiro e o apelido aprovados, o Claude escreve a cena e o pacote segue pela `script-approval`.
 - Primeira execução do worker audiovisual contra a API real (`--uma-vez`).
-- Agente de roteiro (042): teste real pelo WhatsApp ainda não feito. O Lumi 4B gera texto fraco e as cenas ainda são manuais.
+- Agente de roteiro (042): no teste real de 11/12/2026, o roteiro chegou ao WhatsApp (pedido `fe8a8056`, aguardando decisão). O Lumi 4B gera texto fraco.
+- Episódio autônomo (044): ainda não foi testado com o Claude real nem com a prévia no WhatsApp real. As unidades `arara-cena` e `arara-audiovisual` não estão instaladas.
 - A tag `marco-038-aprovacao-produto` só existe na máquina local; enviar ao GitHub se for o caso.
 - O GitHub mostra os commits como "Unverified" até a chave SSH ser cadastrada como chave de assinatura (ver `docs/arquitetura/fase-0.md`).
 - Termos: ver `TERMOS.md`. Há risco residual na licença dos voicepacks do Kokoro, e o rótulo de
