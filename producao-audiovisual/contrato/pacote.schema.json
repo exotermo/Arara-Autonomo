@@ -23,7 +23,13 @@
     "texto_narracao": {"type": "string", "minLength": 1, "description": "Texto exato aprovado. Palavrões só se estiverem aqui."},
     "beats": {"type": "array", "items": {"type": "object", "properties": {
       "ancora": {"type": "string", "description": "Palavra da narração que dispara o beat"},
-      "descricao": {"type": "string"}, "t": {"type": "number", "description": "Opcional: instante (s) para a folha de conferência"}}}}
+      "descricao": {"type": "string"}, "t": {"type": "number", "description": "Opcional: instante (s) para a folha de conferência"},
+      "trecho": {"type": "string", "description": "Agente de roteiro: fala da narração a que o beat corresponde"}}}},
+    "apelido": {"type": "object", "description": "Agente de roteiro: apelido de elenco/apelidos.json; a pronúncia é copiada por código para narracao.pronuncia",
+     "properties": {"nome": {"type": "string"}, "artigo": {"type": "string"}}},
+    "cenario": {"type": "string", "description": "Agente de roteiro: preset de blender/acervo/catalogo.json"},
+    "referencias": {"type": "array", "items": {"type": "string"}, "description": "Agente de roteiro: ativos do acervo que a cena precisa"},
+    "ressalvas": {"type": "array", "items": {"type": "string"}, "description": "Pontos para revisão humana; vão na mensagem de aprovação"}
    }
   },
   "narracao": {
@@ -66,6 +72,8 @@
    "description": "Preço, link e disponibilidade não entram no vídeo; ficam na publicação, com aprovação."},
   "visual": {"type": "object", "required": ["cena"], "properties": {
    "cena": {"type": "string", "description": "Script Blender do episódio (usa producao-audiovisual/blender/estudio)"},
+   "preparo": {"type": "object", "description": "Agente de roteiro: {estado: CENA_PENDENTE, responsavel: Claude, instrucao}. O estado real fica em production_package.scene_status"},
+   "cena_sha256": {"type": "string", "description": "Posto pela API no claim depois de POST /scene; o worker recusa outra cena (CENA_ALTERADA)"},
    "resolucao": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2, "default": [720, 1280]},
    "fps": {"type": "integer", "default": 24}, "amostras": {"type": "integer", "default": 48},
    "atraso": {"type": "number", "default": 0.35, "description": "s de imagem antes da 1ª palavra"},
@@ -79,6 +87,7 @@
    "backend": {"enum": ["ffmpeg", "filmcraft"], "default": "ffmpeg"},
    "projeto_filmcraft": {"type": "boolean", "default": false},
    "destaque_filmcraft": {"enum": ["graficos", "bloco"], "default": "graficos", "description": "v0.2: graficos = texto nativo com a palavra falada em amarelo"}}},
+  "geracao": {"type": "object", "description": "Agente de roteiro: agente, modelo, tarefa, versao_base, tentativa e gerado_em. Não autoriza nada"},
   "saida": {"type": "object", "properties": {
    "diretorio": {"type": "string", "default": "saida"}, "manter_quadros": {"type": "boolean", "default": false}}}
  }
