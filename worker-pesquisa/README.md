@@ -64,3 +64,41 @@ PYTHONPATH=worker-pesquisa worker-pesquisa/.venv/bin/python -m arara_pesquisa.ve
 Substitua os IDs por números. O JSON informa o horário, a evidência e o motivo de revisão. O código de saída 0 indica candidato pronto para aprovação humana; 2 indica revisão manual. O navegador abre o anúncio em sessão anônima e procura um título visível, uma única oferta Product/Offer em JSON-LD, preço BRL compatível com o texto visível e indicação de estoque. O Lumi compara os nomes. A leitura pode falhar em páginas dinâmicas, ofertas com variantes, desafios de acesso ou anúncios sem esses metadados. Estoque é uma declaração da página no momento da coleta.
 
 O comando Python de submissão aplica a verificação às URLs dos hosts shopee.com.br e www.shopee.com.br antes de criar o candidato. O endpoint Java de cadastro manual continua independente. O verificador não confere atribuição de afiliado. No piloto, o link direto exigiu revisão manual; a comparação positiva com o Lumi real usou dados fictícios.
+
+## Conversão assistida de link afiliado Shopee
+
+O conector `python -m arara_pesquisa.afiliado` usa Playwright e um perfil próprio em
+`~/.local/share/arara/shopee/`. Use um Python com Playwright/Chromium instalados.
+O modo `--login` abre o navegador para login e MFA humanos. A pasta contém cookies
+privados e fica com acesso exclusivo do usuário. A VM permanece pendente.
+
+Antes da primeira conversão, confira a aprovação da conta e os campos reais da tela.
+Crie um JSON privado com três seletores CSS únicos, nas chaves `input`, `generate`
+e `output`, correspondentes ao campo da URL, botão e resultado. Os seletores reais
+e o caminho /custom_link precisam ser validados na conta.
+
+Com a API atualizada e ARARA_API_TOKEN exportado, execute na raiz:
+
+```bash
+PYTHONPATH=worker-pesquisa python -m arara_pesquisa.afiliado --login
+PYTHONPATH=worker-pesquisa python -m arara_pesquisa.afiliado \
+  --project UUID_DO_PROJETO --selectors /caminho/seletores.json --account-approved
+```
+
+O conector lê `GET /api/v1/projects/{id}/affiliate-context`, que exige aprovação
+do candidato atual. Após converter, envia url, candidateId e projectVersion para
+affiliate-link. A API confere candidato e versão na mesma transação. A aprovação
+do link segue pela fila Pombo. Confira o destino, a variante e a atribuição à conta
+antes de aprovar. O formato s.shopee.com.br sozinho não comprova comissão.
+
+A tentativa é registrada em SQLite antes do clique. PENDING exige reconciliação
+manual no portal. GENERATED reaproveita o link salvo. Uma falha antes do clique
+permite nova tentativa. Depois de resultado remoto incerto, o conector interrompe
+a repetição. Login, CAPTCHA e mudanças de interface pedem intervenção humana.
+
+A automação deve ser compatível com as condições da conta e do programa.
+Foram testados formulário fictício, Chromium e PostgreSQL descartável.
+Geração e atribuição em conta Shopee real continuam pendentes.
+
+Guia oficial consultado em 11/12/2026:
+https://help.shopee.com.br/portal/10/article/128461-Passo-a-Passo-para-Gerar-Seus-Links-de-Afiliado

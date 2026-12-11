@@ -111,6 +111,7 @@ Legenda: `[x]` confirma apenas o escopo descrito; `[ ]` é pendente. Um teste si
 - [x] Prompt mestre, voz Kokoro Santa e vídeo 3D v3 criados; usuário aprovou o visual.
 - [x] Implementar reserva, heartbeat e entrega idempotente do resultado na API Java.
 - [x] Exercitar a esteira local e o worker contra a API falsa na branch audiovisual.
+- [x] Integrar o worker real à API Java em laboratório com decisão simulada, heartbeat e conferência dos artefatos.
 - [ ] Executar o worker contra a API Java com roteiro aprovado pelo WhatsApp e verificar hashes dos arquivos no host.
 - [ ] Implementar revisão do vídeo final via Pombo.
 - [ ] Validar direitos de áudio/recursos, consistência, hashes, falhas e retomada.
