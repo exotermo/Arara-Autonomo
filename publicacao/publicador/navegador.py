@@ -89,7 +89,7 @@ class Motor:
             else:
                 loc.fill(valor, timeout=tempo)
         elif acao == "clicar":
-            loc.click(timeout=tempo)
+            loc.click(timeout=tempo, force=bool(s.get("forcar")))
         elif acao == "visibilidade":
             alvo = s["seletores"].get(self.envio.visibilidade)
             if not alvo:

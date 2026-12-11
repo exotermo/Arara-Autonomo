@@ -1,21 +1,99 @@
 {
   "plataforma": "tiktok",
-  "calibrado": false,
-  "nota": "Rascunho para o TikTok Studio web; calibrar no ensaio. O editor de legenda é contenteditable (modo digitar).",
+  "calibrado": true,
+  "nota": "Calibrado no TikTok Studio web em 11/12/2026 (pt-BR). Legenda em editor Draft (modo digitar). Avisos de verificação automática e tour de boas-vindas aparecem depois do envio e são fechados como passos opcionais.",
   "login": "https://www.tiktok.com/login",
-  "humano_urls": ["/login", "/signup"],
-  "humano": ["input[type=password]", "#captcha-verify-container", "[id*='captcha']", "div[class*='captcha']"],
+  "humano_urls": [
+    "/login",
+    "/signup"
+  ],
+  "humano": [
+    "input[type=password]",
+    "#captcha-verify-container",
+    "[id*='captcha']",
+    "div[class*='captcha']"
+  ],
   "id_da_url": "/video/(\\d+)",
   "passos": [
-    {"acao": "ir", "url": "https://www.tiktok.com/tiktokstudio/upload", "tempo": 60},
-    {"acao": "enviar", "seletor": "input[type=file][accept*='video']", "arquivo": "video", "tempo": 60},
-    {"acao": "esperar", "seletor": "div[contenteditable='true']", "tempo": 180},
-    {"acao": "preencher", "seletor": "div[contenteditable='true']", "campo": "texto", "modo": "digitar"},
-    {"acao": "visibilidade", "seletores": {
-      "PRIVATE": "[data-e2e='privacy-self'], text=Somente você",
-      "PUBLIC": "[data-e2e='privacy-public'], text=Todos"}, "opcional": false},
-    {"acao": "publicar", "seletor": "button[data-e2e='post_video_button']:not([disabled])", "tempo": 600},
-    {"acao": "confirmar", "seletor": "text=/publicad|postad|enviado/i", "tempo": 300},
-    {"acao": "url", "seletor": "a[href*='/video/']", "atributo": "href", "padrao": "https://www\\.tiktok\\.com/@[^/]+/video/\\d+", "tempo": 120}
+    {
+      "acao": "ir",
+      "url": "https://www.tiktok.com/tiktokstudio/upload",
+      "tempo": 60
+    },
+    {
+      "acao": "enviar",
+      "seletor": "input[type=file]",
+      "arquivo": "video",
+      "tempo": 60
+    },
+    {
+      "acao": "esperar",
+      "seletor": "[data-e2e='caption_container'] [contenteditable='true']",
+      "tempo": 180
+    },
+    {
+      "acao": "clicar",
+      "seletor": "role=button[name='Ativar']",
+      "tempo": 8,
+      "opcional": true,
+      "forcar": true
+    },
+    {
+      "acao": "clicar",
+      "seletor": "role=button[name='Entendi']",
+      "tempo": 4,
+      "opcional": true,
+      "forcar": true
+    },
+    {
+      "acao": "clicar",
+      "seletor": "role=button[name='Last']",
+      "tempo": 4,
+      "opcional": true,
+      "forcar": true
+    },
+    {
+      "acao": "preencher",
+      "seletor": "[data-e2e='caption_container'] [contenteditable='true']",
+      "campo": "texto",
+      "modo": "digitar",
+      "tempo": 30
+    },
+    {
+      "acao": "clicar",
+      "seletor": "[data-e2e='video_visibility_container'] button[role=combobox]",
+      "tempo": 15
+    },
+    {
+      "acao": "visibilidade",
+      "seletores": {
+        "PRIVATE": "[role=option]:has-text('Somente você')",
+        "PUBLIC": "[role=option]:has-text('Todos')"
+      },
+      "tempo": 15
+    },
+    {
+      "acao": "esperar",
+      "seletor": "[data-e2e='upload_status_container'] :text-matches('carregad|enviad|uploaded|concluíd', 'i')",
+      "tempo": 300,
+      "opcional": true
+    },
+    {
+      "acao": "publicar",
+      "seletor": "button[data-e2e='post_video_button']:not([disabled])",
+      "tempo": 600
+    },
+    {
+      "acao": "confirmar",
+      "seletor": "text=/publicad|postad|enviado|carregad/i",
+      "tempo": 300
+    },
+    {
+      "acao": "url",
+      "seletor": "a[href*='/video/']",
+      "atributo": "href",
+      "padrao": "https://www\\.tiktok\\.com/@[^/]+/video/\\d+",
+      "tempo": 120
+    }
   ]
 }
