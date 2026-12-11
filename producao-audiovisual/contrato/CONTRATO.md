@@ -12,6 +12,7 @@ e a seção **API** (worker audiovisual consultando a API). Pacotes `0.1` contin
 | Execução local pela linha de comando | **Funciona e foi testada** (episódio 01, de ponta a ponta) |
 | Worker audiovisual (`worker/worker.py`) | **Funciona contra a API falsa** (`testes/api_falsa.py`, 8 testes + 1 execução de ponta a ponta com `--teste`) |
 | Endpoints `production-packages` na API Java | **Não existem ainda.** Proposta abaixo, para o Codex implementar. Nada em `api/`, `worker-pesquisa/`, Compose ou infraestrutura foi alterado |
+| Pacote gerado pelo agente de roteiro (marco 042) | **Funciona em teste isolado.** Traz `roteiro.apelido`, `cenario`, `referencias`, `ressalvas`, `beats[].trecho`, `visual.preparo` e `geracao`. A cena (`experimentos/roteiros/<tarefa>/cena.py`) **ainda é escrita pelo Claude**: a API só libera o pacote ao worker depois de `POST /production-packages/{id}/scene`, e o claim leva `visual.cena_sha256`, que o worker confere (`CENA_ALTERADA`). Ver `docs/arquitetura/agente-roteiro.md` |
 | Aprovação e publicação | **Fora da esteira.** Ela só lê a referência de aprovação e nunca publica nem envia mensagens |
 | Validação por JSON Schema completo | **Não é feita.** O validador mínimo em Python cobre os campos obrigatórios e as regras de conteúdo, e o `.schema.json` documenta o resto |
 
@@ -71,6 +72,7 @@ Regras que o validador impõe, com o código de erro de cada uma:
 | `PAUSA_INVALIDA` | Pausa com `apos` e 0 < `segundos` ≤ 5 |
 | `BIPE_MODO` / `BIPE_FAIXA` | Bipe `parcial` ou `inteiro`, com 0 ≤ `de` < `ate` ≤ 1 |
 | `MONTAGEM_DESTAQUE` | `destaque_filmcraft` é `graficos` ou `bloco` |
+| `CENA_ALTERADA` (worker) | A cena tem o SHA-256 registrado na API (`visual.cena_sha256`) |
 
 ## Saída: `resultado.json`
 

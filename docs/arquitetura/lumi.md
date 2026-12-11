@@ -31,7 +31,7 @@ export LUMI_API_TOKEN
 ./scripts/iniciar-lumi.sh
 ```
 
-O comando mantém o servidor no primeiro plano; em outro terminal, forneça o **mesmo token** com `read -rsp` e `export LUMI_API_TOKEN`. Escuta somente em loopback, sem interface web, sem agente e com autenticação. O token é exigido, mas serviços locais e a conta do usuário ainda são parte da superfície de acesso; não encaminhe a porta à rede nem execute com credenciais reais em contexto não confiável.
+`LUMI_CTX` define o contexto (padrão 2048; o [agente de roteiro](agente-roteiro.md) precisa de `LUMI_CTX=8192`) e `LUMI_THREADS` as threads (padrão 6). Os clientes Python leem `LUMI_URL` (padrão `http://127.0.0.1:8088`). O comando mantém o servidor no primeiro plano; em outro terminal, forneça o **mesmo token** com `read -rsp` e `export LUMI_API_TOKEN`. Escuta somente em loopback, sem interface web, sem agente e com autenticação. O token é exigido, mas serviços locais e a conta do usuário ainda são parte da superfície de acesso; não encaminhe a porta à rede nem execute com credenciais reais em contexto não confiável.
 
 ## Testar análise com dados fictícios
 
