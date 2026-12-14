@@ -286,3 +286,72 @@ class ProcessarTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RevisorRigorosoTest(unittest.TestCase):
+    def ok(self, n=4, **mud):
+        r = {'falas': [{'i': i, 'faz_sentido': True, 'por_que': 'ok'} for i in range(n)],
+             'produto_resolve_o_problema': True, 'historia_no_uso_do_produto': True, 'contradicoes': [],
+             'piada_final': True}
+        r.update(mud)
+        return r
+
+    def test_nota_calculada_pelo_codigo(self):
+        self.assertEqual(P.ler_revisao(self.ok(), 4, True), {'nota': 5, 'motivo': 'coerente'})
+        ruim = self.ok(falas=[{'i': 0, 'faz_sentido': True}, {'i': 1, 'faz_sentido': False, 'por_que': 'penteadeiro?'},
+                              {'i': 2, 'faz_sentido': False, 'por_que': 'botão de Wi-Fi não existe'}, {'i': 3, 'faz_sentido': True}],
+                       produto_resolve_o_problema=False, historia_no_uso_do_produto=False)
+        r = P.ler_revisao(ruim, 4, True)
+        self.assertEqual(r['nota'], 1)
+        self.assertIn('penteadeiro', r['motivo'])
+        self.assertIn('uso real', r['motivo'])
+        r = P.ler_revisao(self.ok(contradicoes=['vizinho vira amigo no sofá'], piada_final=False), 4, False)
+        self.assertEqual(r['nota'], 3)
+
+    def test_uso_so_conta_com_briefing_e_falas_puladas_invalidam(self):
+        self.assertEqual(P.ler_revisao(self.ok(historia_no_uso_do_produto=False), 4, False)['nota'], 5)
+        self.assertIsNone(P.ler_revisao(self.ok(n=2), 4, True))
+        self.assertIsNone(P.ler_revisao('texto', 4))
+
+    def test_personagem_nao_diz_o_apelido(self):
+        bruto = copy.deepcopy(VALIDA)
+        bruto['falas'][2]['texto'] = 'Vamos usar o Tranca-Rua!'
+        with self.assertRaises(P.PropostaInvalida) as ctx:
+            P.validar(bruto, TAREFA['context'], RECURSOS)
+        self.assertIn('apelido', str(ctx.exception))
+
+    def test_briefing_vai_ao_roteirista_e_ao_revisor(self):
+        ctx = dict(TAREFA['context'], briefing='Organiza fios de escritório, mesas e televisão.')
+        req = P.pedido(ctx, RECURSOS)
+        self.assertIn('televisão', req['messages'][1]['content'])
+        prop = P.validar(copy.deepcopy(VALIDA), ctx, RECURSOS)
+        self.assertIn('televisão', P.pedido_revisao(prop, ctx)['messages'][1]['content'])
+        self.assertNotIn('uso_do_produto', P.pedido(TAREFA['context'], RECURSOS)['messages'][1]['content'])
+
+
+class RevisorClaudeTest(unittest.TestCase):
+    def prop(self):
+        return P.validar(copy.deepcopy(VALIDA), TAREFA['context'], RECURSOS)
+
+    def test_le_o_json_do_claude_e_calcula_a_nota(self):
+        import subprocess
+        chamado = {}
+        q = {'falas': [{'i': i, 'faz_sentido': i != 1, 'por_que': 'x'} for i in range(4)],
+             'produto_resolve_o_problema': True, 'contradicoes': [], 'piada_final': True}
+
+        def executar(cmd, **kw):
+            chamado['cmd'] = cmd
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({'result': 'Segue:\n' + json.dumps(q)}), '')
+        rev = A.revisar_claude(self.prop(), TAREFA['context'], executar=executar, cmd=['claude'], modelo='sonnet')
+        self.assertEqual(rev['nota'], 4)
+        self.assertEqual(rev['revisor'], 'claude')
+        self.assertIn('--tools', chamado['cmd'])
+        self.assertEqual(chamado['cmd'][chamado['cmd'].index('--max-turns') + 1], '1')
+
+    def test_falha_do_claude_vira_none_e_gerar_segue_com_ressalva(self):
+        import subprocess
+        falha = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', 'erro')  # noqa: E731
+        self.assertIsNone(A.revisar_claude(self.prop(), TAREFA['context'], executar=falha, cmd=['claude']))
+        prop, erro = A.gerar(TAREFA, RECURSOS, buscador([resposta(VALIDA)]), revisor=lambda p, c: None)
+        self.assertIsNone(erro)
+        self.assertTrue(any('revisor' in r for r in prop['ressalvas']))

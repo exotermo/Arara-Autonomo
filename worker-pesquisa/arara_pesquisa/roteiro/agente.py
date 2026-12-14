@@ -13,6 +13,9 @@ A API decide tudo o que é estado: qual tarefa, se a base ainda vale, se a propo
 O agente nunca aprova nada e não envia mensagens: o pedido SCRIPT segue pela fila do Pombo da API.
 """
 import argparse
+import shlex
+import subprocess
+import tempfile
 import datetime
 import json
 import os
@@ -89,15 +92,55 @@ NOTA_MINIMA = 4
 
 
 def revisar(prop, contexto, buscar, modelo):
-    """Segunda chamada ao Lumi: nota de coerência. Falha do revisor não derruba a proposta."""
+    """Revisor de coerência: uma chamada por fala + uma geral; a nota é calculada pelo código (P.ler_revisao).
+    Falha do revisor não derruba a proposta."""
+    def pedir(req):
+        return json.loads(buscar(req)['choices'][0]['message']['content'])
     try:
-        r = buscar(P.pedido_revisao(prop, contexto, modelo))
-        return P.ler_revisao(json.loads(r['choices'][0]['message']['content']))
+        geral = pedir(P.pedido_revisao(prop, contexto, modelo))
+        if not isinstance(geral, dict):
+            return None
+        if 'nota' in geral and 'falas' not in geral and 'produto_resolve_o_problema' not in geral:
+            return P.ler_revisao(geral)                       # revisor antigo (nota direta)
+        falas = []
+        for i in range(len(prop['beats'])):
+            r = pedir(P.pedido_revisao_fala(prop, contexto, i, modelo))
+            if not isinstance(r, dict) or type(r.get('faz_sentido')) is not bool:
+                return None
+            falas.append({'i': i, 'faz_sentido': r['faz_sentido'], 'por_que': r.get('por_que', '')})
+        return P.ler_revisao({**geral, 'falas': falas}, len(prop['beats']), bool(contexto.get('briefing')))
     except (RuntimeError, KeyError, IndexError, TypeError, ValueError):
         return None
 
 
-def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3):
+def _json_da_resposta(texto):
+    ini, fim = texto.find('{'), texto.rfind('}')
+    return json.loads(texto[ini:fim + 1]) if 0 <= ini < fim else None
+
+
+def revisar_claude(prop, contexto, executar=subprocess.run, cmd=None, modelo=None, tempo=180):
+    """Revisor de coerência pelo Claude CLI (sem ferramentas, um turno, sem sessão). None se falhar."""
+    cmd = list(cmd or shlex.split(os.environ.get('ARARA_CLAUDE_CMD', 'claude')))
+    cmd += ['-p', P.texto_revisao_completa(prop, contexto), '--output-format', 'json', '--max-turns', '1',
+            '--no-session-persistence', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--tools', '']
+    modelo = modelo or os.environ.get('ROTEIRO_REVISOR_MODELO', 'sonnet')
+    if modelo:
+        cmd += ['--model', modelo]
+    try:
+        r = executar(cmd, capture_output=True, text=True, timeout=tempo, cwd=tempfile.gettempdir())
+        saida = json.loads(r.stdout or '{}')
+        if r.returncode != 0 or saida.get('is_error'):
+            return None
+        bruto = _json_da_resposta(saida.get('result') or '')
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    rev = P.ler_revisao(bruto, len(prop['beats']), bool(contexto.get('briefing')))
+    if rev is not None:
+        rev['revisor'] = 'claude'
+    return rev
+
+
+def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3, revisor=None):
     """Chama o Lumi até `tentativas` vezes; devolve (proposta, None) ou (None, (codigo, mensagem)).
 
     Cada proposta válida passa pelo revisor. Nota abaixo de NOTA_MINIMA volta ao Lumi com o motivo; na última
@@ -115,7 +158,7 @@ def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3):
         except (KeyError, IndexError, TypeError, ValueError) as e:
             erro = str(e)[:200] if isinstance(e, P.PropostaInvalida) else 'resposta não é JSON válido'
             continue
-        rev = revisar(prop, tarefa['context'], buscar, modelo)
+        rev = revisor(prop, tarefa['context']) if revisor else revisar(prop, tarefa['context'], buscar, modelo)
         prop['revisao'] = rev
         if rev is None:
             prop['ressalvas'].append('O revisor de coerência não respondeu; leia o roteiro com atenção.')
@@ -131,7 +174,7 @@ def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3):
     return None, ('LUMI_RESPOSTA_INVALIDA', erro)
 
 
-def processar_uma(api, recursos, buscar, worker_id, lease, modelo='lumi-4b', agora=None, saida=print):
+def processar_uma(api, recursos, buscar, worker_id, lease, modelo='lumi-4b', agora=None, saida=print, revisor=None):
     try:
         status, tarefa = api.chamar('POST', '/api/v1/script-tasks/claim', {'workerId': worker_id, 'leaseSeconds': lease})
     except ErroApi as e:
@@ -145,7 +188,7 @@ def processar_uma(api, recursos, buscar, worker_id, lease, modelo='lumi-4b', ago
     bat = Batimento(api, tarefa, max(10, lease // 3))
     bat.start()
     try:
-        prop, erro = gerar(tarefa, recursos, buscar, modelo)
+        prop, erro = gerar(tarefa, recursos, buscar, modelo, revisor=revisor)
     finally:
         bat.parar.set()
     if bat.perdido.is_set():
@@ -206,8 +249,10 @@ def main(argv=None):
     modelo = os.environ.get('LUMI_MODEL', 'lumi-4b')
     timeout = int(os.environ.get('LUMI_TIMEOUT_S', '600'))
     buscar = lambda pedido: fetch_local(pedido, timeout=timeout)  # noqa: E731
+    # Revisor de coerência: Claude por padrão (o Lumi 4B aprova tudo quando revisa); ROTEIRO_REVISOR=lumi volta ao Lumi.
+    revisor = revisar_claude if os.environ.get('ROTEIRO_REVISOR', 'claude') == 'claude' else None
     while True:
-        resultado = processar_uma(api, recursos, buscar, a.worker_id, a.lease, modelo)
+        resultado = processar_uma(api, recursos, buscar, a.worker_id, a.lease, modelo, revisor=revisor)
         if a.uma_vez:
             return CODIGOS_SAIDA[resultado]
         if resultado == 'SEM_TAREFA' or resultado == 'FALHA_REGISTRADA':

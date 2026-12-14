@@ -65,24 +65,33 @@ class ScriptTaskController {
         return ResponseEntity.status(Boolean.TRUE.equals(created.get("replayed"))?HttpStatus.OK:HttpStatus.CREATED).body(created);
     }
 
+    record Redo(@Size(min=10,max=600) String briefing) {}
+
     /**
-     * Operador pede um roteiro novo para um projeto que já chegou ao vídeo (aprovado ou rejeitado): abre uma versão
-     * nova em LINK_APPROVED, mantendo tema, produto e link já aprovados, e cria a tarefa de roteiro. O pacote e o
-     * vídeo da versão anterior ficam substituídos (as consultas de produção e publicação exigem p.version=k.version).
+     * Operador pede um roteiro novo para um projeto que já chegou ao vídeo (aprovado ou rejeitado) ou cujo último
+     * roteiro foi rejeitado: abre uma versão nova em LINK_APPROVED, mantendo tema, produto e link já aprovados, e cria
+     * a tarefa de roteiro. O pacote e o vídeo da versão anterior ficam substituídos (as consultas de produção e
+     * publicação exigem p.version=k.version). briefing (opcional): onde e como o produto é usado; vai ao Lumi.
      */
     @PostMapping("/projects/{project}/script-redo")
-    ResponseEntity<Map<String,Object>> redo(@PathVariable UUID project) {
+    ResponseEntity<Map<String,Object>> redo(@PathVariable UUID project, @Valid @RequestBody(required=false) Redo body) {
         var rows=db.queryForList("SELECT status,version FROM content_project WHERE id=? FOR UPDATE",project);
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         String status=(String)rows.getFirst().get("status");
-        if(!Set.of("VIDEO_APPROVED","VIDEO_REJECTED").contains(status))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Só refaz roteiro de projeto com vídeo aprovado ou rejeitado (estado atual: "+status+")");
+        // REJECTED só se a rejeição foi do roteiro da versão atual (tema, produto ou link rejeitados encerram o projeto)
+        boolean roteiroRejeitado="REJECTED".equals(status) && Boolean.TRUE.equals(db.queryForObject(
+            "SELECT EXISTS(SELECT 1 FROM approval_request a JOIN content_project p ON p.id=a.project_id WHERE a.project_id=? "
+            +"AND a.kind='SCRIPT' AND a.status='REJECTED' AND a.project_version=p.version)",Boolean.class,project));
+        if(!Set.of("VIDEO_APPROVED","VIDEO_REJECTED").contains(status) && !roteiroRejeitado)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Só refaz roteiro de projeto com vídeo aprovado ou rejeitado, ou com o roteiro rejeitado (estado atual: "+status+")");
         if(db.queryForObject("SELECT EXISTS(SELECT 1 FROM approval_request WHERE project_id=? AND status='PENDING' AND expires_at>clock_timestamp())",Boolean.class,project))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Há aprovação pendente no projeto");
         if(!db.queryForObject("SELECT EXISTS(SELECT 1 FROM product_candidate WHERE project_id=? AND superseded_approval_id IS NULL)",Boolean.class,project)
            || !db.queryForObject("SELECT EXISTS(SELECT 1 FROM affiliate_link WHERE project_id=?)",Boolean.class,project))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Projeto sem produto atual ou sem link");
         db.update("UPDATE content_project SET status='LINK_APPROVED',version=version+1,updated_at=now() WHERE id=?",project);
+        if(body!=null && body.briefing()!=null)
+            db.update("UPDATE content_project SET script_briefing=? WHERE id=?",body.briefing().strip(),project);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'SCRIPT_REDO_REQUESTED')",project);
         var created=createFor(db,project,"operator-redo");
         if(created==null) throw new ResponseStatusException(HttpStatus.CONFLICT,"Não foi possível criar a tarefa de roteiro");
@@ -147,7 +156,7 @@ class ScriptTaskController {
             """,UUID.randomUUID(),request.workerId(),request.leaseSeconds(),request.leaseSeconds());
         if(rows.isEmpty()) return ResponseEntity.noContent().build();
         var task=rows.getFirst(); UUID project=(UUID)task.get("project_id");
-        var p=db.queryForMap("SELECT topic FROM content_project WHERE id=?",project);
+        var p=db.queryForMap("SELECT topic,script_briefing FROM content_project WHERE id=?",project);
         var c=db.queryForMap("SELECT name,product_url,source_url FROM product_candidate WHERE id=?",task.get("candidate_id"));
         // Fontes numeradas: o modelo cita só os números; a API confere que cada URL citada veio daqui.
         List<Map<String,Object>> sources=new ArrayList<>();
@@ -157,6 +166,7 @@ class ScriptTaskController {
             sources.add(source(sources.size()+1,"RESEARCH_"+((String)e.get("kind")).toUpperCase(Locale.ROOT),(String)e.get("url"),(String)e.get("title")));
         var context=new LinkedHashMap<String,Object>();
         context.put("topic",p.get("topic")); context.put("product",Map.of("name",c.get("name")));
+        if(p.get("script_briefing")!=null) context.put("briefing",p.get("script_briefing"));
         context.put("sources",sources);
         context.put("scenePath","experimentos/roteiros/"+task.get("id")+"/cena.py");
         var out=new LinkedHashMap<String,Object>();
