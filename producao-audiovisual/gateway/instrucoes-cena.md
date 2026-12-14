@@ -33,13 +33,19 @@ pelo operador pelo WhatsApp. O texto da narração, o apelido e o cenário **nã
    `reacoes` (susto, facepalm, sei_la, comemorar, raiva, cochilar, desmaiar, olhar_camera), `maos`
    (mostrar_produto, apontar_para, pegar, soltar, segurar), `locomocao` (andar, virar, sentar, levantar, deitar).
    Tempos sempre por palavra: `T.W("palavra")` (use a função `instante` do modelo, que tolera palavra não encontrada).
-4. Modele o produto segundo `produto.visual` (forma, cor, tamanho e uso), sem marca nem logotipo. Ele precisa ser
-   reconhecível no tamanho em que aparece: um rolo de fita organizadora tem braçadeiras e cabos presos, não é um
-   cilindro branco (lê como papel higiênico).
+4. Modele o produto **exatamente** como `produto.visual` descreve (forma, cor, tamanho, material e como se usa), sem
+   marca nem logotipo. Não invente outro formato: se o texto diz "rolo de fita de velcro", é um rolo achatado e largo
+   de fita com textura de velcro (não um carretel, não um disco com furo preto, não braçadeiras de plástico); se diz
+   que um pedaço cortado envolve um feixe de fios, mostre também esse uso (um pedaço da fita abraçando cabos na mesa).
+   Ele precisa ser reconhecível no tamanho em que aparece.
 4b. Continuidade: **um cenário por episódio**; cortes só entre planos desse cenário (`cam.plano`). O produto aparece
    na fala com `mostra_produto` via `H.mostrar_produto` (ele pega o produto 0,5 s antes e o produto fica **preso na
    mão**) e não sai de quadro depois. Para tremer ou balançar, anime só `p.alvo()`; nunca mova o produto sozinho.
-   Ele precisa estar ao alcance da mão (até 0,6 m do ombro) nesse instante.
+   Ele precisa estar ao alcance da mão (até 0,6 m do ombro) nesse instante. Erga o produto **ao lado do ombro**
+   (`lateral` positivo = para o lado da mão que segura), nunca diante do rosto, e depois de ~2,5 a 3 s desça-o com
+   `H.baixar_produto(p, t)` (continua na mão, ao lado do peito): o braço não fica erguido e parado até o fim.
+4a. Câmera: só a abertura (primeiro beat) no plano `geral`. As gags (tentativa desastrada, susto, enrosco) e o
+   produto vão no `medio`, senão no celular a ação fica minúscula.
 4c. Corpo: a mão nunca entra no tronco nem na cabeça (`p.alvo` já empurra o alvo para fora; não use `livre=True`).
    A boca só mexe nas falas do personagem (a esteira faz isso sozinha); expressões de boca aberta ficam limitadas
    fora delas.
@@ -55,8 +61,11 @@ pelo operador pelo WhatsApp. O texto da narração, o apelido e o cenário **nã
 
 - `INTERPENETRACAO`: braço, mão ou dedos atravessam o tronco ou a cabeça (a mensagem traz os quadros). Afaste os
   alvos, abra o cotovelo (`p.polo`) ou troque a ação.
+- `COTOVELO_INVERTIDO`: o cotovelo aponta para o meio do corpo (braço "quebrado"). Tire o alvo da mão de trás do
+  corpo ou do outro lado do peito; o polo do cotovelo (`p.polo`) vai para fora e para trás.
 - `PRODUTO_ILEGIVEL`: na fala com `mostra_produto` o produto ficou pequeno (menos de 2,5% do quadro por 1,5 s), tapou
-  a boca enquanto o personagem fala ou saiu de quadro depois de mostrado. Use o plano `medio` nesse trecho e
+  a boca enquanto o personagem fala, ficou colado no rosto (cobrindo olho ou bochecha por mais de 1 s) ou saiu de
+  quadro depois de mostrado. Use o plano `medio` nesse trecho e
   `H.mostrar_produto`.
 - O `--teste` reprova com `LEGENDA_COBRE_ZONA` quando a legenda (faixa de 58% a 88% da altura) cobre o rosto ou o
   produto. Mantenha o produto acima do peito ou longe do centro inferior nos planos `medio`/`close`, ou use o `geral`.

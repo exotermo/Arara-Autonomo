@@ -7,6 +7,8 @@
 - Palavras censuradas aparecem mascaradas (ex.: "c#r@lh%"), sincronizadas com o bipe.
 - Duas vozes (contrato 0.3): palavras com "quem" = "personagem" usam o estilo Personagem (caixa amarela,
   texto escuro, palavra falada em vermelho), na mesma faixa segura; um bloco nunca mistura narrador e personagem.
+- Rótulo de quem fala em cima de cada bloco: "NARRADOR" numa etiqueta grafite, e o nome do personagem numa
+  etiqueta vermelha levemente inclinada (adesivo), ambos em letras pequenas e espaçadas.
 
 Uso: python3 legendas.py palavras.json saida.ass [--atraso 0.35] [--fim 13.9] [--largura 720]
                          [--censura caralho,porra] [--blocos '[[2],[3,1]]'] [--max-car 15]
@@ -17,6 +19,7 @@ from pathlib import Path
 
 BRANCO, AMARELO = "&H00FFFFFF&", "&H0000E6FF&"   # BGR
 ESCURO, VERMELHO = "&H00141414&", "&H001E1EDC&"   # estilo Personagem
+ALTURA_LINHA = 1.18                               # altura de uma linha / tamanho da fonte (Noto Sans Black, medido)
 SIMBOLOS = "#@%&$!"
 
 
@@ -170,7 +173,8 @@ def eventos_destaque(palavras, atraso, fim_video, censura=(), blocos=None, max_c
 
 
 def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max_car=15,
-          fonte="Noto Sans Black", base_frac=0.80, graca=0.12):
+          fonte="Noto Sans Black", base_frac=0.80, graca=0.12, rotulos=None):
+    """rotulos: {"narrador": "NARRADOR", "personagem": "NOME"}; None = sem rótulo (pacotes antigos)."""
     P, B = _preparar(palavras, censura, blocos, max_car)
     escala = largura / 720
     H = round(largura * 16 / 9)
@@ -191,6 +195,22 @@ def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max
         return "\\N".join(partes)
 
     eventos, grupos = _eventos(P, B, atraso, fim_video, graca)
+    tam_rot = round(tam * 0.46)
+    rot_ev = []
+    if rotulos:
+        for nb, (linhas, idx) in enumerate(grupos):
+            quem = _quem(linhas)
+            nome = (rotulos.get(quem) or "").strip().upper()
+            if not nome:
+                continue
+            ini = P[idx[0]]["inicio"] + atraso
+            fim = P[grupos[nb + 1][1][0]]["inicio"] + atraso if nb + 1 < len(grupos) else fim_video
+            alt = tam * (0.9 if quem == "personagem" else 1.0) * ALTURA_LINHA
+            folga = (14 if quem == "personagem" else 4) * escala + 10 * escala
+            mv = round(margem_v + len(linhas) * alt + folga)
+            estilo = "RotuloPersonagem" if quem == "personagem" else "RotuloNarrador"
+            efeito = "{\\frz3}" if quem == "personagem" else ""
+            rot_ev.append((ini, fim, estilo, mv, efeito + nome))
     compactos = []
     for a, b, linhas, ativa in eventos:
         ev = (a, b, texto(linhas, ativa), "Personagem" if _quem(linhas) == "personagem" else "Fala")
@@ -210,13 +230,16 @@ ScaledBorderAndShadow: yes
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Fala,{fonte},{tam},&H00FFFFFF,&H00FFFFFF,&H00141414,&H96000000,0,0,0,0,100,100,1,0,1,{round(5 * escala)},{round(3 * escala)},2,{round(40 * escala)},{round(40 * escala)},{margem_v},1
 Style: Personagem,{fonte},{round(tam * 0.9)},&H00141414,&H00141414,&H0000D7FF,&H64000000,0,0,0,0,100,100,1,0,3,{round(9 * escala)},{round(2 * escala)},2,{round(48 * escala)},{round(48 * escala)},{margem_v},1
+Style: RotuloNarrador,{fonte},{tam_rot},&H00FFFFFF,&H00FFFFFF,&H30302A26,&H64000000,0,0,0,0,100,100,{round(3 * escala)},0,3,{round(7 * escala)},0,2,{round(40 * escala)},{round(40 * escala)},{margem_v},1
+Style: RotuloPersonagem,{fonte},{tam_rot},&H00FFFFFF,&H00FFFFFF,&H001E1EDC,&H64000000,0,0,0,0,100,100,{round(3 * escala)},0,3,{round(7 * escala)},{round(2 * escala)},2,{round(40 * escala)},{round(40 * escala)},{margem_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     linhas_ev = [f"Dialogue: 0,{ts(a)},{ts(b)},{estilo},,0,0,0,,{t}" for a, b, t, estilo in compactos]
+    linhas_ev += [f"Dialogue: 1,{ts(a)},{ts(b)},{estilo},,0,0,{mv},,{t}" for a, b, estilo, mv, t in rot_ev]
     info = {"eventos": len(compactos), "blocos": B,
-            "personagem": sum(1 for c in compactos if c[3] == "Personagem"), "fonte": fonte, "tamanho": tam, "base_frac": base_frac,
+            "personagem": sum(1 for c in compactos if c[3] == "Personagem"), "rotulos": len(rot_ev), "fonte": fonte, "tamanho": tam, "base_frac": base_frac,
             "censuradas": [w["palavra"] for w in P if w["censurada"]],
             "texto_blocos": [" / ".join(" ".join(w["mostra"] for _, w in ln) for ln in linhas) for linhas, _ in grupos]}
     return cab + "\n".join(linhas_ev) + "\n", info

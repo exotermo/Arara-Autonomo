@@ -453,6 +453,16 @@ class Personagem:
             x, y, z, ajustado = logica.afastar_do_corpo(lado, x, y, z)
             if ajustado:
                 self.ajustes_mao = getattr(self, "ajustes_mao", 0) + 1
+            # Mão na frente do peito, perto do meio: o cotovelo abre para fora (senão o antebraço atravessa a barriga).
+            # Quem chama p.polo() depois, no mesmo instante, decide (parado, maos(polo=...), mostrar_produto).
+            auto = getattr(self, "_polo_auto", {})
+            polo = logica.polo_para_mao(lado, x, y, z)
+            if polo is not None or auto.get(lado):
+                from .animacao.poses import POLO_PARADO
+                sx = -1 if lado == "e" else 1
+                self.polo(lado, seg, *(polo or (POLO_PARADO[0] * sx, POLO_PARADO[1], POLO_PARADO[2])))
+                auto[lado] = polo is not None
+                self._polo_auto = auto
         loc(self.alvos[lado], self.F(seg), x, y, z)
 
     def polo(self, lado, seg, x, y, z):

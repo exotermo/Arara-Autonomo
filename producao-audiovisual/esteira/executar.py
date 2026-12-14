@@ -165,7 +165,7 @@ def main():
         d = json.loads(palavras_json.read_text())
         texto_ass, info = m_legendas.gerar(d["palavras"], v["atraso"], dur, v["resolucao"][0],
                                            pk["censura"]["palavras"], leg.get("blocos"), leg["max_car"], leg["fonte"],
-                                           leg["base_frac"])
+                                           leg["base_frac"], rotulos=m_pacote.rotulos(pk))
         ass.write_text(texto_ass, encoding="utf-8")
         srt.write_text(m_legendas.srt(d["palavras"], v["atraso"], pk["censura"]["palavras"], leg.get("blocos"),
                                       leg["max_car"]), encoding="utf-8")
@@ -214,6 +214,12 @@ def main():
                 raise m_pacote.ErroPacote("INTERPENETRACAO", "; ".join(corpo[:8]) + (
                     f" ({len(corpo)} quadros; a mão/braço atravessa o corpo: afaste p.alvo() do tronco e da cabeça, "
                     "não use livre=True, e para mostrar o produto use H.mostrar_produto)"))
+            cot, _ = m_verificar.conferir_cotovelos(dados_tel, v["fps"])
+            det["cotovelos_problemas"] = (cot or [])[:20]
+            if cot:
+                raise m_pacote.ErroPacote("COTOVELO_INVERTIDO", "; ".join(cot[:6]) + (
+                    " (o cotovelo aponta para o meio do corpo e o braço parece quebrado: tire o alvo da mão de trás do "
+                    "corpo ou do outro lado do peito, ou mova p.polo para fora e para trás)"))
             prod, det_prod = m_verificar.conferir_produto(
                 dados_tel, pk["roteiro"].get("beats", []), json.loads(palavras_json.read_text())["palavras"],
                 v["atraso"], v["fps"], v["resolucao"][0], v["resolucao"][1])

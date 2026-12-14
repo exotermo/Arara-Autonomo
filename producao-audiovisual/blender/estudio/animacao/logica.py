@@ -263,3 +263,16 @@ def afastar_do_corpo(lado, x, y, z):
             y = cy + (lim if y > cy else -lim)
             ajustado = True
     return x, y, z, ajustado
+
+
+POLO_ABERTO = (0.7, 0.1, 0.15)   # espaço do quadril (x para fora): cotovelo aberto para o lado
+
+
+def polo_para_mao(lado, x, y, z):
+    """Polo do cotovelo para a mão na frente do peito e perto do meio do corpo (ou cruzando); None fora dessa zona.
+    x, y, z no espaço da raiz; frente = -Y."""
+    s = 1 if lado == "d" else -1
+    if -y > 0.05 and x * s < 0.15 and 0.7 < z < 1.6:
+        return (POLO_ABERTO[0] * s, POLO_ABERTO[1], POLO_ABERTO[2])
+    return None
+

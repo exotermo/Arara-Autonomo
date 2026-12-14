@@ -166,21 +166,23 @@ def _coluna(p):
 
 
 # ------------------------------------------------------------------ cotovelo
-POLO_DESCANSO = (0.4, 0.45, 0.05)   # espaço do quadril: cotovelo para trás e um pouco para fora
+POLO_DESCANSO = (0.6, 0.25, 0.0)   # espaço do quadril: cotovelo para fora e um pouco para trás
 PRE_DOBRA = 0.02   # m: cotovelo recuado no descanso (sem isso o IK não dobra a cadeia reta)
 
 
 def _cotovelo(p):
     """Recua o cotovelo alguns cm no descanso: com a cadeia reta o IK só aponta o braço
     (o "boneco de posto"); com a pré-dobra ele dobra no cotovelo, para o lado do polo
-    (pole_angle 180° com esta orientação de ossos: o cotovelo aponta PARA o polo)."""
+    (pole_angle 180° no "d" e 0° no "e", espelhado: o cotovelo aponta PARA o polo)."""
     _ativar(p.rig, "EDIT")
     eb = p.rig.data.edit_bones
     for lado in ("e", "d"):
         eb[f"ante_{lado}"].head.y += PRE_DOBRA      # conectado: move junto a ponta do braço
     bpy.ops.object.mode_set(mode="OBJECT")
     for lado, s in (("e", -1), ("d", 1)):
-        p.rig.pose.bones[f"ante_{lado}"].constraints["IK"].pole_angle = math.pi
+        # Os ossos do lado "e" são espelhados: com 180° o cotovelo esquerdo apontava para LONGE do polo (para dentro e
+        # para a frente: o "braço quebrado" do episódio de 14/12/2026). 0° no "e" deixa os dois cotovelos espelhados.
+        p.rig.pose.bones[f"ante_{lado}"].constraints["IK"].pole_angle = math.pi if lado == "d" else 0.0
         p.polos[lado].location = POLO_DESCANSO[0] * s, POLO_DESCANSO[1], POLO_DESCANSO[2]
 
 

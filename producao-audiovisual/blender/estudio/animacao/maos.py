@@ -204,15 +204,14 @@ ALCANCE = 0.62   # m do ombro até onde a mão chega sem esticar o braço de for
 @acao("mostrar_produto", "maos", "Pega o produto (se ainda não estiver na mão) e o apresenta diante do peito, preso à "
       "mão, com a frente (-Y do objeto) virada para a câmera.", None,
       {"obj": "objeto (raiz do produto)", "seg": "s", "camera": "posição (mundo)", "lado": "d",
-       "distancia": 0.42, "altura": 1.12, "lateral": "0.0 (positivo cruza o corpo; negativo = lado da mão)", "antecedencia": 0.5})
+       "distancia": 0.42, "altura": 1.12, "lateral": "0.0 (positivo = lado da mão)", "antecedencia": 0.5})
 def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.42, altura=1.12, antecedencia=0.5, lateral=0.0):
     """O produto fica PRESO na mão (Child Of): a mão e ele nunca se separam.
 
     Se o produto ainda não está na mão, a mão vai até ele `antecedencia` segundos antes, pega e traz até o peito;
     o produto precisa estar ao alcance (ValueError se não: aproxime o personagem ou chame pegar() antes).
-    altura (m, na raiz) e lateral (m) tiram o produto da faixa da legenda e de cima da boca. ATENÇÃO ao sinal:
-    lateral POSITIVO leva o produto para o lado oposto ao da mão (cruzando a frente do corpo); NEGATIVO, para o lado
-    da mão que segura. Cenas registradas dependem disso: não inverta sem reabrir as cenas.
+    altura (m, na raiz) e lateral (m, POSITIVO = para o lado da mão que segura) tiram o produto da faixa da legenda e
+    de cima da boca. Até 14/12/2026 o sinal era invertido (positivo cruzava o corpo); cenas antigas usavam negativo.
     Depois de apresentar, para tremer ou balançar, anime só p.alvo(): o produto acompanha. Não chame
     mostrar_produto de novo a cada poucos quadros."""
     T = p.t
@@ -240,7 +239,7 @@ def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.42, altura=1.12, 
     s = 1 if lado == "d" else -1
     if lateral:
         de_lado = Vector((-para_cam.y, para_cam.x, 0)).normalized()     # direita do personagem, vista da câmera
-        pos = pos - de_lado * (lateral * s)          # positivo: para a frente do corpo; negativo: lado da mão
+        pos = pos + de_lado * (lateral * s)          # positivo: para o lado da mão que segura
     y = -(Vector(camera) - pos).normalized()
     z = Vector((0, 0, 1))
     z = (z - y * z.dot(y)).normalized()
@@ -266,3 +265,23 @@ def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.42, altura=1.12, 
     obj.keyframe_insert("location", frame=fr)
     obj.keyframe_insert("rotation_euler", frame=fr)
     return pos
+
+
+@acao("baixar_produto", "maos", "Depois de mostrar_produto, desce o produto (ainda preso na mão) para o lado do peito: "
+      "o braço não fica erguido o vídeo todo e o rosto fica livre.", None,
+      {"seg": "s (início da descida)", "lado": "d", "altura": 1.0, "lateral": 0.26, "frente": 0.3, "dur": 0.45})
+def baixar_produto(p, seg, lado="d", altura=1.0, lateral=0.26, frente=0.3, dur=0.45):
+    """altura/lateral/frente no espaço da raiz (lateral positivo = lado da mão). Chame ~2,5 a 3 s depois de
+    mostrar_produto. Para mostrar de novo, anime p.alvo() (o produto acompanha); não chame mostrar_produto de novo."""
+    s = 1 if lado == "d" else -1
+    _avaliar(p, seg)
+    atual = p.alvos[lado].location.copy()
+    p.alvo(lado, seg, *atual, livre=True)                      # segura onde está até começar a descer
+    p.polos[lado].keyframe_insert("location", frame=p.t.F(seg))
+    m, _ = p.miras[lado]
+    m.keyframe_insert("location", frame=p.t.F(seg))
+    fim = seg + dur
+    p.alvo(lado, fim, lateral * s, -frente, altura)
+    p.polo(lado, fim, *POLO_APRESENTAR[lado])
+    p.mira(lado, fim, 1.0, (lateral * s, -frente - 0.15, altura + 0.45))
+    return fim

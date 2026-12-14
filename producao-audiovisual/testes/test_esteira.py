@@ -349,3 +349,45 @@ class CorpoEProduto(unittest.TestCase):
 
     def test_sem_mostra_produto_nao_avalia(self):
         self.assertEqual(verificar.conferir_produto(self.tel(), [{"ancora": "olha"}], self._pal(), 0.0, 24), (None, {}))
+
+
+class Cotovelos(unittest.TestCase):
+    def test_trechos_por_lado(self):
+        self.assertEqual(verificar.conferir_cotovelos({"quadros": {}}, 24), (None, []))
+        tel = {"passo_corpo": 2, "cotovelos": [{"quadro": q, "lado": "e", "dentro_m": 0.1} for q in (217, 219, 221, 301)]}
+        prob, quadros = verificar.conferir_cotovelos(tel, 24)
+        self.assertEqual(quadros, [217, 219, 221, 301])
+        self.assertEqual(len(prob), 2)
+        self.assertIn("9.00s a 9.17s: cotovelo e", prob[0])
+
+
+class RotulosELegenda(unittest.TestCase):
+    def _palavras(self):
+        return [{"palavra": "Olha", "inicio": 0.0, "fim": 0.3, "quem": "narrador"},
+                {"palavra": "isso.", "inicio": 0.3, "fim": 0.6, "quem": "narrador"},
+                {"palavra": "Socorro!", "inicio": 1.0, "fim": 1.5, "quem": "personagem"}]
+
+    def test_rotulo_por_bloco_com_estilo_de_quem_fala(self):
+        txt, info = legendas.gerar(self._palavras(), 0.35, 3.0, rotulos={"narrador": "Narrador", "personagem": "Zé"})
+        self.assertEqual(info["rotulos"], 2)
+        self.assertIn(",RotuloNarrador,,0,0,", txt)
+        self.assertIn("NARRADOR", txt)
+        self.assertIn("RotuloPersonagem", txt)
+        self.assertIn("{\\frz3}ZÉ", txt)
+
+    def test_sem_rotulos_em_pacote_de_voz_unica(self):
+        _, info = legendas.gerar(self._palavras(), 0.35, 3.0)
+        self.assertEqual(info["rotulos"], 0)
+        self.assertIsNone(pacote.rotulos({"roteiro": {"beats": [{"ancora": "x"}]}, "narracao": {"voz": "a"}}))
+
+
+class ProdutoNoRosto(unittest.TestCase):
+    def test_produto_colado_no_rosto_reprova(self):
+        quadros = {str(q): {"rosto": [235, 320, 485, 572], "produto": [131, 354, 277, 706]} for q in range(1, 120)}
+        beats = [{"ancora": "Olha", "mostra_produto": True}]
+        pal = [{"palavra": "Olha", "inicio": 0.0, "fim": 0.3, "quem": "narrador"}]
+        prob, det = verificar.conferir_produto({"quadros": quadros}, beats, pal, 0.0)
+        self.assertTrue(any("colado no rosto" in x for x in prob))
+        quadros = {str(q): {"rosto": [235, 320, 485, 572], "produto": [60, 354, 220, 706]} for q in range(1, 120)}
+        prob, _ = verificar.conferir_produto({"quadros": quadros}, beats, pal, 0.0)
+        self.assertFalse(any("colado no rosto" in x for x in prob))

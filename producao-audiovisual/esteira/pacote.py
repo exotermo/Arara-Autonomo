@@ -111,3 +111,15 @@ def caminho(pk, rel):
     """Resolve um caminho relativo ao arquivo do pacote."""
     p = Path(rel)
     return p if p.is_absolute() else Path(pk["_base"]) / p
+
+
+def rotulos(pk):
+    """Rótulos de quem fala nas legendas (contrato 0.3, duas vozes): {"narrador": "Narrador", "personagem": nome}.
+    None em pacotes de voz única. O nome sai de legendas.rotulos, senão do apelido do roteiro."""
+    if not falas(pk):
+        return None
+    leg = pk.get("legendas", {}).get("rotulos") or {}
+    apelido = (pk.get("roteiro", {}).get("apelido") or {})
+    nome = apelido.get("nome") if isinstance(apelido, dict) else apelido
+    return {"narrador": leg.get("narrador", "Narrador"), "personagem": leg.get("personagem") or nome or "Personagem"}
+

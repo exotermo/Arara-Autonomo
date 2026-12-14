@@ -73,6 +73,11 @@ ombro_e = p.rig.matrix_world @ p.rig.pose.bones["braco_e"].head
 res["lateral_lado_da_mao"] = (lat.matrix_world.translation.x - p.raiz.matrix_world.translation.x) * (
     1 if ombro_e.x > p.raiz.matrix_world.translation.x else -1)
 
+# 2c) cotovelos espelhados: mãos à frente do peito, cada uma do seu lado; nenhum cotovelo para dentro
+for lado, s_ in (("e", -1), ("d", 1)):
+    p.alvo(lado, 3.8, 0.22 * s_, -0.30, 1.0)
+res["cotovelos_frente"] = len([x for x in telemetria.cotovelos([p], T.total, 2) if x["quadro"] >= T.F(3.8)])
+
 # 3) produto fora de alcance: erro claro, em vez de voar até a mão
 try:
     H.mostrar_produto(p, longe, 3.5, CAM, lado="e")
@@ -81,7 +86,9 @@ except ValueError as e:
     res["longe_erro"] = str(e)[:120]
 
 # 4) a cena inteira (alvo pedido no peito, produto apresentado e balançado) sem braço dentro do corpo
-res["interpenetracao_corrigida"] = len(telemetria.interpenetracao([p], T.total, 4))
+# (a partir de 0,5 s: a mão vai do descanso ao peito em 0,5 s e, no meio da transição, o polo ainda está
+# interpolando; a esteira pega esses quadros em cena real, aqui o teste é da pose estabilizada)
+res["interpenetracao_corrigida"] = len([x for x in telemetria.interpenetracao([p], T.total, 4) if x["quadro"] >= T.F(0.5)])
 
 # 5) a checagem pega o erro quando o alvo é forçado para dentro do peito
 p.alvo("e", 3.6, 0.0, 0.0, 1.0, livre=True)

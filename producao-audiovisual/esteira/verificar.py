@@ -84,6 +84,8 @@ AREA_PRODUTO = 0.025      # fração do quadro que a caixa do produto precisa oc
 TEMPO_PRODUTO = 1.5       # s com o produto visível e grande o bastante depois de mostrado
 JANELA_PRODUTO = 4.0      # s depois da fala que mostra o produto
 SUMICO_PRODUTO = 0.5      # s seguidos fora de quadro depois de mostrado = saiu de cena
+ROSTO_PRODUTO = 0.08      # fração da caixa do rosto que o produto pode cobrir (mais que isso = colado no rosto/olho)
+TEMPO_NO_ROSTO = 1.0      # s somados com o produto colado no rosto
 
 
 def conferir_corpo(tel, fps=24):
@@ -100,6 +102,30 @@ def conferir_corpo(tel, fps=24):
         pior = max(por_quadro[q], key=lambda x: x.get("vertices", 0))
         problemas.append(f"{(q - 1) / fps:.2f}s (quadro {q}): {pior['membro']} dentro de {pior['corpo']}")
     return problemas, sorted(por_quadro)
+
+
+def _trechos(quadros, passo):
+    """Quadros ordenados -> [(primeiro, último)] de sequências com saltos de até `passo`."""
+    trechos = []
+    for q in quadros:
+        if trechos and q - trechos[-1][1] <= passo:
+            trechos[-1][1] = q
+        else:
+            trechos.append([q, q])
+    return trechos
+
+
+def conferir_cotovelos(tel, fps=24):
+    """COTOVELO_INVERTIDO: cotovelo apontando para o meio do corpo (braço quebrado). (None, []) sem dados."""
+    if not tel or "cotovelos" not in tel:
+        return None, []
+    problemas, quadros = [], []
+    for lado in ("e", "d"):
+        qs = sorted({x["quadro"] for x in tel["cotovelos"] if x["lado"] == lado})
+        quadros += qs
+        for a, b in _trechos(qs, tel.get("passo_corpo", 2)):
+            problemas.append(f"{(a - 1) / fps:.2f}s a {(b - 1) / fps:.2f}s: cotovelo {lado} para dentro (braço quebrado)")
+    return problemas, sorted(set(quadros))
 
 
 def _norm(w):
@@ -128,7 +154,8 @@ def _boca(rosto):
 
 def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1280):
     """PRODUTO_ILEGIVEL: nas falas com mostra_produto o produto precisa aparecer grande o bastante por
-    TEMPO_PRODUTO s, não pode tapar a boca enquanto o personagem fala e não sai de quadro depois de mostrado.
+    TEMPO_PRODUTO s, não pode tapar a boca enquanto o personagem fala, não fica colado no rosto por mais de
+    TEMPO_NO_ROSTO s e não sai de quadro depois de mostrado.
     Devolve (problemas, detalhes) ou (None, {}) sem telemetria ou sem fala que mostre o produto."""
     if not tel:
         return None, {}
@@ -167,6 +194,15 @@ def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1
         q = min(tapadas)
         problemas.append(f"{(q - 1) / fps:.2f}s: produto tapa a boca enquanto o personagem fala "
                          f"({len(tapadas)} quadros)")
+    no_rosto = []
+    for q in range(1, total + 1):
+        r, c = caixa(q, "rosto"), caixa(q, "produto")
+        if r and c and intersecao(r, c) > ROSTO_PRODUTO * (r[2] - r[0]) * (r[3] - r[1]):
+            no_rosto.append(q)
+    det["quadros_produto_no_rosto"] = len(no_rosto)
+    if len(no_rosto) >= TEMPO_NO_ROSTO * fps:
+        problemas.append(f"{(no_rosto[0] - 1) / fps:.2f}s: produto colado no rosto (cobre olho ou bochecha) por "
+                         f"{len(no_rosto) / fps:.1f}s: segure ao lado do ombro, longe da cabeça")
     primeiro = min(t for t in ts if t is not None) if any(t is not None for t in ts) else None
     if primeiro is not None:
         seguidos, pior, inicio = 0, (0, None), None
@@ -309,6 +345,10 @@ def verificar(video, palavras, ass, atraso=0.35, telemetria=None, recursos=None,
     it["legendas"] = {"ok": not unicos, "eventos": len(evs), "blocos_medidos": len(caixas), "problemas": unicos[:30],
                       "faixa_segura": faixa_segura, "zonas_protegidas": bool(tel), "caixas": caixas}
     prob_corpo, q_corpo = conferir_corpo(tel, fps)
+    prob_cot, q_cot = conferir_cotovelos(tel, fps)
+    if prob_cot is not None:
+        prob_corpo = (prob_corpo or []) + prob_cot
+        q_corpo = sorted(set(q_corpo) | set(q_cot))
     it["corpo"] = {"ok": None if prob_corpo is None else not prob_corpo, "problemas": (prob_corpo or [])[:30],
                    "quadros": q_corpo[:200]}
     if beats is not None:

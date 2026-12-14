@@ -139,13 +139,42 @@ def interpenetracao(personagens, total, passo=2, prof=PROFUNDIDADE):
     return achados
 
 
+COTOVELO_MIN = 0.05   # m: abaixo disso o braço está quase reto e a direção do cotovelo não importa
+
+
+def cotovelos(personagens, total, passo=2):
+    """Quadros em que um cotovelo aponta para DENTRO (para o meio do corpo): o braço parece quebrado.
+    Mede no espaço da raiz a direção do cotovelo em relação à linha ombro-pulso."""
+    sc = bpy.context.scene
+    achados = []
+    for p in personagens:
+        for f in range(1, total + 1, passo):
+            sc.frame_set(f)
+            inv = p.raiz.matrix_world.inverted()
+            mw = p.rig.matrix_world
+            for lado, s in (("e", -1), ("d", 1)):
+                pb = p.rig.pose.bones
+                o = inv @ (mw @ pb[f"braco_{lado}"].head)
+                c = inv @ (mw @ pb[f"ante_{lado}"].head)
+                w = inv @ (mw @ pb[f"ante_{lado}"].tail)
+                ow = w - o
+                if ow.length_squared < 1e-9:
+                    continue
+                e = c - (o + ow * ((c - o).dot(ow) / ow.length_squared))
+                dentro = -e.x * s            # o lado "e" fica em -X: para dentro é +X; no "d", -X
+                if e.length > COTOVELO_MIN and dentro > 0.5 * e.length:
+                    achados.append({"quadro": f, "lado": lado, "dentro_m": round(dentro, 3)})
+    return achados
+
+
 def exportar_com_corpo(caminho, zonas, total, personagens, passo=1, passo_corpo=2):
     """exportar() + "interpenetracao" no mesmo JSON (a esteira reprova com INTERPENETRACAO)."""
     exportar(caminho, zonas, total, passo)
     with open(caminho) as fh:
         dados = json.load(fh)
     dados["interpenetracao"] = interpenetracao(personagens, total, passo_corpo)
+    dados["cotovelos"] = cotovelos(personagens, total, passo_corpo)
     dados["passo_corpo"] = passo_corpo
     with open(caminho, "w") as fh:
         json.dump(dados, fh)
-    print(f"INTERPENETRACAO {len(dados['interpenetracao'])} contatos")
+    print(f"INTERPENETRACAO {len(dados['interpenetracao'])} contatos, COTOVELOS {len(dados['cotovelos'])} invertidos")

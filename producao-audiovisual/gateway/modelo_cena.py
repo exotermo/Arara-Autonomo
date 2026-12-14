@@ -96,14 +96,19 @@ for i, beat in enumerate(beats):
     if i > 0 or i == i_produto:
         # o produto é mostrado no "medio" (no "geral" ele fica minúsculo: PRODUTO_ILEGIVEL) e o plano segue
         # "medio" até o fim, para o produto não sair de quadro
-        nome_plano = "medio" if i >= i_produto else planos[i % len(planos)]
+        # Só a abertura fica no "geral": as gags e o produto vão no "medio" (no celular o geral fica minúsculo)
+        nome_plano = "medio"
         if nome_plano in SPEC["planos"]:
             cam.plano(max(0.05, t - 0.1), nome_plano)
     if i == i_produto and not mostrado:        # produto em destaque, preso na mão e com luz própria
         # pega o produto 0,5 s antes; ao lado do rosto (fora da legenda e longe da boca); devolve a posição
         H.mostrar_produto(p, produto, t, cam_pos, altura=1.3, lateral=0.2)
         mostrado = True
-        livre = t + 1.2                         # o braço fica erguido com o produto até o fim (sem parado())
+        livre = t + 1.2
+        # depois de ~2,8 s erguido, desce o produto para o lado do peito (ainda na mão): o braço não fica
+        # parado no ar o vídeo todo e o rosto fica livre
+        t_baixa = min(t + 2.8, max(t + 1.6, fim_fala - 0.6))
+        H.baixar_produto(p, t_baixa)
         spot = luz("luz_produto", "SPOT", 0, (1.0, 0.95, 0.85), PRODUTO0 + Vector((0.3, -0.5, 0.7)), PRODUTO0, 0.05)
         spot.data.spot_size = math.radians(35)
         for s, e in ((0, 0), (t - 0.04, 0), (t, 80), (livre, 80), (livre + 0.04, 0)):
@@ -112,7 +117,7 @@ for i, beat in enumerate(beats):
         base.interpolacao(spot.data, "CONSTANT")
     elif i == len(beats) - 1:                  # fim: quebra da quarta parede (o produto continua na mão)
         livre = R.olhar_camera(p, t, cam_pos) + 0.1
-    elif mostrado:                             # depois de mostrado, só reações de cabeça (o produto segue erguido)
+    elif mostrado:                             # depois de mostrado, só reações de cabeça (o produto segue na mão)
         livre = R.olhar_camera(p, t, cam_pos, expressao="sorriso") + 0.1
     else:
         livre = reacoes[i % len(reacoes)](p, t) + 0.1
