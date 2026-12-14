@@ -62,6 +62,17 @@ frente = (mesa_produto.matrix_world.to_3x3() @ Vector((0, -1, 0))).normalized()
 para_cam = (CAM - mesa_produto.matrix_world.translation).normalized()
 res["produto_virado_para_camera"] = round(frente.dot(para_cam), 3)
 
+# 2b) lateral leva o produto para o lado da mão que segura (antes cruzava o corpo)
+lat = base.prim("cube", "lateral", principled("lateral", (0.9, 0.8, 0.1), 0.4), (-0.32, -0.28, 0.9), (0.05, 0.03, 0.08))
+lat.keyframe_insert("location", frame=1)
+lat.keyframe_insert("rotation_euler", frame=1)
+H.mostrar_produto(p, lat, 3.0, CAM, lado="e", altura=1.3, lateral=0.2)
+bpy.context.scene.frame_set(T.F(3.0))
+bpy.context.view_layer.update()
+ombro_e = p.rig.matrix_world @ p.rig.pose.bones["braco_e"].head
+res["lateral_lado_da_mao"] = (lat.matrix_world.translation.x - p.raiz.matrix_world.translation.x) * (
+    1 if ombro_e.x > p.raiz.matrix_world.translation.x else -1)
+
 # 3) produto fora de alcance: erro claro, em vez de voar até a mão
 try:
     H.mostrar_produto(p, longe, 3.5, CAM, lado="e")

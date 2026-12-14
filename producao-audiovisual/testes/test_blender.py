@@ -35,6 +35,10 @@ class Corpo(unittest.TestCase):
         self.assertLess(self.r["dist_mao_produto_var_mm"], 1.0)
         self.assertGreater(self.r["produto_virado_para_camera"], 0.95)
 
+    def test_lateral_positivo_cruza_o_corpo(self):
+        # sinal documentado em mostrar_produto; cenas registradas dependem dele
+        self.assertLess(self.r["lateral_lado_da_mao"], -0.05)
+
     def test_produto_fora_de_alcance_da_erro(self):
         self.assertIn("alcance", self.r["longe_erro"] or "")
 

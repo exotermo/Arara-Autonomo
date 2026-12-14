@@ -204,14 +204,15 @@ ALCANCE = 0.62   # m do ombro até onde a mão chega sem esticar o braço de for
 @acao("mostrar_produto", "maos", "Pega o produto (se ainda não estiver na mão) e o apresenta diante do peito, preso à "
       "mão, com a frente (-Y do objeto) virada para a câmera.", None,
       {"obj": "objeto (raiz do produto)", "seg": "s", "camera": "posição (mundo)", "lado": "d",
-       "distancia": 0.42, "altura": 1.12, "lateral": 0.0, "antecedencia": 0.5})
+       "distancia": 0.42, "altura": 1.12, "lateral": "0.0 (positivo cruza o corpo; negativo = lado da mão)", "antecedencia": 0.5})
 def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.42, altura=1.12, antecedencia=0.5, lateral=0.0):
     """O produto fica PRESO na mão (Child Of): a mão e ele nunca se separam.
 
     Se o produto ainda não está na mão, a mão vai até ele `antecedencia` segundos antes, pega e traz até o peito;
     o produto precisa estar ao alcance (ValueError se não: aproxime o personagem ou chame pegar() antes).
-    altura (m, na raiz) e lateral (m para o lado da mão) tiram o produto da faixa da legenda e de cima da boca:
-    no plano médio, altura≈1,3 e lateral≈0,2 deixam o produto ao lado do rosto.
+    altura (m, na raiz) e lateral (m) tiram o produto da faixa da legenda e de cima da boca. ATENÇÃO ao sinal:
+    lateral POSITIVO leva o produto para o lado oposto ao da mão (cruzando a frente do corpo); NEGATIVO, para o lado
+    da mão que segura. Cenas registradas dependem disso: não inverta sem reabrir as cenas.
     Depois de apresentar, para tremer ou balançar, anime só p.alvo(): o produto acompanha. Não chame
     mostrar_produto de novo a cada poucos quadros."""
     T = p.t
@@ -239,7 +240,7 @@ def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.42, altura=1.12, 
     s = 1 if lado == "d" else -1
     if lateral:
         de_lado = Vector((-para_cam.y, para_cam.x, 0)).normalized()     # direita do personagem, vista da câmera
-        pos = pos - de_lado * (lateral * s)
+        pos = pos - de_lado * (lateral * s)          # positivo: para a frente do corpo; negativo: lado da mão
     y = -(Vector(camera) - pos).normalized()
     z = Vector((0, 0, 1))
     z = (z - y * z.dot(y)).normalized()
