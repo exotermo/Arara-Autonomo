@@ -42,6 +42,19 @@ class Visemas(unittest.TestCase):
         self.assertTrue(all(p <= 1.0 for _, _, p in ch))
 
 
+class BocaSoDoPersonagem(unittest.TestCase):
+    def test_trechos_ignoram_narrador_e_unem_proximos(self):
+        ws = [{"palavra": "a", "inicio": 0.0, "fim": 0.4, "quem": "narrador"},
+              {"palavra": "b", "inicio": 1.0, "fim": 1.3, "quem": "personagem"},
+              {"palavra": "c", "inicio": 1.4, "fim": 1.8, "quem": "personagem"},
+              {"palavra": "d", "inicio": 3.0, "fim": 3.2, "quem": "narrador"}]
+        self.assertEqual([[round(a, 2), round(b, 2)] for a, b in logica.trechos_de_fala(ws, 0.35)], [[1.2, 2.3]])
+
+    def test_sem_quem_e_tudo_fala_dele(self):
+        ws = [{"palavra": "a", "inicio": 0.0, "fim": 0.4}]
+        self.assertEqual(len(logica.trechos_de_fala(ws, 0.0)), 1)
+
+
 class Piscadas(unittest.TestCase):
     def test_respeita_bloqueios_e_intervalo(self):
         ts = logica.agenda_piscadas(0, 30, semente=7, bloqueios=[(10, 14)])

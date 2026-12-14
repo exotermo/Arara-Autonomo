@@ -123,7 +123,14 @@ def main():
 
     def e_narracao():
         texto = " ".join(pk["roteiro"]["texto_narracao"].split())
-        cmd = [str(PY_KOKORO), "-I", str(AQUI / "narracao.py"), "--texto", texto, "--voz", n["voz"],
+        fl = m_pacote.falas(pk)
+        if fl is not None:   # contrato 0.3: cada fala com a voz de quem fala
+            arq = saida / "falas.json"
+            arq.write_text(json.dumps(fl, ensure_ascii=False, indent=1), encoding="utf-8")
+            fonte = ["--falas-arquivo", str(arq)]
+        else:
+            fonte = ["--texto", texto]
+        cmd = [str(PY_KOKORO), "-I", str(AQUI / "narracao.py"), *fonte, "--voz", n["voz"],
                "--velocidade", str(n["velocidade"]), "--lang", n["idioma"], "--pronuncia",
                json.dumps(n["pronuncia"], ensure_ascii=False), "--pausas", json.dumps(n.get("pausas", [])), "--wav", str(wav), "--palavras", str(palavras_json)]
         if n["motor"] == "arquivo":

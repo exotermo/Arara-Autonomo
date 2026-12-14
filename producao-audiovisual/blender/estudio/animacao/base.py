@@ -45,7 +45,9 @@ def fala(p, palavras=None, atraso=None, intensidade=1.0, de=None, ate=None):
     T = p.t
     palavras = T.palavras if palavras is None else palavras
     atraso = T.atraso if atraso is None else atraso
-    sel = [w for w in palavras if (de is None or w["inicio"] + atraso >= de - 1e-6)
+    # Duas vozes (contrato 0.3): a boca dele só mexe nas palavras do personagem, nunca nas do narrador.
+    sel = [w for w in palavras if w.get("quem", "personagem") != "narrador"
+           and (de is None or w["inicio"] + atraso >= de - 1e-6)
            and (ate is None or w["fim"] + atraso <= ate + 1e-6)]
     chaves = logica.visemas(sel, atraso, T.fps, intensidade)
     blocos = [parte.data.shape_keys.key_blocks for parte in p.boca_partes]
@@ -59,6 +61,37 @@ def fala(p, palavras=None, atraso=None, intensidade=1.0, de=None, ate=None):
                 k.value = peso if v and nome == "v_" + v else 0.0
                 k.keyframe_insert("value", frame=fr)
     return chaves
+
+
+# ------------------------------------------------------------------ boca fechada no silêncio
+# Teto das formas de emoção quando o personagem NÃO está falando (narrador ou silêncio): sem isso o "O" ou o
+# "grito" de uma reação fica de boca escancarada por segundos, e com os visemas por cima a boca deforma.
+TETO_SILENCIO = {"O": 0.15, "grito": 0.15, "bocejo": 0.15, "ops": 0.25, "dor": 0.3, "sorriso": 0.45}
+
+
+@acao("boca_silencio", "base", "Limita as formas de boca aberta das emoções fora das falas do personagem.", None,
+      {"tetos": "TETO_SILENCIO", "passo": 2})
+def boca_silencio(p, tetos=None, passo=2):
+    T = p.t
+    tetos = TETO_SILENCIO if tetos is None else tetos
+    falando = logica.trechos_de_fala(T.palavras or [], T.atraso)
+    n = 0
+    for parte in p.boca_partes:
+        chaves = parte.data.shape_keys
+        for nome, teto in tetos.items():
+            kb = chaves.key_blocks.get(nome)
+            fc = _curva(chaves, f'key_blocks["{nome}"].value')
+            if kb is None or fc is None:
+                continue
+            for fr in range(T.F(0.0), T.F(T.fim) + 1, passo):
+                t = T.S(fr)
+                if any(a <= t <= b for a, b in falando):
+                    continue
+                if fc.evaluate(fr) > teto + 1e-3:
+                    kb.value = teto
+                    kb.keyframe_insert("value", frame=fr)
+                    n += 1
+    return n
 
 
 # ------------------------------------------------------------------ piscadas
@@ -178,11 +211,14 @@ def microsacadas(p, ini=0.0, fim=None, semente=3):
 # ------------------------------------------------------------------ tudo junto
 @acao("vida", "base", "Liga fala + piscadas + respiração + microsacadas de uma vez (chamar por último).", None,
       {"fala": True, "piscar": True, "respirar": True, "microsacadas": True, "semente": 1})
-def vida(p, falar=True, piscar=True, respiracao=True, sacadas=True, semente=1, de=None, ate=None):
+def vida(p, falar=True, piscar=True, respiracao=True, sacadas=True, semente=1, de=None, ate=None,
+         fechar_boca=True):
     T = p.t
     out = {}
     if falar and T.palavras:
         out["visemas"] = len(fala(p, de=de, ate=ate))
+    if fechar_boca:
+        out["boca_silencio"] = boca_silencio(p)
     if sacadas:
         out["microsacadas"] = len(microsacadas(p, 0.0, T.fim, semente + 2))
     if piscar:

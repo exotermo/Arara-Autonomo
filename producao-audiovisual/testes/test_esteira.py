@@ -72,6 +72,58 @@ class Legendas(unittest.TestCase):
         self.assertTrue(all(c["params"]["style"]["color"] == legendas_filmcraft.AMARELO for c in cores))
 
 
+class DuasVozes(unittest.TestCase):
+    def falas(self):
+        ws = palavras("Esse é o Paulinho. Calma, eu só puxei! E caiu.")
+        quem = ["narrador"] * 4 + ["personagem"] * 4 + ["narrador"] * 2
+        return [{**w, "quem": q} for w, q in zip(ws, quem)]
+
+    def test_bloco_nao_mistura_vozes(self):
+        P = self.falas()
+        blocos = legendas.blocos_auto(P, 15)
+        k = 0
+        for b in blocos:
+            n = sum(b)
+            self.assertEqual(len({w["quem"] for w in P[k:k + n]}), 1, b)
+            k += n
+
+    def test_estilos_por_voz(self):
+        ass, info = legendas.gerar(self.falas(), 0.35, 4.0)
+        self.assertIn("Style: Personagem,", ass)
+        dialogos = [ln for ln in ass.splitlines() if ln.startswith("Dialogue:")]
+        estilos = {ln.split(",")[3] for ln in dialogos}
+        self.assertEqual(estilos, {"Fala", "Personagem"})
+        self.assertTrue(all(legendas.ESCURO in ln or legendas.VERMELHO in ln for ln in dialogos if ",Personagem," in ln))
+        self.assertGreater(info["personagem"], 0)
+        ev = legendas.eventos_destaque(self.falas(), 0.35, 4.0)
+        self.assertEqual({e["quem"] for e in ev}, {"narrador", "personagem"})
+
+    def test_sem_quem_continua_um_estilo(self):
+        ass, info = legendas.gerar(palavras("um dois três quatro"), 0.35, 3.0)
+        self.assertNotIn(",Personagem,", ass.split("[Events]")[1])
+        self.assertEqual(info["personagem"], 0)
+
+    def test_pacote_03_falas_com_voz(self):
+        def duas_vozes(d):
+            d["versao_contrato"] = "0.3"
+            d["narracao"]["vozes"] = {"narrador": "pm_alex", "personagem": "pm_santa"}
+            trechos = ["Esse é o Paulinho.", "Calma, eu só puxei!"]
+            d["roteiro"]["texto_narracao"] = " ".join(trechos)
+            d["roteiro"]["beats"] = [{"ancora": "esse", "trecho": trechos[0], "quem": "narrador"},
+                                     {"ancora": "calma", "trecho": trechos[1], "quem": "personagem"}]
+        pk = Pacote()._carrega_com(duas_vozes)
+        self.assertEqual(pacote.falas(pk), [{"quem": "narrador", "texto": "Esse é o Paulinho.", "voz": "pm_alex"},
+                                            {"quem": "personagem", "texto": "Calma, eu só puxei!", "voz": "pm_santa"}])
+
+        def divergente(d):
+            duas_vozes(d)
+            d["roteiro"]["texto_narracao"] = "Outro texto."
+        with self.assertRaises(pacote.ErroPacote) as ctx:
+            Pacote()._carrega_com(divergente)
+        self.assertEqual(ctx.exception.codigo, "FALAS_DIVERGEM")
+        self.assertIsNone(pacote.falas(pacote.carregar(EXEMPLO)))   # 0.2 sem quem: uma voz
+
+
 class Pausas(unittest.TestCase):
     def test_duas_pausas_deslocam_por_indice(self):
         import numpy as np

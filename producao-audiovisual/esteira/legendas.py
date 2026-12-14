@@ -5,6 +5,8 @@
 - Branco com contorno escuro e sombra discreta; a palavra falada fica amarela.
 - Faixa inferior segura (base do bloco a 80% da altura por padrão).
 - Palavras censuradas aparecem mascaradas (ex.: "c#r@lh%"), sincronizadas com o bipe.
+- Duas vozes (contrato 0.3): palavras com "quem" = "personagem" usam o estilo Personagem (caixa amarela,
+  texto escuro, palavra falada em vermelho), na mesma faixa segura; um bloco nunca mistura narrador e personagem.
 
 Uso: python3 legendas.py palavras.json saida.ass [--atraso 0.35] [--fim 13.9] [--largura 720]
                          [--censura caralho,porra] [--blocos '[[2],[3,1]]'] [--max-car 15]
@@ -14,6 +16,7 @@ import json
 from pathlib import Path
 
 BRANCO, AMARELO = "&H00FFFFFF&", "&H0000E6FF&"   # BGR
+ESCURO, VERMELHO = "&H00141414&", "&H001E1EDC&"   # estilo Personagem
 SIMBOLOS = "#@%&$!"
 
 
@@ -36,11 +39,12 @@ def mascarar(palavra):
 
 
 def _frases(palavras):
-    """Divide em frases na pontuação (. ! ? … : e vírgula)."""
+    """Divide em frases na pontuação (. ! ? … : e vírgula) e na troca de quem fala."""
     frases, atual = [], []
-    for w in palavras:
+    for k, w in enumerate(palavras):
         atual.append(w["palavra"])
-        if w["palavra"][-1] in ".!?…:,":
+        troca = k + 1 < len(palavras) and palavras[k + 1].get("quem") != w.get("quem")
+        if w["palavra"][-1] in ".!?…:," or troca:
             frases.append(atual)
             atual = []
     if atual:
@@ -97,9 +101,13 @@ def _preparar(palavras, censura, blocos, max_car):
     for w in P:
         w["censurada"] = norm(w["palavra"]) in cens
         w["mostra"] = mascarar(w["palavra"]) if w["censurada"] else w["palavra"]
-    B = blocos or blocos_auto([{"palavra": w["mostra"]} for w in P], max_car)
+    B = blocos or blocos_auto([{"palavra": w["mostra"], "quem": w.get("quem")} for w in P], max_car)
     assert sum(sum(b) for b in B) == len(P), "blocos não somam o total de palavras"
     return P, B
+
+
+def _quem(linhas):
+    return linhas[0][0][1].get("quem") or "narrador"
 
 
 def _eventos(P, B, atraso, fim_video, graca):
@@ -153,7 +161,7 @@ def eventos_destaque(palavras, atraso, fim_video, censura=(), blocos=None, max_c
                 if i == ativa:
                     faixa = [len(texto), len(texto) + len(w["mostra"])]
                 texto += w["mostra"]
-        ev = {"ini": round(a, 4), "fim": round(b, 4), "texto": texto, "destaque": faixa}
+        ev = {"ini": round(a, 4), "fim": round(b, 4), "texto": texto, "destaque": faixa, "quem": _quem(linhas)}
         if saida and saida[-1]["texto"] == texto and saida[-1]["destaque"] == faixa and abs(saida[-1]["fim"] - a) < 1e-3:
             saida[-1]["fim"] = ev["fim"]
         else:
@@ -176,17 +184,18 @@ def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max
         return f"{int(h)}:{int(m):02d}:{s:05.2f}"
 
     def texto(linhas, ativa):
+        normal, destaque = (ESCURO, VERMELHO) if _quem(linhas) == "personagem" else (BRANCO, AMARELO)
         partes = []
         for linha in linhas:
-            partes.append(" ".join(f"{{\\c{AMARELO if i == ativa else BRANCO}}}{w['mostra']}" for i, w in linha))
+            partes.append(" ".join(f"{{\\c{destaque if i == ativa else normal}}}{w['mostra']}" for i, w in linha))
         return "\\N".join(partes)
 
     eventos, grupos = _eventos(P, B, atraso, fim_video, graca)
     compactos = []
     for a, b, linhas, ativa in eventos:
-        ev = (a, b, texto(linhas, ativa))
+        ev = (a, b, texto(linhas, ativa), "Personagem" if _quem(linhas) == "personagem" else "Fala")
         if compactos and compactos[-1][2] == ev[2] and abs(compactos[-1][1] - ev[0]) < 1e-3:
-            compactos[-1] = (compactos[-1][0], ev[1], ev[2])
+            compactos[-1] = (compactos[-1][0], ev[1], ev[2], ev[3])
         else:
             compactos.append(ev)
     cab = f"""[Script Info]
@@ -200,12 +209,14 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Fala,{fonte},{tam},&H00FFFFFF,&H00FFFFFF,&H00141414,&H96000000,0,0,0,0,100,100,1,0,1,{round(5 * escala)},{round(3 * escala)},2,{round(40 * escala)},{round(40 * escala)},{margem_v},1
+Style: Personagem,{fonte},{round(tam * 0.9)},&H00141414,&H00141414,&H0000D7FF,&H64000000,0,0,0,0,100,100,1,0,3,{round(9 * escala)},{round(2 * escala)},2,{round(48 * escala)},{round(48 * escala)},{margem_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    linhas_ev = [f"Dialogue: 0,{ts(a)},{ts(b)},Fala,,0,0,0,,{t}" for a, b, t in compactos]
-    info = {"eventos": len(compactos), "blocos": B, "fonte": fonte, "tamanho": tam, "base_frac": base_frac,
+    linhas_ev = [f"Dialogue: 0,{ts(a)},{ts(b)},{estilo},,0,0,0,,{t}" for a, b, t, estilo in compactos]
+    info = {"eventos": len(compactos), "blocos": B,
+            "personagem": sum(1 for c in compactos if c[3] == "Personagem"), "fonte": fonte, "tamanho": tam, "base_frac": base_frac,
             "censuradas": [w["palavra"] for w in P if w["censurada"]],
             "texto_blocos": [" / ".join(" ".join(w["mostra"] for _, w in ln) for ln in linhas) for linhas, _ in grupos]}
     return cab + "\n".join(linhas_ev) + "\n", info

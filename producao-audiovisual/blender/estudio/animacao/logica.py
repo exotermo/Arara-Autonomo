@@ -216,3 +216,17 @@ def para_local(raiz, ponto):
     dx, dy, dz = ponto[0] - x, ponto[1] - y, ponto[2] - z
     c, s = math.cos(-r), math.sin(-r)
     return (c * dx - s * dy, s * dx + c * dy, dz)
+
+
+def trechos_de_fala(palavras, atraso, folga=0.15):
+    """Intervalos (s, no vídeo) em que o personagem está falando, com folga e trechos próximos unidos."""
+    trechos = []
+    for w in palavras:
+        if w.get("quem", "personagem") == "narrador":
+            continue
+        a, b = w["inicio"] + atraso - folga, w["fim"] + atraso + folga
+        if trechos and a <= trechos[-1][1]:
+            trechos[-1][1] = max(trechos[-1][1], b)
+        else:
+            trechos.append([a, b])
+    return trechos

@@ -11,6 +11,10 @@ Roda no ambiente que já tem kokoro_onnx (não instala nada):
       --texto "..." --wav saida/narracao.wav --palavras saida/palavras.json [--voz pm_santa]
       [--velocidade 1.0] [--pronuncia '{"palavra": "fonemas"}'] [--conferir outro.wav]
 
+Duas vozes (contrato 0.3): --falas-arquivo falas.json, com [{"quem": "narrador|personagem", "texto": "...",
+"voz": "pm_alex"}]. Cada fala é sintetizada com a voz de quem fala e as falas são coladas com um respiro; cada
+palavra de palavras.json ganha "quem" e "fala" (índice), para a boca mexer só nas falas do personagem.
+
 Não usa serviços de voz da Microsoft nem rede.
 """
 import argparse
@@ -95,6 +99,32 @@ def sintetizar(texto, voz="pm_santa", velocidade=1.0, lang="pt-br", pronuncia=No
     return np.concatenate(audio).astype(np.float32), sr, fonemas, palavras
 
 
+RESPIRO_S = 0.22        # entre falas da mesma voz
+RESPIRO_TROCA_S = 0.38  # quando muda quem fala
+
+
+def sintetizar_falas(falas, velocidade=1.0, lang="pt-br", pronuncia=None, modelo=None):
+    """Sintetiza cada fala com a própria voz e cola tudo; devolve (audio, taxa, fonemas, palavras, trechos)."""
+    model = modelo or Kokoro(str(MODELO), str(VOZES))
+    partes, palavras, fonemas, trechos, t, sr = [], [], [], [], 0.0, 24000
+    for i, f in enumerate(falas):
+        texto = " ".join(f["texto"].split())
+        if i:
+            respiro = RESPIRO_TROCA_S if f["quem"] != falas[i - 1]["quem"] else RESPIRO_S
+            partes.append(np.zeros(int(round(respiro * sr)), np.float32))
+            t += len(partes[-1]) / sr
+        audio, sr, fon, pal = sintetizar(texto, f["voz"], velocidade, lang, pronuncia, model)
+        for p in pal:
+            palavras.append({**p, "inicio": round(p["inicio"] + t, 3), "fim": round(p["fim"] + t, 3),
+                             "quem": f["quem"], "fala": i})
+        trechos.append({"fala": i, "quem": f["quem"], "voz": f["voz"], "inicio": round(t, 3),
+                        "fim": round(t + len(audio) / sr, 3)})
+        partes.append(audio)
+        fonemas.append(fon)
+        t += len(audio) / sr
+    return np.concatenate(partes).astype(np.float32), sr, " | ".join(fonemas), palavras, trechos
+
+
 def envelope(x, janela=480):
     n = len(x) // janela
     return np.sqrt((x[: n * janela].reshape(n, janela) ** 2).mean(axis=1))
@@ -105,6 +135,7 @@ def main():
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--texto")
     g.add_argument("--texto-arquivo")
+    g.add_argument("--falas-arquivo", help='JSON [{"quem", "texto", "voz"}] (duas vozes)')
     ap.add_argument("--voz", default="pm_santa")
     ap.add_argument("--velocidade", type=float, default=1.0)
     ap.add_argument("--lang", default="pt-br")
@@ -114,10 +145,17 @@ def main():
     ap.add_argument("--pausas", default="[]", help='JSON [{"apos": "palavra", "n": 0, "segundos": 1.0}]')
     ap.add_argument("--conferir", help="WAV existente: exige mesmo tamanho e envelope (corr >= 0.95)")
     a = ap.parse_args()
-    texto = a.texto if a.texto else Path(a.texto_arquivo).read_text().strip()
-    texto = " ".join(texto.split())
-
-    audio, sr, fonemas, palavras = sintetizar(texto, a.voz, a.velocidade, a.lang, json.loads(a.pronuncia))
+    trechos = None
+    if a.falas_arquivo:
+        if a.conferir:
+            sys.exit("--conferir não se aplica a duas vozes")
+        falas = json.loads(Path(a.falas_arquivo).read_text())
+        texto = " ".join(" ".join(f["texto"].split()) for f in falas)
+        audio, sr, fonemas, palavras, trechos = sintetizar_falas(falas, a.velocidade, a.lang, json.loads(a.pronuncia))
+    else:
+        texto = a.texto if a.texto else Path(a.texto_arquivo).read_text().strip()
+        texto = " ".join(texto.split())
+        audio, sr, fonemas, palavras = sintetizar(texto, a.voz, a.velocidade, a.lang, json.loads(a.pronuncia))
     if a.conferir:
         ref, _ = sf.read(a.conferir, dtype="float32")
         n = min(len(ref), len(audio))
@@ -138,6 +176,12 @@ def main():
     dados = {"wav": str(Path(wav_final).resolve()), "texto": texto, "pausas": pausas_reg, "voz": a.voz,
              "velocidade": a.velocidade, "fonemas": fonemas, "duracao": round(len(audio) / sr, 3),
              "palavras": palavras}
+    if trechos is not None:
+        # pausas extras deslocam as falas seguintes: os trechos seguem a primeira e a última palavra de cada fala
+        for tr in trechos:
+            dela = [p for p in palavras if p["fala"] == tr["fala"]]
+            tr["inicio"], tr["fim"] = dela[0]["inicio"], dela[-1]["fim"]
+        dados.update({"voz": "varias", "falas": trechos})
     Path(a.palavras).write_text(json.dumps(dados, ensure_ascii=False, indent=1))
     print(f"fonemas: {fonemas}")
     print(f"duração {dados['duracao']:.3f}s, {len(palavras)} palavras -> {a.palavras}")

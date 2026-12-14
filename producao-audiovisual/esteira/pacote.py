@@ -7,12 +7,13 @@ completo e comentado está em producao-audiovisual/contrato/pacote.schema.json.
 import json
 from pathlib import Path
 
-VERSAO_CONTRATO = "0.2"
-VERSOES_ACEITAS = ("0.1", "0.2")
+VERSAO_CONTRATO = "0.3"
+VERSOES_ACEITAS = ("0.1", "0.2", "0.3")
+VOZES_FALA = ("narrador", "personagem")
 
 PADROES = {
     "narracao": {"motor": "kokoro", "voz": "pm_santa", "velocidade": 1.0, "idioma": "pt-br", "pronuncia": {},
-                 "pausas": [], "arquivo": None},
+                 "pausas": [], "arquivo": None, "vozes": None},
     "censura": {"palavras": [], "estilo": "bipe", "bipe": {"modo": "parcial", "de": 0.28, "ate": 0.55, "db": -16.0}},
     "audio": {"lufs": -16.0, "efeitos": [], "estouro": [], "ganho_voz_db": 0.0},
     "visual": {"resolucao": [720, 1280], "fps": 24, "amostras": 48, "atraso": 0.35, "cauda": 0.9,
@@ -83,11 +84,27 @@ def validar(pk):
         exige(not prod.get(campo), "PRODUTO_CAMPO_PROIBIDO",
               f"produto.{campo}: preço e link entram só na etapa de publicação, com aprovação")
     exige("http" not in texto, "LINK_NO_ROTEIRO", "links não entram na narração")
+    fl = falas(pk)
+    if fl is not None:
+        exige(n["motor"] == "kokoro", "NARRACAO_MOTOR", "duas vozes exigem narracao.motor kokoro")
+        exige(" ".join(f["texto"] for f in fl) == " ".join(r["texto_narracao"].split()), "FALAS_DIVERGEM",
+              "roteiro.beats[].trecho precisa reproduzir roteiro.texto_narracao")
     m = pk["montagem"]
     exige(m["backend"] in ("ffmpeg", "filmcraft"), "MONTAGEM_BACKEND", m["backend"])
     exige(m.get("destaque_filmcraft", "graficos") in ("graficos", "bloco"), "MONTAGEM_DESTAQUE",
           m.get("destaque_filmcraft"))
     return True
+
+
+def falas(pk):
+    """Falas com voz (contrato 0.3): [{quem, texto, voz}] se todos os beats têm quem e trecho; senão None."""
+    beats = (pk.get("roteiro") or {}).get("beats") or []
+    if not beats or not all(b.get("quem") in VOZES_FALA and isinstance(b.get("trecho"), str) for b in beats):
+        return None
+    n = pk["narracao"]
+    vozes = n.get("vozes") or {}
+    return [{"quem": b["quem"], "texto": " ".join(b["trecho"].split()), "voz": vozes.get(b["quem"]) or n["voz"]}
+            for b in beats]
 
 
 def caminho(pk, rel):
