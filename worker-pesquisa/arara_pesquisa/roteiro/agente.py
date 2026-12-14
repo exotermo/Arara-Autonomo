@@ -166,7 +166,7 @@ def escrever_claude(pedido, executar=subprocess.run, cmd=None, modelo=None, temp
                                                            ensure_ascii=False)}}]}
 
 
-def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3, revisor=None, escritor=None):
+def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3, revisor=None, escritor=None, saida=None):
     """Chama o Lumi até `tentativas` vezes; devolve (proposta, None) ou (None, (codigo, mensagem)).
 
     Cada proposta válida passa pelo revisor. Nota abaixo de NOTA_MINIMA volta ao roteirista com o motivo. Se
@@ -185,9 +185,13 @@ def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3, revisor=None
             prop = P.validar(bruto, tarefa['context'], recursos)
         except (KeyError, IndexError, TypeError, ValueError) as e:
             erro = str(e)[:200] if isinstance(e, P.PropostaInvalida) else 'resposta não é JSON válido'
+            if saida:
+                saida(f'  recusada pela validação: {erro}')
             continue
         rev = revisor(prop, tarefa['context']) if revisor else revisar(prop, tarefa['context'], buscar, modelo)
         prop['revisao'] = rev
+        if saida:
+            saida(f"  revisão: {'sem resposta' if rev is None else str(rev['nota']) + '/5 — ' + rev['motivo']}")
         if rev is None:
             prop['ressalvas'].append('O revisor de coerência não respondeu; leia o roteiro com atenção.')
             return prop, None
@@ -217,7 +221,7 @@ def processar_uma(api, recursos, buscar, worker_id, lease, modelo='lumi-4b', ago
     bat = Batimento(api, tarefa, max(10, lease // 3))
     bat.start()
     try:
-        prop, erro = gerar(tarefa, recursos, buscar, modelo, revisor=revisor, escritor=escritor)
+        prop, erro = gerar(tarefa, recursos, buscar, modelo, revisor=revisor, escritor=escritor, saida=saida)
     finally:
         bat.parar.set()
     if bat.perdido.is_set():
@@ -253,7 +257,8 @@ def processar_uma(api, recursos, buscar, worker_id, lease, modelo='lumi-4b', ago
 def _falha(api, tarefa, codigo, mensagem, repetir, saida):
     try:
         _, r = api.chamar('POST', f"/api/v1/script-tasks/{tarefa['taskId']}/failure",
-                          {'leaseId': tarefa['leaseId'], 'code': codigo, 'message': mensagem, 'retryable': repetir})
+                          {'leaseId': tarefa['leaseId'], 'code': codigo, 'message': (mensagem or '')[:300],
+                           'retryable': repetir})
         saida(f"Falha {codigo} registrada; tarefa {r['status']} (próxima tentativa a partir de {r['availableAt']}).")
     except ErroApi as e:
         saida(f'Falha {codigo}; registro na API não confirmado (HTTP {e.status}). O lease vencerá sozinho.')

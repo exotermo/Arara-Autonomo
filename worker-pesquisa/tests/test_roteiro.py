@@ -389,3 +389,13 @@ class EscritorClaudeTest(unittest.TestCase):
         self.assertNotIn('proposal', nomes)
         corpo = api.chamadas[-1][1]
         self.assertEqual((corpo['code'], corpo['retryable']), ('ROTEIRO_INCOERENTE', False))
+
+
+class ApelidosCompativeisTest(unittest.TestCase):
+    def test_pedido_so_oferece_apelidos_que_o_validador_aceita(self):
+        dados = json.loads(P.pedido(TAREFA['context'], RECURSOS)['messages'][1]['content'])['dados']
+        nomes = {a['apelido'] for a in dados['apelidos']}
+        self.assertTrue(nomes)
+        for a in RECURSOS['apelidos']:
+            self.assertEqual(a['apelido'] in nomes, P.apelido_combina(a, TAREFA['context']), a['apelido'])
+        self.assertTrue(any(a.get('tema') and a['apelido'] not in nomes for a in RECURSOS['apelidos']))
