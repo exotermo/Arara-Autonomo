@@ -124,6 +124,9 @@ Segredos não devem ser adicionados ao Git nem compartilhados em mensagens. Vari
 
 O [histórico de marcos](docs/arquitetura/marcos.md) registra o percurso anterior. Os guias específicos descrevem a implementação recente e seus testes.
 
+- [Visão: estado de cada etapa](docs/visao.md)
+- [Instalação e configuração inicial](docs/instalacao.md)
+- [Fluxo atual (Mermaid)](docs/arquitetura/fluxo-atual.mmd)
 - [Planejamento, checklist e testes](docs/arquitetura/planejamento.md)
 - [Fase 0 e ambiente](docs/arquitetura/fase-0.md)
 - [Implantação e conexões](docs/arquitetura/implantacao.md)

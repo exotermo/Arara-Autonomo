@@ -1,0 +1,53 @@
+%% Fluxo que RODA HOJE (14/12/2026). O fluxo planejado completo está em fluxo.mmd.
+%% Retângulos: processos; losangos: decisões humanas no WhatsApp; [(...)]: API/PostgreSQL.
+flowchart TD
+    subgraph Pesquisa["Pesquisa (worker-pesquisa, manual)"]
+        P1[YouTube + Google Trends] --> P2[Lumi 4B local<br/>relevância e proposta de tema]
+    end
+    P2 --> API1[(API Java 8085<br/>projeto + evidências)]
+    API1 --> J1[job NOTIFY_APPROVAL] --> POMBO((Pombo / WhatsApp))
+    POMBO --> A1{APROVAR tema}
+    A1 -- aprova --> PROD[Produto + verificação de oferta<br/>Playwright + Lumi]
+    PROD --> A2{APROVAR produto/link}
+    A2 -- aprova --> T1[(script_task na fila)]
+
+    subgraph Roteiro["Agente de roteiro (arara_pesquisa.roteiro)"]
+        T1 --> R1[Lumi 4B: proposta JSON] --> R2[validar e montar pacote<br/>contrato 0.2]
+    end
+    R2 --> API2[(WAITING_SCRIPT_APPROVAL<br/>production_package NEEDS_SCENE)]
+    API2 --> A3{APROVAR roteiro}
+    A3 -- rejeita --> T1
+
+    subgraph Cena["Gateway de cena (gateway_cena.py)"]
+        A3 -- aprova --> C1[claude -p escreve cena.py<br/>permissões fechadas] --> C2["--teste: folha de quadros,<br/>legenda x rosto/produto"]
+        C2 -- falhou --> C1
+    end
+    C2 -- ok --> API3[(scene READY)]
+
+    subgraph Esteira["Worker audiovisual (worker.py, host com GPU)"]
+        API3 --> E1[claim com lease] --> E2[Kokoro pm_santa<br/>narração + palavras.json]
+        E2 --> E3[trilha, bipe, legendas ASS] --> E4[Blender EEVEE<br/>render 720x1280] --> E5[FFmpeg/FilmCraft<br/>montagem + verificação]
+    end
+    E5 --> API4[(resultado + prévia 360p)]
+    API4 --> A4{APROVAR vídeo<br/>prévia mp4 no WhatsApp}
+    A4 -- rejeita --> C1
+    A4 -- aprova --> F1[(VIDEO_APPROVED)] --> F2[NOTIFY_FINAL: mp4 final no WhatsApp]
+
+    subgraph Kit["Kit de publicação (publicacao.kit)"]
+        F2 --> K1[quadros 1080x1920 no Blender] --> K2[textos por destino: Lumi]
+        K2 --> K3[thumbs: Codex, fallback Pillow] --> K4[(publication_kit)]
+    end
+    K4 --> D{destino ligado?<br/>todos DESLIGADOS hoje}
+    D -- DRY_RUN --> PUB
+    D -- LIVE --> A5{APROVAR publicação<br/>por destino}
+    A5 -- aprova --> PUB
+
+    subgraph Publicador["Publicador (publicacao.publicador)"]
+        PUB[claim com lease] --> YT[YouTube Data API<br/>privado até auditoria]
+        PUB --> TT[TikTok Studio<br/>Playwright, login por QR]
+        PUB --> META[Meta Graph API<br/>pendente de configuração]
+    end
+    YT --> RES[(PUBLISHED / REHEARSED /<br/>UNKNOWN nunca repete)]
+    TT --> RES
+    META --> RES
+    RES --> J2[NOTIFY_ALERT: 📣 Publicado em X] --> POMBO
