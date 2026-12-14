@@ -392,7 +392,7 @@ def validar(bruto, contexto, recursos):
         if isinstance(palavra, str) and palavra.lower() not in lista:
             ressalvas.append('Uma palavra fora da lista de palavrões foi ignorada na censura.')
     for r in _lista(bruto.get('ressalvas'), 'ressalvas', 6):
-        ressalvas.append(_texto(r, 'ressalvas', 200))
+        ressalvas.append(_texto(r, 'ressalvas', 300))
     # Ressalvas automáticas: o que o validador não decide sozinho fica explícito para o humano.
     if apelido.get('cautela'):
         ressalvas.append('Apelido com cautela: ' + apelido['cautela'])
