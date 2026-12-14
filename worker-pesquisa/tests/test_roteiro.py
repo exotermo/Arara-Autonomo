@@ -10,7 +10,7 @@ TAREFA = {
     'taskId': '11111111-1111-1111-1111-111111111111', 'projectId': '22222222-2222-2222-2222-222222222222',
     'projectVersion': 4, 'attempt': 1, 'maxAttempts': 5, 'leaseId': '33333333-3333-3333-3333-333333333333',
     'context': {
-        'topic': 'organizar cabos da mesa',
+        'topic': 'cabos do roteador e da internet embolados na mesa',
         'product': {'name': 'Fita organizadora de cabos'},
         'sources': [{'id': 1, 'kind': 'PRODUCT_PAGE', 'url': 'https://shopee.com.br/produto', 'title': 'Fita organizadora'},
                     {'id': 2, 'kind': 'RESEARCH_YOUTUBE_SEARCH', 'url': 'https://www.youtube.com/watch?v=x',
@@ -23,10 +23,12 @@ TEXTO = ('Três cabos, um carregador e uma extensão viraram um ninho de cobra e
          'Solução: uma fita organizadora de cabos. Agora cada fio tem seu lugar, e a mesa parece de escritório de revista.')
 VALIDA = {
     'titulo': 'Ninho de cabos', 'apelido': 'Tranca-Rua do Wi-Fi', 'cenario': 'escritorio',
-    'falas': [{'texto': 'Três cabos, um carregador e uma extensão viraram um ninho de cobra embaixo da mesa.', 'cena': 'Close nos cabos embolados.'},
-              {'texto': 'O Tranca-Rua do Wi-Fi puxou o fone e derrubou o monitor inteiro, caralho!', 'cena': 'Ele puxa o fone e o monitor cai.'},
-              {'texto': 'Solução: uma fita organizadora de cabos.', 'cena': 'Plano da fita.'},
-              {'texto': 'Agora cada fio tem seu lugar, e a mesa parece de escritório de revista.', 'cena': 'Mesa arrumada.'}],
+    'premissa': 'Os cabos embaixo da mesa viram um ninho e derrubam tudo; a fita organizadora resolve.',
+    'produto_visual': 'Rolo de fita de velcro preta que abraça vários cabos juntos.',
+    'falas': [{'quem': 'narrador', 'texto': 'Três cabos, um carregador e uma extensão viraram um ninho de cobra embaixo da mesa.', 'acao': 'Close nos cabos embolados.', 'mostra_produto': False},
+              {'quem': 'narrador', 'texto': 'O Tranca-Rua do Wi-Fi puxou o fone e derrubou o monitor inteiro, caralho!', 'acao': 'Ele puxa o fone e o monitor cai.', 'mostra_produto': False},
+              {'quem': 'personagem', 'texto': 'Solução: uma fita organizadora de cabos.', 'acao': 'Mostra a fita e enrola os cabos.', 'mostra_produto': True},
+              {'quem': 'personagem', 'texto': 'Agora cada fio tem seu lugar, e a mesa parece de escritório de revista.', 'acao': 'Mesa arrumada.', 'mostra_produto': False}],
     'referencias': ['mesa', 'monitor', 'nave_espacial'],
     'afirmacoes': [{'texto': 'A fita prende vários cabos juntos', 'fontes': [1, 1]}],
     'censura': ['caralho'], 'ressalvas': ['Conferir se o produto é a fita da foto.'],
@@ -35,6 +37,19 @@ VALIDA = {
 
 def resposta(conteudo):
     return {'choices': [{'message': {'content': json.dumps(conteudo, ensure_ascii=False)}}]}
+
+
+def buscador(propostas, notas=(5,), pedidos=None):
+    """Lumi falso: responde propostas ao roteirista e notas ao revisor, na ordem."""
+    propostas, notas = list(propostas), list(notas)
+
+    def buscar(req):
+        if pedidos is not None:
+            pedidos.append(req)
+        if req['messages'][0]['content'] == P.REVISOR:
+            return resposta({'nota': notas.pop(0) if len(notas) > 1 else notas[0], 'motivo': 'motivo do revisor'})
+        return propostas.pop(0) if len(propostas) > 1 else propostas[0]
+    return buscar
 
 
 class ValidacaoTest(unittest.TestCase):
@@ -47,6 +62,12 @@ class ValidacaoTest(unittest.TestCase):
         pk = P.montar_pacote(self.validar(), TAREFA, RECURSOS, '2026-12-11T12:00:00+00:00')
         self.assertEqual(pk['narracao']['pronuncia'], {'Wi-Fi': 'wˌajfˈaj'})
         self.assertEqual(pk['narracao']['voz'], 'pm_santa')
+        self.assertEqual(pk['versao_contrato'], '0.3')
+        self.assertEqual(pk['narracao']['vozes'], {'narrador': 'pm_alex', 'personagem': 'pm_santa'})
+        self.assertEqual(pk['produto']['visual'], VALIDA['produto_visual'])
+        self.assertEqual(pk['roteiro']['premissa'], VALIDA['premissa'])
+        self.assertEqual([b['quem'] for b in pk['roteiro']['beats']], ['narrador', 'narrador', 'personagem', 'personagem'])
+        self.assertEqual([b['mostra_produto'] for b in pk['roteiro']['beats']], [False, False, True, False])
         self.assertEqual(pk['roteiro']['apelido'], {'nome': 'Tranca-Rua do Wi-Fi', 'artigo': 'o'})
         self.assertEqual(pk['produto']['afirmacoes'][0]['fontes'], ['https://shopee.com.br/produto'])
         self.assertNotIn('preco', pk['produto'])
@@ -76,7 +97,7 @@ class ValidacaoTest(unittest.TestCase):
             with self.subTest(motivo), self.assertRaises(P.PropostaInvalida):
                 self.fala(i, texto)
         with self.assertRaises(P.PropostaInvalida):
-            self.validar(falas=VALIDA['falas'][:2])
+            self.validar(falas=VALIDA['falas'][:3])
 
     def test_apelido_e_cenario_do_catalogo(self):
         with self.assertRaises(P.PropostaInvalida):
@@ -85,10 +106,56 @@ class ValidacaoTest(unittest.TestCase):
         # Campo errado, mas o texto cita um único apelido do catálogo: vale o do texto.
         self.assertEqual(self.validar(apelido='Capeta Inventado')['apelido']['apelido'], 'Tranca-Rua do Wi-Fi')
 
+    def mudar_falas(self, **campos_por_indice):
+        falas = copy.deepcopy(VALIDA['falas'])
+        for chave, valor in campos_por_indice.items():
+            i, campo = chave.split('_', 1)
+            falas[int(i[1:])][campo] = valor
+        return falas
+
+    def test_duas_vozes_e_produto_em_cena(self):
+        casos = [
+            (self.mudar_falas(f2_quem='narrador', f3_quem='narrador'), 'sem personagem'),
+            (self.mudar_falas(f0_quem='personagem', f1_quem='personagem'), 'sem narrador'),
+            (self.mudar_falas(f2_quem='ator'), 'quem inválido'),
+            (self.mudar_falas(f2_mostra_produto=False), 'produto nunca aparece'),
+            (self.mudar_falas(f0_mostra_produto=True), 'produto na primeira fala'),
+            (self.mudar_falas(f1_mostra_produto=True, f3_mostra_produto=True), 'produto em três falas'),
+            (self.mudar_falas(f3_texto='Agora cada fio tem seu lugar, a mesa parece de revista e eu viro '
+                                       'influenciador de organização, finalmente.'), 'personagem fala demais'),
+        ]
+        for falas, motivo in casos:
+            with self.subTest(motivo), self.assertRaises(P.PropostaInvalida):
+                self.validar(falas=falas)
+        for campo in ('premissa', 'produto_visual'):
+            with self.subTest(campo), self.assertRaises(P.PropostaInvalida):
+                self.validar(**{campo: ''})
+
+    def test_apelido_precisa_combinar_com_o_produto(self):
+        falas = self.mudar_falas(f1_texto='O Vulto do Banheiro Químico puxou o fone e derrubou o monitor inteiro, caralho!')
+        with self.assertRaises(P.PropostaInvalida) as e:
+            self.validar(apelido='Vulto do Banheiro Químico', falas=falas)
+        self.assertIn('banheiro', str(e.exception))
+        # Apelido sem tema serve para qualquer produto.
+        falas = self.mudar_falas(f1_texto='O Sete Peles do Paulinho puxou o fone e derrubou o monitor inteiro, caralho!')
+        self.assertEqual(self.validar(apelido='Sete Peles do Paulinho', falas=falas)['apelido']['apelido'], 'Sete Peles do Paulinho')
+
+    def test_nome_do_produto_precisa_aparecer(self):
+        falas = self.mudar_falas(f2_texto='Solução: uma coisa mágica.')
+        with self.assertRaises(P.PropostaInvalida):
+            self.validar(falas=falas)
+
+    def test_termo_ofensivo_vira_ressalva(self):
+        falas = self.mudar_falas(f3_texto='Agora sim, travesseiro de negão.')
+        prop = self.validar(falas=falas)
+        self.assertIn('ofensa: negão', ' '.join(prop['ressalvas']))
+        self.assertNotIn('ofensa', ' '.join(self.validar()['ressalvas']))
+
     def test_ancoras_derivadas_das_falas(self):
         beats = self.validar()['beats']
         self.assertEqual([b['ancora'] for b in beats], ['três', 'tranca-rua', 'solução', 'agora'])
         self.assertEqual(beats[0]['descricao'], 'Close nos cabos embolados.')
+        self.assertEqual(beats[0]['acao'], 'Close nos cabos embolados.')
         self.assertEqual(beats[2]['trecho'], 'Solução: uma fita organizadora de cabos.')
 
     def test_ressalva_de_nome_proprio_e_artigo(self):
@@ -126,12 +193,36 @@ class ValidacaoTest(unittest.TestCase):
 
 class GerarTest(unittest.TestCase):
     def test_repete_uma_vez_com_o_motivo(self):
-        respostas = [resposta({'falas': 'x'}), resposta(VALIDA)]
         pedidos = []
-        prop, erro = A.gerar(TAREFA, RECURSOS, lambda r: (pedidos.append(r), respostas.pop(0))[1])
+        prop, erro = A.gerar(TAREFA, RECURSOS, buscador([resposta({'falas': 'x'}), resposta(VALIDA)], pedidos=pedidos))
         self.assertIsNone(erro)
         self.assertEqual(prop['cenario'], 'escritorio')
         self.assertIn('recusada', pedidos[1]['messages'][-1]['content'])
+        self.assertEqual(prop['revisao'], {'nota': 5, 'motivo': 'motivo do revisor'})
+
+    def test_nota_baixa_volta_ao_lumi_com_o_motivo(self):
+        pedidos = []
+        prop, erro = A.gerar(TAREFA, RECURSOS, buscador([resposta(VALIDA)], notas=(2, 4), pedidos=pedidos))
+        self.assertIsNone(erro)
+        self.assertEqual(prop['revisao']['nota'], 4)
+        roteirista = [p for p in pedidos if p['messages'][0]['content'] != P.REVISOR]
+        self.assertIn('nota 2', roteirista[1]['messages'][-1]['content'])
+
+    def test_nota_baixa_ate_o_fim_segue_com_ressalva(self):
+        prop, erro = A.gerar(TAREFA, RECURSOS, buscador([resposta(VALIDA)], notas=(2, 3, 1)))
+        self.assertIsNone(erro)
+        self.assertEqual(prop['revisao']['nota'], 3)
+        self.assertIn('Nota de coerência baixa (3/5)', ' '.join(prop['ressalvas']))
+
+    def test_revisor_quebrado_nao_derruba(self):
+        def buscar(req):
+            if req['messages'][0]['content'] == P.REVISOR:
+                return {'choices': [{'message': {'content': 'sem json'}}]}
+            return resposta(VALIDA)
+        prop, erro = A.gerar(TAREFA, RECURSOS, buscar)
+        self.assertIsNone(erro)
+        self.assertIsNone(prop['revisao'])
+        self.assertIn('revisor de coerência não respondeu', ' '.join(prop['ressalvas']))
 
     def test_resposta_invalida_duas_vezes(self):
         _, erro = A.gerar(TAREFA, RECURSOS, lambda r: {'choices': [{'message': {'content': 'não é json'}}]})
@@ -161,7 +252,7 @@ class ApiFalsa:
 
 
 class ProcessarTest(unittest.TestCase):
-    def rodar(self, api, buscar=lambda r: resposta(VALIDA)):
+    def rodar(self, api, buscar=buscador([resposta(VALIDA)])):
         return A.processar_uma(api, RECURSOS, buscar, 'w', 900, saida=lambda *_: None)
 
     def test_envia_com_chave_deterministica(self):

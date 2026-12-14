@@ -1,9 +1,13 @@
 {
- "_sobre": "Partes fixas do pacote montado pelo agente de roteiro (arara_pesquisa.roteiro). O Lumi só preenche dados (texto, apelido, beats, cenário, referências, afirmações, censura e ressalvas); voz, áudio, formato e montagem vêm daqui. Mantido pelo Claude. 'palavroes' é a lista fechada do que pode ir para censura.palavras (bipe); fica fora do pacote.",
- "versao_contrato": "0.2",
+ "_sobre": "Partes fixas do pacote montado pelo agente de roteiro (arara_pesquisa.roteiro). O Lumi só preenche dados (texto, premissa, apelido, beats com quem/acao/mostra_produto, visual do produto, cenário, referências, afirmações, censura e ressalvas); voz, áudio, formato e montagem vêm daqui. Mantido pelo Claude. 'palavroes' é a lista fechada do que pode ir para censura.palavras (bipe); fica fora do pacote.",
+ "versao_contrato": "0.3",
  "narracao": {
   "motor": "kokoro",
   "voz": "pm_santa",
+  "vozes": {
+   "narrador": "pm_alex",
+   "personagem": "pm_santa"
+  },
   "velocidade": 1.0,
   "idioma": "pt-br",
   "pronuncia": {},

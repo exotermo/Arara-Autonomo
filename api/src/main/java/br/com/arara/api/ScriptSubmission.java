@@ -32,7 +32,7 @@ class ScriptSubmission {
         ProductionController.validateContent(body);
         String text=body.at("/roteiro/texto_narracao").asText("");
         String scene=body.at("/visual/cena").asText("");
-        require(Set.of("0.1","0.2").contains(body.path("versao_contrato").asText()) && !text.isBlank() &&
+        require(Set.of("0.1","0.2","0.3").contains(body.path("versao_contrato").asText()) && !text.isBlank() &&
             text.length()<=1400 && ProductionController.experimentPath(scene) && scene.endsWith(".py"));
         JsonNode audio=body.at("/narracao/arquivo");
         require(audio.isMissingNode() || audio.isNull() || ProductionController.experimentPath(audio.asText()));

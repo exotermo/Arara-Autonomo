@@ -178,8 +178,28 @@ class PomboNotificationWorker {
         return scriptText(pkg,(Integer)row.get("version"),(String)row.get("scene_status"));
     }
     static String scriptText(com.fasterxml.jackson.databind.JsonNode pkg,int version,String sceneStatus) {
-        var out=new StringBuilder("Roteiro v").append(version).append(" para aprovação. Texto exato da narração:\n")
-            .append(pkg.at("/roteiro/texto_narracao").asText()).append("\n");
+        var beats=pkg.at("/roteiro/beats");
+        boolean twoVoices=beats.isArray() && !beats.isEmpty() && beats.get(0).hasNonNull("quem");
+        var out=new StringBuilder("Roteiro v").append(version).append(" para aprovação.");
+        if (twoVoices) {
+            String premise=pkg.at("/roteiro/premissa").asText("");
+            if (!premise.isBlank()) out.append("\nPremissa: ").append(cut(premise,200));
+            out.append("\nTexto exato, fala por fala:");
+            for (var b:beats) {
+                boolean character="personagem".equals(b.path("quem").asText());
+                out.append("\n").append(character?"🗣️ Personagem: \"":"🎙️ Narrador: ").append(b.path("trecho").asText())
+                    .append(character?"\"":"");
+                if (b.path("mostra_produto").asBoolean(false)) out.append("  [mostra o produto]");
+            }
+            String look=pkg.at("/produto/visual").asText("");
+            if (!look.isBlank()) out.append("\nProduto na tela: ").append(cut(look,200));
+            var review=pkg.at("/roteiro/revisao");
+            if (review.hasNonNull("nota")) out.append("\nNota de coerência do revisor: ").append(review.path("nota").asInt())
+                .append("/5 — ").append(cut(review.path("motivo").asText(""),160));
+            out.append("\n");
+        } else {
+            out.append(" Texto exato da narração:\n").append(pkg.at("/roteiro/texto_narracao").asText()).append("\n");
+        }
         String nickname=pkg.at("/roteiro/apelido/nome").asText("");
         if (!nickname.isBlank()) out.append("\nApelido: ").append(pkg.at("/roteiro/apelido/artigo").asText("")).append(" ").append(nickname);
         String scenario=pkg.at("/roteiro/cenario").asText("");

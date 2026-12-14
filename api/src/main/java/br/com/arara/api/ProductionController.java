@@ -234,7 +234,7 @@ class ProductionController {
         if(!current(id,request.leaseId())) throw conflict();
         require(id.toString().equals(body.path("pacote_id").asText()) && body.path("pacote_versao").isIntegralNumber() &&
             body.path("pacote_versao").asInt()==db.queryForObject("SELECT version FROM production_package WHERE id=?",Integer.class,id));
-        require(Set.of("0.1","0.2").contains(body.path("versao_contrato").asText()));
+        require(Set.of("0.1","0.2","0.3").contains(body.path("versao_contrato").asText()));
         require(body.path("etapas").isArray() && body.path("erros").isArray() && body.path("artefatos").isObject());
         for(var asset:body.path("artefatos")) require(asset.path("sha256").asText().matches("[a-fA-F0-9]{64}") && !asset.path("caminho").asText().isBlank() && !asset.path("tipo").asText().isBlank() && (!asset.has("bytes") || (asset.path("bytes").isIntegralNumber() && asset.path("bytes").asLong()>=0)));
         String next=switch(body.path("status").asText()){

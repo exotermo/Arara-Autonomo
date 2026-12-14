@@ -85,9 +85,25 @@ class Batimento(threading.Thread):
                     return
 
 
-def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=2):
-    """Chama o Lumi até `tentativas` vezes; devolve (proposta, None) ou (None, (codigo, mensagem))."""
-    erro = None
+NOTA_MINIMA = 4
+
+
+def revisar(prop, contexto, buscar, modelo):
+    """Segunda chamada ao Lumi: nota de coerência. Falha do revisor não derruba a proposta."""
+    try:
+        r = buscar(P.pedido_revisao(prop, contexto, modelo))
+        return P.ler_revisao(json.loads(r['choices'][0]['message']['content']))
+    except (RuntimeError, KeyError, IndexError, TypeError, ValueError):
+        return None
+
+
+def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3):
+    """Chama o Lumi até `tentativas` vezes; devolve (proposta, None) ou (None, (codigo, mensagem)).
+
+    Cada proposta válida passa pelo revisor. Nota abaixo de NOTA_MINIMA volta ao Lumi com o motivo; na última
+    tentativa, a melhor proposta válida segue com a nota nas ressalvas, e quem decide é o humano.
+    """
+    erro, melhor = None, None
     for _ in range(tentativas):
         try:
             resposta = buscar(P.pedido(tarefa['context'], recursos, modelo, erro, semente=tarefa['taskId']))
@@ -95,9 +111,23 @@ def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=2):
             return None, ('LUMI_INDISPONIVEL', str(e)[:200])
         try:
             bruto = json.loads(resposta['choices'][0]['message']['content'])
-            return P.validar(bruto, tarefa['context'], recursos), None
+            prop = P.validar(bruto, tarefa['context'], recursos)
         except (KeyError, IndexError, TypeError, ValueError) as e:
             erro = str(e)[:200] if isinstance(e, P.PropostaInvalida) else 'resposta não é JSON válido'
+            continue
+        rev = revisar(prop, tarefa['context'], buscar, modelo)
+        prop['revisao'] = rev
+        if rev is None:
+            prop['ressalvas'].append('O revisor de coerência não respondeu; leia o roteiro com atenção.')
+            return prop, None
+        if rev['nota'] >= NOTA_MINIMA:
+            return prop, None
+        if melhor is None or rev['nota'] > melhor['revisao']['nota']:
+            melhor = prop
+        erro = f"o revisor deu nota {rev['nota']} de cinco: {rev['motivo']}"
+    if melhor is not None:
+        melhor['ressalvas'].append(f"Nota de coerência baixa ({melhor['revisao']['nota']}/5): {melhor['revisao']['motivo']}")
+        return melhor, None
     return None, ('LUMI_RESPOSTA_INVALIDA', erro)
 
 

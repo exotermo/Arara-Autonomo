@@ -23,4 +23,21 @@ class ScriptNotificationTest {
         assertTrue(message.length()<4000);
         assertFalse(PomboNotificationWorker.scriptText(pkg,7,"READY").contains("escrita pelo Claude"));
     }
+
+    @Test void twoVoiceScriptShowsWhoSpeaksAndTheProduct() throws Exception {
+        var pkg=new ObjectMapper().readTree("""
+            {"roteiro":{"texto_narracao":"x","premissa":"Cabos viram ninho; a fita resolve.",
+             "apelido":{"nome":"Sete Peles do Paulinho","artigo":"o"},"cenario":"escritorio",
+             "beats":[{"quem":"narrador","trecho":"Esse é o Sete Peles do Paulinho.","mostra_produto":false},
+                      {"quem":"personagem","trecho":"Agora vai na fita!","mostra_produto":true}],
+             "revisao":{"nota":4,"motivo":"coerente"}},
+             "produto":{"visual":"Rolo de velcro preto."}}""");
+        String message=PomboNotificationWorker.scriptText(pkg,2,"NEEDS_SCENE");
+        assertTrue(message.contains("Premissa: Cabos viram ninho; a fita resolve."));
+        assertTrue(message.contains("🎙️ Narrador: Esse é o Sete Peles do Paulinho."));
+        assertTrue(message.contains("🗣️ Personagem: \"Agora vai na fita!\"  [mostra o produto]"));
+        assertTrue(message.contains("Produto na tela: Rolo de velcro preto."));
+        assertTrue(message.contains("Nota de coerência do revisor: 4/5 — coerente"));
+        assertFalse(message.contains("Texto exato da narração"));
+    }
 }
