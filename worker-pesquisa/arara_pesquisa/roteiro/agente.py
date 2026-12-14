@@ -7,7 +7,10 @@ Uso (na raiz do repositório):
 Configuração por ambiente (nunca imprime tokens):
   ARARA_API_URL (padrão http://127.0.0.1:8085), ARARA_API_TOKEN (obrigatório, >= 32),
   LUMI_URL (padrão http://127.0.0.1:8088), LUMI_API_TOKEN (obrigatório, >= 32), LUMI_MODEL (padrão lumi-4b),
-  ROTEIRO_WORKER_ID, ROTEIRO_LEASE_S (padrão 900), ROTEIRO_INTERVALO_S (padrão 60), LUMI_TIMEOUT_S (padrão 600).
+  ROTEIRO_WORKER_ID, ROTEIRO_LEASE_S (padrão 900), ROTEIRO_INTERVALO_S (padrão 60), LUMI_TIMEOUT_S (padrão 600),
+  ROTEIRO_ESCRITOR e ROTEIRO_REVISOR (claude | lumi; padrão claude), ROTEIRO_ESCRITOR_MODELO e
+  ROTEIRO_REVISOR_MODELO (padrão sonnet), ARARA_CLAUDE_CMD (padrão claude). O token do Lumi só é exigido se o
+  escritor ou o revisor for o Lumi.
 
 A API decide tudo o que é estado: qual tarefa, se a base ainda vale, se a proposta entra e quando tentar de novo.
 O agente nunca aprova nada e não envia mensagens: o pedido SCRIPT segue pela fila do Pombo da API.
@@ -140,16 +143,41 @@ def revisar_claude(prop, contexto, executar=subprocess.run, cmd=None, modelo=Non
     return rev
 
 
-def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3, revisor=None):
+def escrever_claude(pedido, executar=subprocess.run, cmd=None, modelo=None, tempo=300):
+    """Roteirista pelo Claude CLI com as mesmas mensagens do pedido ao Lumi (sistema + dados + erro anterior).
+    Devolve a resposta no formato do chat do Lumi, para gerar() tratar igual; RuntimeError se o Claude falhar."""
+    sistema = next(m['content'] for m in pedido['messages'] if m['role'] == 'system')
+    resto = '\n\n'.join(m['content'] for m in pedido['messages'] if m['role'] != 'system')
+    cmd = list(cmd or shlex.split(os.environ.get('ARARA_CLAUDE_CMD', 'claude')))
+    cmd += ['-p', resto, '--append-system-prompt', sistema, '--output-format', 'json', '--max-turns', '1',
+            '--no-session-persistence', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--tools', '']
+    modelo = modelo or os.environ.get('ROTEIRO_ESCRITOR_MODELO', 'sonnet')
+    if modelo:
+        cmd += ['--model', modelo]
+    try:
+        r = executar(cmd, capture_output=True, text=True, timeout=tempo, cwd=tempfile.gettempdir())
+        saida = json.loads(r.stdout or '{}')
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        raise RuntimeError(f'claude indisponível: {e}') from None
+    if r.returncode != 0 or saida.get('is_error'):
+        raise RuntimeError(f"claude falhou (código {r.returncode}): {(saida.get('result') or r.stderr or '')[:200]}")
+    bruto = _json_da_resposta(saida.get('result') or '')
+    return {'choices': [{'message': {'content': json.dumps(bruto if bruto is not None else 'sem JSON',
+                                                           ensure_ascii=False)}}]}
+
+
+def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3, revisor=None, escritor=None):
     """Chama o Lumi até `tentativas` vezes; devolve (proposta, None) ou (None, (codigo, mensagem)).
 
-    Cada proposta válida passa pelo revisor. Nota abaixo de NOTA_MINIMA volta ao Lumi com o motivo; na última
-    tentativa, a melhor proposta válida segue com a nota nas ressalvas, e quem decide é o humano.
+    Cada proposta válida passa pelo revisor. Nota abaixo de NOTA_MINIMA volta ao roteirista com o motivo. Se
+    nenhuma tentativa chegar a NOTA_MINIMA, nada vai para aprovação: erro ROTEIRO_INCOERENTE (decisão do operador,
+    14/12/2026: roteiro sem sentido não deve chegar ao WhatsApp). escritor (opcional) troca o Lumi por outro
+    roteirista com a mesma interface de buscar (ex.: escrever_claude).
     """
     erro, melhor = None, None
     for _ in range(tentativas):
         try:
-            resposta = buscar(P.pedido(tarefa['context'], recursos, modelo, erro, semente=tarefa['taskId']))
+            resposta = (escritor or buscar)(P.pedido(tarefa['context'], recursos, modelo, erro, semente=tarefa['taskId']))
         except RuntimeError as e:
             return None, ('LUMI_INDISPONIVEL', str(e)[:200])
         try:
@@ -169,12 +197,13 @@ def gerar(tarefa, recursos, buscar, modelo='lumi-4b', tentativas=3, revisor=None
             melhor = prop
         erro = f"o revisor deu nota {rev['nota']} de cinco: {rev['motivo']}"
     if melhor is not None:
-        melhor['ressalvas'].append(f"Nota de coerência baixa ({melhor['revisao']['nota']}/5): {melhor['revisao']['motivo']}")
-        return melhor, None
+        return None, ('ROTEIRO_INCOERENTE', f"nota {melhor['revisao']['nota']}/5 depois de {tentativas} tentativas: "
+                                            f"{melhor['revisao']['motivo']}"[:480])
     return None, ('LUMI_RESPOSTA_INVALIDA', erro)
 
 
-def processar_uma(api, recursos, buscar, worker_id, lease, modelo='lumi-4b', agora=None, saida=print, revisor=None):
+def processar_uma(api, recursos, buscar, worker_id, lease, modelo='lumi-4b', agora=None, saida=print, revisor=None,
+                  escritor=None):
     try:
         status, tarefa = api.chamar('POST', '/api/v1/script-tasks/claim', {'workerId': worker_id, 'leaseSeconds': lease})
     except ErroApi as e:
@@ -188,14 +217,15 @@ def processar_uma(api, recursos, buscar, worker_id, lease, modelo='lumi-4b', ago
     bat = Batimento(api, tarefa, max(10, lease // 3))
     bat.start()
     try:
-        prop, erro = gerar(tarefa, recursos, buscar, modelo, revisor=revisor)
+        prop, erro = gerar(tarefa, recursos, buscar, modelo, revisor=revisor, escritor=escritor)
     finally:
         bat.parar.set()
     if bat.perdido.is_set():
         saida('Lease perdido durante a geração; nada foi enviado.')
         return 'LEASE_PERDIDO'
     if erro:
-        return _falha(api, tarefa, erro[0], erro[1], True, saida)
+        # roteiro incoerente não melhora repetindo a mesma tarefa: falha definitiva, a API avisa o operador
+        return _falha(api, tarefa, erro[0], erro[1], erro[0] != 'ROTEIRO_INCOERENTE', saida)
     momento = (agora or datetime.datetime.now(datetime.timezone.utc)).isoformat()
     pacote = P.montar_pacote(prop, tarefa, recursos, momento)
     chave = f"proposal-{tid}-{tarefa['leaseId']}"
@@ -240,7 +270,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         api = Api(a.api, os.environ.get('ARARA_API_TOKEN', ''))
-        if len(os.environ.get('LUMI_API_TOKEN', '')) < 32:
+        usa_lumi = 'lumi' in (os.environ.get('ROTEIRO_ESCRITOR', 'claude'), os.environ.get('ROTEIRO_REVISOR', 'claude'))
+        if usa_lumi and len(os.environ.get('LUMI_API_TOKEN', '')) < 32:
             raise RuntimeError('LUMI_API_TOKEN ausente ou menor que 32 caracteres')
     except RuntimeError as e:
         print(e, file=sys.stderr)
@@ -251,8 +282,12 @@ def main(argv=None):
     buscar = lambda pedido: fetch_local(pedido, timeout=timeout)  # noqa: E731
     # Revisor de coerência: Claude por padrão (o Lumi 4B aprova tudo quando revisa); ROTEIRO_REVISOR=lumi volta ao Lumi.
     revisor = revisar_claude if os.environ.get('ROTEIRO_REVISOR', 'claude') == 'claude' else None
+    # Roteirista: Claude por padrão (decisão do operador, 14/12/2026: o Lumi 4B não escreve história coerente nem com
+    # briefing e exemplo); ROTEIRO_ESCRITOR=lumi volta ao Lumi.
+    escritor = escrever_claude if os.environ.get('ROTEIRO_ESCRITOR', 'claude') == 'claude' else None
     while True:
-        resultado = processar_uma(api, recursos, buscar, a.worker_id, a.lease, modelo, revisor=revisor)
+        resultado = processar_uma(api, recursos, buscar, a.worker_id, a.lease, modelo, revisor=revisor,
+                                  escritor=escritor)
         if a.uma_vez:
             return CODIGOS_SAIDA[resultado]
         if resultado == 'SEM_TAREFA' or resultado == 'FALHA_REGISTRADA':

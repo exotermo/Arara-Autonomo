@@ -212,6 +212,13 @@ class ScriptTaskController {
             WHERE id=? RETURNING status,available_at,project_id
             """,retry?"PENDING":"FAILED",request.code(),message,id);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",row.get("project_id"),retry?"SCRIPT_TASK_RETRY_SCHEDULED":"SCRIPT_TASK_FAILED");
+        if(!retry) {   // falha definitiva: o operador fica sabendo (sem pedido de aprovação) e decide se refaz
+            String topic=db.queryForObject("SELECT topic FROM content_project WHERE id=?",String.class,row.get("project_id"));
+            ProductionController.alert(db,"script-failed:"+id,(UUID)row.get("project_id"),
+                "⚠️ Roteiro não saiu ("+request.code()+"): "+(message==null?"sem detalhe":message.length()>500?message.substring(0,500)+"…":message)
+                +"\nTema: "+(topic.length()>120?topic.substring(0,120)+"…":topic)
+                +"\nNada foi enviado para aprovação. Para tentar de novo: POST /projects/"+row.get("project_id")+"/script-redo.");
+        }
         return Map.of("taskId",id,"status",row.get("status"),"availableAt",((java.sql.Timestamp)row.get("available_at")).toInstant().toString());
     }
 

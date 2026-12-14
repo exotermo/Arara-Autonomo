@@ -208,11 +208,11 @@ class GerarTest(unittest.TestCase):
         roteirista = [p for p in pedidos if p['messages'][0]['content'] != P.REVISOR]
         self.assertIn('nota 2', roteirista[1]['messages'][-1]['content'])
 
-    def test_nota_baixa_ate_o_fim_segue_com_ressalva(self):
+    def test_nota_baixa_ate_o_fim_nao_vai_para_aprovacao(self):
         prop, erro = A.gerar(TAREFA, RECURSOS, buscador([resposta(VALIDA)], notas=(2, 3, 1)))
-        self.assertIsNone(erro)
-        self.assertEqual(prop['revisao']['nota'], 3)
-        self.assertIn('Nota de coerência baixa (3/5)', ' '.join(prop['ressalvas']))
+        self.assertIsNone(prop)
+        self.assertEqual(erro[0], 'ROTEIRO_INCOERENTE')
+        self.assertIn('nota 3/5 depois de 3 tentativas', erro[1])
 
     def test_revisor_quebrado_nao_derruba(self):
         def buscar(req):
@@ -355,3 +355,37 @@ class RevisorClaudeTest(unittest.TestCase):
         prop, erro = A.gerar(TAREFA, RECURSOS, buscador([resposta(VALIDA)]), revisor=lambda p, c: None)
         self.assertIsNone(erro)
         self.assertTrue(any('revisor' in r for r in prop['ressalvas']))
+
+
+class EscritorClaudeTest(unittest.TestCase):
+    def test_claude_escreve_com_o_mesmo_pedido_e_gerar_valida(self):
+        import subprocess
+        chamadas = []
+
+        def executar(cmd, **kw):
+            chamadas.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({'result': '```json\n' + json.dumps(VALIDA) + '\n```'}), '')
+        escritor = lambda req: A.escrever_claude(req, executar=executar, cmd=['claude'])  # noqa: E731
+        prop, erro = A.gerar(TAREFA, RECURSOS, buscador([resposta({'x': 1})]), escritor=escritor)
+        self.assertIsNone(erro)
+        self.assertEqual(prop['apelido']['apelido'], 'Tranca-Rua do Wi-Fi')
+        cmd = chamadas[0]
+        self.assertEqual(cmd[cmd.index('--append-system-prompt') + 1], P.SISTEMA)
+        self.assertIn('cabos do roteador', cmd[cmd.index('-p') + 1])
+
+    def test_claude_falhando_vira_lumi_indisponivel(self):
+        import subprocess
+        falha = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', 'sem login')  # noqa: E731
+        escritor = lambda req: A.escrever_claude(req, executar=falha, cmd=['claude'])  # noqa: E731
+        prop, erro = A.gerar(TAREFA, RECURSOS, buscador([resposta(VALIDA)]), escritor=escritor)
+        self.assertIsNone(prop)
+        self.assertEqual(erro[0], 'LUMI_INDISPONIVEL')
+
+    def test_incoerente_e_falha_definitiva_sem_proposta(self):
+        api = ApiFalsa()
+        r = A.processar_uma(api, RECURSOS, buscador([resposta(VALIDA)], notas=(2,)), 'w', 900, saida=lambda *_: None)
+        self.assertEqual(r, 'FALHA_REGISTRADA')
+        nomes = [c[0] for c in api.chamadas]
+        self.assertNotIn('proposal', nomes)
+        corpo = api.chamadas[-1][1]
+        self.assertEqual((corpo['code'], corpo['retryable']), ('ROTEIRO_INCOERENTE', False))
