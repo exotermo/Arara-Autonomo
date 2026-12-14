@@ -80,3 +80,26 @@ Marco `marco-048-youtube-api`: YouTube pela API oficial.
 - Upload resumável com retomada, thumb por `thumbnails.set` e só privado até a auditoria.
 - Testado contra um Google falso; o navegador fica só para TikTok e Kwai.
 
+Marco `marco-049-organizacao`: documentos de visão, instalação do zero e fluxo atual em Mermaid; destinos de
+publicação desligados até decisão do operador.
+
+Marco `marco-050-roteiro-v2`: roteiro com narrador e personagem (contrato 0.3).
+- O Lumi recebe um exemplo completo e a estrutura problema → tentativa → produto em uso → piada.
+- O código recusa roteiro sem as duas vozes, sem o produto citado e em cena, ou com apelido de outro tema; termos
+  ofensivos viram ressalva para o operador.
+- Um revisor Lumi dá nota de coerência; abaixo de 4 a proposta volta com o motivo.
+- A aprovação no WhatsApp mostra fala por fala, quem fala, o produto na tela e a nota.
+
+Marco `marco-051-duas-vozes`: narrador `pm_alex` e personagem `pm_santa` no Kokoro, `quem` em cada palavra, boca só
+nas falas do personagem (fechada no silêncio) e legenda em dois estilos.
+
+Marco `marco-052-animacao-3d`: animação sem atravessar o corpo e produto preso na mão.
+- `p.alvo()` empurra o alvo da mão para fora do tronco e da cabeça (`livre=True` desliga).
+- `mostrar_produto` pega o produto (Child Of no osso da mão), abre o cotovelo e aceita altura e lateral.
+- Telemetria com BVH acusa antebraço, mão ou dedos dentro do corpo (`INTERPENETRACAO`); a telemetria de rosto e
+  produto acusa produto pequeno, na boca ou fora de quadro (`PRODUTO_ILEGIVEL`). As duas reprovam no `--teste`.
+- O modelo de cena mostra o produto na fala `mostra_produto`, no plano médio, ao lado do rosto, e o mantém até o fim.
+- O `--teste` limpa os quadros antigos (sobras de outra rodada entravam na folha de conferência).
+- Testado com cena real (banheiro, figurino moletom, pacote 0.3 de duas vozes): `--teste` aprovado e folha
+  conferida quadro a quadro.
+

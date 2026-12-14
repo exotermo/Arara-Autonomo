@@ -1,4 +1,18 @@
-# Contrato Arara → esteira audiovisual (v0.2)
+# Contrato Arara → esteira audiovisual (v0.3)
+
+Mudanças da v0.3 (narrador e personagem):
+- `roteiro.beats[]` ganha `quem` (`narrador` | `personagem`), `acao` (o que o personagem faz) e `mostra_produto`
+  (1 ou 2 falas, nunca a primeira). Os `trecho` dos beats, em ordem, reproduzem `roteiro.texto_narracao`
+  (senão `FALAS_DIVERGEM`).
+- `narracao.vozes`: `{"narrador": "pm_alex", "personagem": "pm_santa"}`. Cada fala é sintetizada com a voz de quem
+  fala (só com `motor: kokoro`, senão `NARRACAO_MOTOR`); `palavras.json` marca `quem` em cada palavra.
+- `roteiro.premissa` e `produto.visual` (aparência e uso do produto, para a cena modelá-lo).
+- Boca: os visemas só se aplicam às palavras do personagem; fora delas a boca fica fechada.
+- Legenda: estilo `Fala` (narrador, como antes) e `Personagem` (caixa amarela, texto escuro, palavra falada em
+  vermelho); um bloco de legenda nunca mistura as duas vozes.
+- Novas reprovações da cena no `--teste` e na verificação: `INTERPENETRACAO` e `PRODUTO_ILEGIVEL` (tabela abaixo).
+
+Pacotes `0.1` e `0.2` continuam aceitos, com uma voz e um estilo de legenda.
 
 Mudanças da v0.2: `narracao.pausas`, `censura.bipe` (bipe parcial), `montagem.destaque_filmcraft`
 e a seção **API** (worker audiovisual consultando a API). Pacotes `0.1` continuam aceitos.
@@ -41,7 +55,7 @@ Esquema comentado: `pacote.schema.json`. Exemplo: `exemplo-pacote.json`. Caso re
 `experimentos/episodio-01-cabo-curto/pacote.json`.
 
 Campos essenciais:
-- `id`, `versao`, `versao_contrato: "0.2"` (aceita `"0.1"`)
+- `id`, `versao`, `versao_contrato: "0.3"` (aceita `"0.1"` e `"0.2"`)
 - `roteiro.texto_narracao`: o texto aprovado, exato. Palavrões só entram se estiverem aqui.
 - `visual.cena`: script Blender do episódio. Por enquanto cada episódio tem o seu, montado com a
   biblioteca `blender/estudio`. Um gerador de cena a partir de beats ainda não existe.
@@ -72,6 +86,10 @@ Regras que o validador impõe, com o código de erro de cada uma:
 | `PAUSA_INVALIDA` | Pausa com `apos` e 0 < `segundos` ≤ 5 |
 | `BIPE_MODO` / `BIPE_FAIXA` | Bipe `parcial` ou `inteiro`, com 0 ≤ `de` < `ate` ≤ 1 |
 | `MONTAGEM_DESTAQUE` | `destaque_filmcraft` é `graficos` ou `bloco` |
+| `FALAS_DIVERGEM` | (0.3) Os trechos dos beats, em ordem, formam o texto da narração |
+| `NARRACAO_MOTOR` | (0.3) Duas vozes só com o Kokoro |
+| `INTERPENETRACAO` (cena) | Antebraço, mão ou dedos não entram mais de 1,5–2,5 cm no tronco ou na cabeça (telemetria BVH a cada 2 quadros) |
+| `PRODUTO_ILEGIVEL` (cena) | Na fala com `mostra_produto`, o produto ocupa ≥ 2,5% do quadro por ≥ 1,5 s, não tapa a boca enquanto o personagem fala e não some de quadro (≥ 0,5 s) depois de mostrado |
 | `CENA_ALTERADA` (worker) | A cena tem o SHA-256 registrado na API (`visual.cena_sha256`) |
 
 ## Saída: `resultado.json`

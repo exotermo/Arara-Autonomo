@@ -177,7 +177,15 @@ def main():
     def e_teste():
         total, _ = duracao()
         qs = v.get("quadros_teste") or [max(1, round(total * k / 11)) for k in range(12)]
+        if not v.get("quadros_teste"):        # + o produto sendo mostrado (0,3 s e 1,2 s depois da âncora)
+            bts = pk["roteiro"].get("beats", [])
+            pal = json.loads(palavras_json.read_text())["palavras"]
+            for b, t in zip(bts, m_verificar.tempos_beats(bts, pal, v["atraso"])):
+                if b.get("mostra_produto") and t is not None:
+                    qs += [min(total, round((t + d) * v["fps"]) + 1) for d in (0.3, 1.2)]
+            qs = sorted(set(qs))[:18]
         pasta = saida / "teste"
+        m_montagem.limpar_quadros(pasta)      # sobras de um teste anterior entravam na folha (glob *.png)
         blender(cena, ["--palavras", str(palavras_json), "--atraso", str(v["atraso"]), "--cauda", str(v["cauda"]),
                        "--out", str(pasta), "--res", str(v["resolucao"][0]), "--samples", str(max(16, v["amostras"] // 2)),
                        "--frames", ",".join(map(str, qs))], env)
@@ -198,6 +206,22 @@ def main():
             if problemas:
                 raise m_pacote.ErroPacote("LEGENDA_COBRE_ZONA", "; ".join(problemas[:8]) +
                                           " (afaste rosto e produto da faixa da legenda, 58% a 88% da altura)")
+        if tel_teste.exists():
+            dados_tel = json.loads(tel_teste.read_text())
+            corpo, _ = m_verificar.conferir_corpo(dados_tel, v["fps"])
+            det["corpo_problemas"] = (corpo or [])[:20]
+            if corpo:
+                raise m_pacote.ErroPacote("INTERPENETRACAO", "; ".join(corpo[:8]) + (
+                    f" ({len(corpo)} quadros; a mão/braço atravessa o corpo: afaste p.alvo() do tronco e da cabeça, "
+                    "não use livre=True, e para mostrar o produto use H.mostrar_produto)"))
+            prod, det_prod = m_verificar.conferir_produto(
+                dados_tel, pk["roteiro"].get("beats", []), json.loads(palavras_json.read_text())["palavras"],
+                v["atraso"], v["fps"], v["resolucao"][0], v["resolucao"][1])
+            det["produto"] = det_prod
+            if prod:
+                raise m_pacote.ErroPacote("PRODUTO_ILEGIVEL", "; ".join(prod[:6]) + (
+                    " (na fala com mostra_produto: produto grande, de frente para a câmera, longe da boca e "
+                    "em quadro até o fim)"))
         return det
 
     def e_render():
@@ -242,7 +266,8 @@ def main():
         marcas = [b["t"] for b in pk["roteiro"].get("beats", []) if "t" in b]
         rel = m_verificar.verificar(mp4, palavras_json, ass, v["atraso"], tel if tel.exists() else None,
                                     rec if rec.exists() else None, pk["_base"], total, v["resolucao"][0],
-                                    v["resolucao"][1], v["fps"], aud["lufs"], marcas, saida / "conferencia.png")
+                                    v["resolucao"][1], v["fps"], aud["lufs"], marcas, saida / "conferencia.png",
+                                    beats=pk["roteiro"].get("beats", []))
         (saida / "relatorio.json").write_text(json.dumps(rel, ensure_ascii=False, indent=1))
         it = rel["itens"]
         ex.res["metadados"] = {"duracao_s": it["duracao"]["video_s"], "resolucao": it["video"]["resolucao"],

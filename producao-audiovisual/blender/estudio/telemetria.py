@@ -45,3 +45,107 @@ def exportar(caminho, zonas, total, passo=1):
     with open(caminho, "w") as fh:
         json.dump(saida, fh)
     print(f"TELEMETRIA {caminho}: {len(saida['quadros'])} quadros, zonas {list(zonas)}")
+
+
+# ------------------------------------------------------------------ interpenetração (braço/mão dentro do corpo)
+
+
+PROFUNDIDADE = 0.015  # m: vértice da mão mais fundo que isso dentro do corpo = atravessou (encostar não conta)
+PROFUNDIDADE_MANGA = 0.025  # m: só o antebraço da manga conta (o braço encosta e afunda na lateral no descanso)
+
+
+def _malha_mundo(ob, dg):
+    ev = ob.evaluated_get(dg)
+    me = ev.to_mesh()
+    mw = ev.matrix_world
+    verts = [mw @ v.co for v in me.vertices]
+    polys = [tuple(p.vertices) for p in me.polygons]
+    ev.to_mesh_clear()
+    return verts, polys
+
+
+def _arvore(ob, dg):
+    from mathutils.bvhtree import BVHTree
+    verts, polys = _malha_mundo(ob, dg)
+    return BVHTree.FromPolygons(verts, polys) if polys else None
+
+
+def _dentro(arvore, v, prof):
+    achado = arvore.find_nearest(v, 0.25)
+    if achado is None or achado[0] is None:
+        return False
+    loc_, normal, _, _ = achado
+    return (v - loc_).dot(normal) < -prof
+
+
+def _seg(v, a, b):
+    """(distância de v ao segmento ab, parâmetro t em [0, 1])."""
+    ab = b - a
+    t = max(0.0, min(1.0, (v - a).dot(ab) / max(ab.length_squared, 1e-9)))
+    return (v - (a + ab * t)).length, t
+
+
+def _antebraco(p, lado, verts):
+    """Vértices da manga que pertencem ao antebraço (mais perto do segmento cotovelo-pulso que do braço,
+    passado o cotovelo). O braço colado na lateral do tronco é pose normal e não aparece."""
+    mw = p.rig.matrix_world
+    ombro = mw @ p.rig.pose.bones[f"braco_{lado}"].head
+    cotovelo = mw @ p.rig.pose.bones[f"ante_{lado}"].head
+    pulso = mw @ p.rig.pose.bones[f"ante_{lado}"].tail
+    out = []
+    for v in verts:
+        d_braco, _ = _seg(v, ombro, cotovelo)
+        d_ante, t = _seg(v, cotovelo, pulso)
+        if d_ante < d_braco and t > 0.15:
+            out.append(v)
+    return out
+
+
+def _membros(p):
+    """{lado: [objetos]} do braço (manga, palma, dedos) e corpo [(nome, obj)] (moletom e crânio)."""
+    nomes = {o.name: o for o in p.raiz.children_recursive if o.type == "MESH"}
+    membros = {}
+    for lado in ("e", "d"):
+        membros[lado] = [o for n, o in nomes.items()
+                         if n.split(".")[0] in (f"manga_{lado}", f"palma_{lado}")
+                         or n.startswith((f"dedo_{lado}_", f"polegar_{lado}_", f"no_dedo_{lado}_"))]
+    corpo = [(n, nomes[n]) for n in ("moletom", "cranio") if n in nomes] or [("tronco", p.tronco), ("cranio", p.cranio)]
+    return membros, corpo
+
+
+def interpenetracao(personagens, total, passo=2, prof=PROFUNDIDADE):
+    """Lista de {quadro, membro, corpo, vertices}: vértices do antebraço/mão mais fundo que o limite dentro do tronco
+    ou da cabeça. Da manga só conta o antebraço (o braço nasce no ombro e encosta na lateral)."""
+    sc = bpy.context.scene
+    achados = []
+    for p in personagens:
+        membros, corpo = _membros(p)
+        for f in range(1, total + 1, passo):
+            sc.frame_set(f)
+            dg = bpy.context.evaluated_depsgraph_get()
+            arvores = [(n, _arvore(o, dg)) for n, o in corpo]
+            for lado, objs in membros.items():
+                for o in objs:
+                    verts, _ = _malha_mundo(o, dg)
+                    if o.name.startswith("manga"):
+                        verts = _antebraco(p, lado, verts)
+                    lim = max(prof, PROFUNDIDADE_MANGA) if o.name.startswith("manga") else prof
+                    for n, a in arvores:
+                        if a is None:
+                            continue
+                        k = sum(1 for v in verts if _dentro(a, v, lim))
+                        if k:
+                            achados.append({"quadro": f, "membro": o.name, "corpo": n, "vertices": k})
+    return achados
+
+
+def exportar_com_corpo(caminho, zonas, total, personagens, passo=1, passo_corpo=2):
+    """exportar() + "interpenetracao" no mesmo JSON (a esteira reprova com INTERPENETRACAO)."""
+    exportar(caminho, zonas, total, passo)
+    with open(caminho) as fh:
+        dados = json.load(fh)
+    dados["interpenetracao"] = interpenetracao(personagens, total, passo_corpo)
+    dados["passo_corpo"] = passo_corpo
+    with open(caminho, "w") as fh:
+        json.dump(dados, fh)
+    print(f"INTERPENETRACAO {len(dados['interpenetracao'])} contatos")

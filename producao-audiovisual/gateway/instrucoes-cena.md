@@ -24,23 +24,40 @@ pelo operador pelo WhatsApp. O texto da narração, o apelido e o cenário **nã
 
 ## O que fazer
 
-1. Leia os beats em `pacote.json`: cada um tem `ancora` (palavra falada), `trecho` e `descricao`.
+1. Leia os beats em `pacote.json`: cada um tem `ancora` (palavra falada), `trecho` e `descricao`; no contrato 0.3
+   também `quem` (narrador ou personagem), `acao` (o que o personagem faz: **anime isso**, não uma reação genérica)
+   e `mostra_produto`. `produto.visual` diz como o produto parece e como se usa.
 2. Ajuste `cenario.json` só se precisar (ex.: um objeto do acervo ligado ao produto, em `objetos`). Use só ativos que
    existem no catálogo; objeto novo de verdade, faça com primitivas em `cena.py`.
 3. Em `cena.py`, troque as reações genéricas por ações que contem o trecho de cada beat, usando a biblioteca:
    `reacoes` (susto, facepalm, sei_la, comemorar, raiva, cochilar, desmaiar, olhar_camera), `maos`
    (mostrar_produto, apontar_para, pegar, soltar, segurar), `locomocao` (andar, virar, sentar, levantar, deitar).
    Tempos sempre por palavra: `T.W("palavra")` (use a função `instante` do modelo, que tolera palavra não encontrada).
-4. Represente o produto de forma genérica (forma e cor coerentes com o nome), sem marca nem logotipo.
+4. Modele o produto segundo `produto.visual` (forma, cor, tamanho e uso), sem marca nem logotipo. Ele precisa ser
+   reconhecível no tamanho em que aparece: um rolo de fita organizadora tem braçadeiras e cabos presos, não é um
+   cilindro branco (lê como papel higiênico).
+4b. Continuidade: **um cenário por episódio**; cortes só entre planos desse cenário (`cam.plano`). O produto aparece
+   na fala com `mostra_produto` via `H.mostrar_produto` (ele pega o produto 0,5 s antes e o produto fica **preso na
+   mão**) e não sai de quadro depois. Para tremer ou balançar, anime só `p.alvo()`; nunca mova o produto sozinho.
+   Ele precisa estar ao alcance da mão (até 0,6 m do ombro) nesse instante.
+4c. Corpo: a mão nunca entra no tronco nem na cabeça (`p.alvo` já empurra o alvo para fora; não use `livre=True`).
+   A boca só mexe nas falas do personagem (a esteira faz isso sozinha); expressões de boca aberta ficam limitadas
+   fora delas.
 5. Tom da série: cartoon exagerado e caótico, tremor de câmera (`cam.tremor`) só em impacto ou susto, cortes secos,
    `olhar_camera` uma vez. O rosto nunca na faixa da legenda (base a 80% da altura): prefira `geral`/`medio`.
 6. `base.vida(p)` por último. Mantenha `render.configurar`, a telemetria (rosto e produto) e `render.executar`.
 7. Rode `python3 producao-audiovisual/esteira/executar.py <pasta>/pacote.json --teste` e **olhe** a
-   `folha_teste.png` indicada no pedido: boneco dentro do quadro, sem atravessar móveis, produto visível no
-   destaque. Corrija e repita se precisar (cada teste leva ~40 s).
+   `folha_teste.png` indicada no pedido: boneco dentro do quadro, sem atravessar móveis nem o próprio corpo,
+   mão presa no produto, produto reconhecível no destaque. Os quadros da folha incluem as falas com
+   `mostra_produto` e os gestos: confira cada um antes de entregar. Corrija e repita se precisar (cada teste leva ~40 s).
 
 ## Reprovações
 
+- `INTERPENETRACAO`: braço, mão ou dedos atravessam o tronco ou a cabeça (a mensagem traz os quadros). Afaste os
+  alvos, abra o cotovelo (`p.polo`) ou troque a ação.
+- `PRODUTO_ILEGIVEL`: na fala com `mostra_produto` o produto ficou pequeno (menos de 2,5% do quadro por 1,5 s), tapou
+  a boca enquanto o personagem fala ou saiu de quadro depois de mostrado. Use o plano `medio` nesse trecho e
+  `H.mostrar_produto`.
 - O `--teste` reprova com `LEGENDA_COBRE_ZONA` quando a legenda (faixa de 58% a 88% da altura) cobre o rosto ou o
   produto. Mantenha o produto acima do peito ou longe do centro inferior nos planos `medio`/`close`, ou use o `geral`.
 - `falha_anterior.md` (se existir) traz o motivo da tentativa ou da produção anterior: corrija antes de qualquer outra

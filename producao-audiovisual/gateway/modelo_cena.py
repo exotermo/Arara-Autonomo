@@ -87,25 +87,33 @@ reacoes = [R.susto, R.sei_la, R.facepalm, R.comemorar]
 livre = 0.15                                   # instante a partir do qual o boneco está livre
 planos = ["geral", "medio"]                     # o "close" dos presets fica colado no rosto: só para gag
 cam.plano(0, "geral", corte=False)
+# Contrato 0.3: a fala com mostra_produto é onde o produto aparece (só a primeira; depois ele fica na mão).
+# Pacotes antigos (sem o campo) mostram no penúltimo beat.
+i_produto = next((i for i, b in enumerate(beats) if b.get("mostra_produto")), max(0, len(beats) - 2))
+mostrado = False
 for i, beat in enumerate(beats):
     t = max(livre, instante(beat.get("ancora", ""), fim_fala * i / n))
-    if i > 0:
-        nome_plano = planos[i % len(planos)]
+    if i > 0 or i == i_produto:
+        # o produto é mostrado no "medio" (no "geral" ele fica minúsculo: PRODUTO_ILEGIVEL) e o plano segue
+        # "medio" até o fim, para o produto não sair de quadro
+        nome_plano = "medio" if i >= i_produto else planos[i % len(planos)]
         if nome_plano in SPEC["planos"]:
             cam.plano(max(0.05, t - 0.1), nome_plano)
-    if i == len(beats) - 1:                    # fim: quebra da quarta parede
-        livre = R.olhar_camera(p, t, cam_pos) + 0.1
-    elif i == len(beats) - 2:                  # produto em destaque, com luz própria
-        H.mostrar_produto(p, produto, t, cam_pos)   # devolve a posição do produto, não um instante
-        livre = t + 0.9
-        parado(p, livre)
-        livre += 0.3
+    if i == i_produto and not mostrado:        # produto em destaque, preso na mão e com luz própria
+        # pega o produto 0,5 s antes; ao lado do rosto (fora da legenda e longe da boca); devolve a posição
+        H.mostrar_produto(p, produto, t, cam_pos, altura=1.3, lateral=0.2)
+        mostrado = True
+        livre = t + 1.2                         # o braço fica erguido com o produto até o fim (sem parado())
         spot = luz("luz_produto", "SPOT", 0, (1.0, 0.95, 0.85), PRODUTO0 + Vector((0.3, -0.5, 0.7)), PRODUTO0, 0.05)
         spot.data.spot_size = math.radians(35)
         for s, e in ((0, 0), (t - 0.04, 0), (t, 80), (livre, 80), (livre + 0.04, 0)):
             spot.data.energy = e
             spot.data.keyframe_insert("energy", frame=T.F(max(0, s)))
         base.interpolacao(spot.data, "CONSTANT")
+    elif i == len(beats) - 1:                  # fim: quebra da quarta parede (o produto continua na mão)
+        livre = R.olhar_camera(p, t, cam_pos) + 0.1
+    elif mostrado:                             # depois de mostrado, só reações de cabeça (o produto segue erguido)
+        livre = R.olhar_camera(p, t, cam_pos, expressao="sorriso") + 0.1
     else:
         livre = reacoes[i % len(reacoes)](p, t) + 0.1
     if i == 0:                                  # tremor no primeiro susto (tom caótico)
@@ -117,5 +125,6 @@ vida.vida(p)                                    # fala, piscadas, respiração: 
 sc.frame_set(1)
 render.configurar(args, T.total)
 if args.telemetria:
-    telemetria.exportar(args.telemetria, {"rosto": p.objetos_rosto(), "produto": [produto]}, T.total)
+    # rosto e produto (legenda e PRODUTO_ILEGIVEL) + braço dentro do corpo (INTERPENETRACAO)
+    telemetria.exportar_com_corpo(args.telemetria, {"rosto": p.objetos_rosto(), "produto": [produto]}, T.total, [p])
 render.executar(args, T.total)

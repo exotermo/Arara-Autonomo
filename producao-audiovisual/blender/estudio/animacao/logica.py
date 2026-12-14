@@ -230,3 +230,36 @@ def trechos_de_fala(palavras, atraso, folga=0.15):
         else:
             trechos.append([a, b])
     return trechos
+
+
+# ------------------------------------------------------------------ corpo como obstáculo da mão
+# Elipsoides no espaço da raiz (medidas de personagem.py: quadril em z=0,74; moletom (0,205; 0,145; 0,29)
+# centrado 0,25 acima; crânio (0,2; 0,185; 0,205) centrado 0,73 acima do quadril). A folga cobre a palma
+# e os dedos (o alvo é o pulso; a mão se estende ~10 cm além dele). Frente do personagem = -Y.
+CORPO = (
+    ("tronco", (0.0, 0.0, 0.99), (0.205, 0.145, 0.29), 0.10),   # o alvo é o pulso: a mão e os dedos vão além
+    ("cabeca", (0.0, 0.0, 1.47), (0.20, 0.185, 0.205), 0.07),
+)
+CRUZAR_MAX = 0.06     # m: quanto a mão pode passar da linha do meio perto do corpo (cotovelo não entra no peito)
+PERTO_DO_CORPO = 0.30  # m à frente do peito: além disso, cruzar o braço não leva o cotovelo para dentro
+
+
+def afastar_do_corpo(lado, x, y, z):
+    """Leva o alvo da mão para fora do tronco e da cabeça (e limita cruzar o peito com o braço colado).
+
+    Devolve (x, y, z, ajustado). Um ponto dentro de um elipsoide (com folga) vai para a superfície da frente
+    (ou de trás, se já estava atrás do centro), mantendo x e z: a mão encosta, não atravessa."""
+    s = 1 if lado == "d" else -1
+    ajustado = False
+    if -y < PERTO_DO_CORPO and x * s < -CRUZAR_MAX:
+        x, ajustado = -CRUZAR_MAX * s, True
+    for _nome, (cx, cy, cz), (a, b, c), folga in CORPO:
+        a, b, c = a + folga, b + folga, c + folga
+        u = ((x - cx) / a) ** 2 + ((z - cz) / c) ** 2
+        if u >= 1.0:
+            continue
+        lim = b * math.sqrt(1.0 - u)
+        if abs(y - cy) < lim:
+            y = cy + (lim if y > cy else -lim)
+            ajustado = True
+    return x, y, z, ajustado

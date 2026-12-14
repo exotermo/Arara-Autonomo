@@ -78,6 +78,112 @@ def intersecao(a, b):
     return max(0, x1 - x0) * max(0, y1 - y0)
 
 
+# ------------------------------------------------------------------ corpo e produto (telemetria da cena)
+MIN_VERTICES = 8          # vértices da mão/braço dentro do corpo num quadro para contar como atravessou
+AREA_PRODUTO = 0.025      # fração do quadro que a caixa do produto precisa ocupar quando ele é mostrado
+TEMPO_PRODUTO = 1.5       # s com o produto visível e grande o bastante depois de mostrado
+JANELA_PRODUTO = 4.0      # s depois da fala que mostra o produto
+SUMICO_PRODUTO = 0.5      # s seguidos fora de quadro depois de mostrado = saiu de cena
+
+
+def conferir_corpo(tel, fps=24):
+    """INTERPENETRACAO: braço ou mão dentro do tronco/cabeça (telemetria["interpenetracao"]).
+    Devolve (problemas, quadros) ou (None, []) quando a cena não exportou a checagem."""
+    if not tel or "interpenetracao" not in tel:
+        return None, []
+    por_quadro = {}
+    for x in tel["interpenetracao"]:
+        if x.get("vertices", x.get("faces", 0)) >= MIN_VERTICES:
+            por_quadro.setdefault(x["quadro"], []).append(x)
+    problemas = []
+    for q in sorted(por_quadro):
+        pior = max(por_quadro[q], key=lambda x: x.get("vertices", 0))
+        problemas.append(f"{(q - 1) / fps:.2f}s (quadro {q}): {pior['membro']} dentro de {pior['corpo']}")
+    return problemas, sorted(por_quadro)
+
+
+def _norm(w):
+    return w.strip(".,!?…;:\"'()").lower()
+
+
+def tempos_beats(beats, palavras, atraso):
+    """Instante (s, no vídeo) da âncora de cada beat, em ordem (a mesma palavra pode repetir)."""
+    out, k = [], 0
+    for b in beats:
+        alvo = _norm(b.get("ancora", ""))
+        t = None
+        for j in range(k, len(palavras)):
+            if _norm(palavras[j]["palavra"]) == alvo:
+                t, k = palavras[j]["inicio"] + atraso, j + 1
+                break
+        out.append(t)
+    return out
+
+
+def _boca(rosto):
+    x0, y0, x1, y1 = rosto
+    w, h = x1 - x0, y1 - y0
+    return [x0 + 0.3 * w, y0 + 0.6 * h, x1 - 0.3 * w, y0 + 0.92 * h]
+
+
+def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1280):
+    """PRODUTO_ILEGIVEL: nas falas com mostra_produto o produto precisa aparecer grande o bastante por
+    TEMPO_PRODUTO s, não pode tapar a boca enquanto o personagem fala e não sai de quadro depois de mostrado.
+    Devolve (problemas, detalhes) ou (None, {}) sem telemetria ou sem fala que mostre o produto."""
+    if not tel:
+        return None, {}
+    ts = [t for b, t in zip(beats, tempos_beats(beats, palavras, atraso)) if b.get("mostra_produto")]
+    if not ts:
+        return None, {}
+    quadros = tel["quadros"]
+    total = max(int(q) for q in quadros)
+    area_min = AREA_PRODUTO * largura * altura
+    problemas, det = [], {"mostra_em": [round(t, 2) for t in ts if t is not None]}
+
+    def caixa(q, zona):
+        return (quadros.get(str(q)) or {}).get(zona)
+
+    for t in ts:
+        if t is None:
+            problemas.append("âncora da fala que mostra o produto não está na narração")
+            continue
+        q0, q1 = int(t * fps) + 1, min(total, int((t + JANELA_PRODUTO) * fps) + 1)
+        bons = sum(1 for q in range(q0, q1 + 1)
+                   if (c := caixa(q, "produto")) and (c[2] - c[0]) * (c[3] - c[1]) >= area_min)
+        det.setdefault("segundos_legivel", []).append(round(bons / fps, 2))
+        if bons < TEMPO_PRODUTO * fps:
+            problemas.append(f"{t:.2f}s: produto visível e grande por só {bons / fps:.1f}s "
+                             f"(mínimo {TEMPO_PRODUTO}s ocupando {AREA_PRODUTO:.0%} do quadro)")
+    falando = [(w["inicio"] + atraso, w["fim"] + atraso) for w in palavras if w.get("quem", "personagem") != "narrador"]
+    tapadas = set()
+    for a, b in falando:
+        for q in range(int(a * fps) + 1, int(b * fps) + 2):
+            r, c = caixa(q, "rosto"), caixa(q, "produto")
+            if r and c:
+                bo = _boca(r)
+                if intersecao(bo, c) > 0.5 * (bo[2] - bo[0]) * (bo[3] - bo[1]):
+                    tapadas.add(q)
+    if tapadas:
+        q = min(tapadas)
+        problemas.append(f"{(q - 1) / fps:.2f}s: produto tapa a boca enquanto o personagem fala "
+                         f"({len(tapadas)} quadros)")
+    primeiro = min(t for t in ts if t is not None) if any(t is not None for t in ts) else None
+    if primeiro is not None:
+        seguidos, pior, inicio = 0, (0, None), None
+        for q in range(int((primeiro + 0.5) * fps) + 1, total + 1):
+            if caixa(q, "produto") is None:
+                seguidos += 1
+                inicio = inicio or q
+                if seguidos > pior[0]:
+                    pior = (seguidos, inicio)
+            else:
+                seguidos, inicio = 0, None
+        if pior[0] >= SUMICO_PRODUTO * fps:
+            problemas.append(f"{(pior[1] - 1) / fps:.2f}s: produto sai de quadro por {pior[0] / fps:.1f}s depois de "
+                             f"mostrado")
+    return problemas, det
+
+
 def folha(video, tempos, saida, W):
     """Conferência visual: quadros do MP4 final (com legenda) lado a lado, com o tempo."""
     filtros, entradas = [], []
@@ -159,7 +265,7 @@ def conferir_legendas(ass, tel, largura=720, altura=1280, fps=24, faixa_segura=(
 
 def verificar(video, palavras, ass, atraso=0.35, telemetria=None, recursos=None, pasta=None, quadros=None,
               largura=720, altura=1280, fps=24, lufs_alvo=-16.0, marcas=(), folha_saida=None,
-              faixa_segura=(0.58, 0.88), margem_x=0.04):
+              faixa_segura=(0.58, 0.88), margem_x=0.04, beats=None):
     rel = {"arquivo": str(video), "itens": {}}
     it = rel["itens"]
     info = ffprobe(video)
@@ -202,6 +308,14 @@ def verificar(video, palavras, ass, atraso=0.35, telemetria=None, recursos=None,
     unicos, caixas = conferir_legendas(ass, tel, largura, altura, fps, faixa_segura, margem_x)
     it["legendas"] = {"ok": not unicos, "eventos": len(evs), "blocos_medidos": len(caixas), "problemas": unicos[:30],
                       "faixa_segura": faixa_segura, "zonas_protegidas": bool(tel), "caixas": caixas}
+    prob_corpo, q_corpo = conferir_corpo(tel, fps)
+    it["corpo"] = {"ok": None if prob_corpo is None else not prob_corpo, "problemas": (prob_corpo or [])[:30],
+                   "quadros": q_corpo[:200]}
+    if beats is not None:
+        pal = json.loads(Path(palavras).read_text())["palavras"]
+        prob_prod, det_prod = conferir_produto(tel, beats, pal, atraso, fps, largura, altura)
+        it["produto"] = {"ok": None if prob_prod is None else not prob_prod, "problemas": (prob_prod or [])[:30],
+                         **det_prod}
     if recursos and pasta:
         it["direitos"] = direitos(recursos, pasta)
     else:

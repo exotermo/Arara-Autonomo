@@ -54,6 +54,31 @@ O caminho `visual.cena` é reservado pelo código: `experimentos/roteiros/<taref
 
 O tema, o nome do produto e os títulos das fontes vão ao Lumi como dados, dentro de um JSON, com a instrução de ignorar ordens contidas neles. As URLs não são mostradas ao modelo.
 
+### Formato v2: narrador e personagem (marco 050, contrato 0.3)
+
+O Lumi passa a escrever **falas com quem fala**, em vez de um texto de voz única:
+
+```json
+{"titulo", "premissa", "apelido", "cenario", "produto_visual",
+ "falas": [{"quem": "narrador|personagem", "texto": "...", "acao": "o que ele faz", "mostra_produto": false}],
+ "referencias", "afirmacoes", "censura", "ressalvas"}
+```
+
+- **Narrador** comenta em terceira pessoa (voz `pm_alex`). **Personagem** fala curto, em primeira pessoa, até 90
+  caracteres (voz `pm_santa`).
+- Estrutura: o problema aparece → tentativa desastrada → o produto aparece e resolve (`mostra_produto`) → piada final.
+- O prompt traz um exemplo completo (few-shot). Para um modelo de 4B, é a alavanca mais forte.
+- Recusado pelo código: sem as duas vozes ou com menos de 4 falas; `mostra_produto` fora de 1–2 falas ou na primeira;
+  apelido com `tema` que não tem a ver com o produto ou o tema; o nome do produto (núcleo) ausente das falas;
+  `premissa` ou `produto_visual` vazios.
+- Termos raciais ou ofensivos (ex.: "negão", "macaco", "viado") **não são recusados**: viram ressalva para o operador
+  decidir, porque podem derrubar o vídeo ou a monetização.
+- **Revisor**: uma segunda chamada ao Lumi dá nota de 1 a 5 para a coerência (apelido, produto resolvendo o problema,
+  piada). Abaixo de 4, a proposta volta ao Lumi com o motivo (até 3 tentativas); na última, a melhor segue com a
+  ressalva "Nota de coerência baixa". Revisor quebrado vira ressalva, não falha.
+- A mensagem de aprovação no WhatsApp mostra a premissa, cada fala com 🎙️ Narrador ou 🗣️ Personagem, o
+  `[mostra o produto]`, o produto na tela e a nota do revisor.
+
 ### Regras recusadas pelo validador
 
 O validador recusa o texto, o que leva a uma nova tentativa, em qualquer destes casos:

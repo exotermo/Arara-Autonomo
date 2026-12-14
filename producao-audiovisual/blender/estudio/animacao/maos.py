@@ -166,9 +166,6 @@ def apontar_para(p, lado, seg, ponto, alcance=0.44):
     return alvo_mundo
 
 
-@acao("mostrar_produto", "maos", "Segura o produto diante do peito com a frente (-Y do objeto) virada para a câmera.",
-      None, {"obj": "objeto (raiz do produto)", "seg": "s", "camera": "posição (mundo)", "lado": "d",
-             "distancia": 0.34})
 def _meio_z(obj):
     """Meia altura do objeto (com os filhos) no espaço dele: o ativo tem origem na base."""
     inv = obj.matrix_world.inverted()
@@ -177,33 +174,94 @@ def _meio_z(obj):
     return (min(zs) + max(zs)) / 2 if zs else 0.0
 
 
-def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.34, altura=1.12):
-    """O objeto é posicionado no MUNDO (sem pai) e a mão vai até a borda dele. A pose atual do
-    objeto é chaveada 8 quadros antes (ele sai de onde estava, sem 'vazar' para trás)."""
-    fr0 = p.t.F(seg) - 8
-    _avaliar(p, p.t.S(fr0))
-    obj.keyframe_insert("location", frame=fr0)
-    obj.keyframe_insert("rotation_euler", frame=fr0)
+def _centro_mundo(obj):
+    pts = [o.matrix_world @ Vector(c) for o in [obj, *obj.children_recursive] if o.type == "MESH" for c in o.bound_box]
+    return sum(pts, Vector()) / len(pts) if pts else obj.matrix_world.translation.copy()
+
+
+def _pegada(obj, lado, fr):
+    """Constraint de pegar ativa nesse quadro (influência 1), ou None."""
+    for c in reversed([c for c in obj.constraints if c.type == "CHILD_OF" and c.name.startswith(f"pegar_{lado}_")]):
+        if int(c.name.rsplit("_", 1)[1]) <= fr:
+            ad = obj.animation_data
+            fc = next((f for f in fcurves_de(ad.action) if f.data_path == f'constraints["{c.name}"].influence'), None) \
+                if ad and ad.action else None
+            if fc is None or fc.evaluate(fr) > 0.5:
+                return c
+            return None
+    return None
+
+
+def fcurves_de(action):
+    from ..base import fcurves
+    return fcurves(action)
+
+
+POLO_APRESENTAR = {"d": (0.75, 0.25, 0.0), "e": (-0.75, 0.25, 0.0)}   # espaço do quadril
+ALCANCE = 0.62   # m do ombro até onde a mão chega sem esticar o braço de forma estranha
+
+
+@acao("mostrar_produto", "maos", "Pega o produto (se ainda não estiver na mão) e o apresenta diante do peito, preso à "
+      "mão, com a frente (-Y do objeto) virada para a câmera.", None,
+      {"obj": "objeto (raiz do produto)", "seg": "s", "camera": "posição (mundo)", "lado": "d",
+       "distancia": 0.42, "altura": 1.12, "lateral": 0.0, "antecedencia": 0.5})
+def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.42, altura=1.12, antecedencia=0.5, lateral=0.0):
+    """O produto fica PRESO na mão (Child Of): a mão e ele nunca se separam.
+
+    Se o produto ainda não está na mão, a mão vai até ele `antecedencia` segundos antes, pega e traz até o peito;
+    o produto precisa estar ao alcance (ValueError se não: aproxime o personagem ou chame pegar() antes).
+    altura (m, na raiz) e lateral (m para o lado da mão) tiram o produto da faixa da legenda e de cima da boca:
+    no plano médio, altura≈1,3 e lateral≈0,2 deixam o produto ao lado do rosto.
+    Depois de apresentar, para tremer ou balançar, anime só p.alvo(): o produto acompanha. Não chame
+    mostrar_produto de novo a cada poucos quadros."""
+    T = p.t
+    fr = T.F(seg)
+    inv_raiz = lambda: p.raiz.matrix_world.inverted()  # noqa: E731
+    c = _pegada(obj, lado, fr)
+    if c is None:
+        t_pega = seg - antecedencia
+        _avaliar(p, t_pega)
+        ponto = _centro_mundo(obj)
+        ombro = p.rig.matrix_world @ p.rig.pose.bones[f"braco_{lado}"].head
+        if (ponto - ombro).length > ALCANCE:
+            raise ValueError(f"mostrar_produto: {obj.name} está a {(ponto - ombro).length:.2f} m do ombro em "
+                             f"{t_pega:.2f}s (alcance {ALCANCE} m); aproxime o personagem ou use pegar() antes")
+        p.alvo(lado, t_pega, *(inv_raiz() @ ponto))
+        p.gesto(lado, t_pega, "agarrar")
+        c = pegar(p, obj, lado, t_pega)
+    # pose de apresentação: diante do peito, virado para a câmera
     _avaliar(p, seg)
     peito = p.raiz.matrix_world @ Vector((0, 0, altura))
     para_cam = (Vector(camera) - peito)
     para_cam.z *= 0.3
     para_cam.normalize()
     pos = peito + para_cam * distancia
+    s = 1 if lado == "d" else -1
+    if lateral:
+        de_lado = Vector((-para_cam.y, para_cam.x, 0)).normalized()     # direita do personagem, vista da câmera
+        pos = pos - de_lado * (lateral * s)
     y = -(Vector(camera) - pos).normalized()
     z = Vector((0, 0, 1))
     z = (z - y * z.dot(y)).normalized()
     x = y.cross(z)
-    fr = p.t.F(seg)
     rot = Matrix((x, y, z)).transposed()
-    obj.location = pos - rot @ Vector((0, 0, _meio_z(obj)))     # o MEIO do objeto fica diante do peito
-    obj.rotation_euler = rot.to_euler("XYZ")
+    borda = pos + x * (0.07 * s) - z * 0.03
+    p.alvo(lado, seg, *(inv_raiz() @ borda))
+    polo = p.polos[lado]
+    _avaliar(p, seg - antecedencia)
+    polo.keyframe_insert("location", frame=T.F(seg - antecedencia))   # até aqui o cotovelo segue como estava
+    _avaliar(p, seg)
+    p.polo(lado, seg, *POLO_APRESENTAR[lado])      # cotovelo para fora: não afunda na lateral do tronco
+    p.mira(lado, seg, 1.0, inv_raiz() @ (pos + z * 0.4))
+    p.gesto(lado, seg, "agarrar")
+    # com a mão já no lugar, corrige a base do objeto DENTRO da pegada para ele ficar de frente para a câmera
+    _avaliar(p, seg)
+    desejada = Matrix.Translation(pos - rot @ Vector((0, 0, _meio_z(obj)))) @ rot.to_4x4()
+    osso = p.rig.matrix_world @ p.rig.pose.bones[c.subtarget].matrix
+    base = (osso @ c.inverse_matrix).inverted() @ desejada
+    loc_, rot_, _ = base.decompose()
+    obj.location = loc_
+    obj.rotation_euler = rot_.to_euler("XYZ", obj.rotation_euler)
     obj.keyframe_insert("location", frame=fr)
     obj.keyframe_insert("rotation_euler", frame=fr)
-    inv = p.raiz.matrix_world.inverted()
-    s = 1 if lado == "d" else -1
-    borda = pos + x * (0.07 * s) - z * 0.03
-    p.alvo(lado, seg, *(inv @ borda))
-    p.mira(lado, seg, 1.0, inv @ (pos + z * 0.4))
-    p.gesto(lado, seg, "agarrar")
     return pos

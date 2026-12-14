@@ -445,7 +445,14 @@ class Personagem:
                 loc(g, a + 8, 0.34 * s, -0.12, 0.3)
                 scl(g, a + 9, 0.001)
 
-    def alvo(self, lado, seg, x, y, z):
+    def alvo(self, lado, seg, x, y, z, livre=False):
+        """Alvo da mão no espaço da raiz. Por padrão a mão não entra no tronco nem na cabeça (ela encosta na
+        superfície): sem isso o IK leva o braço para dentro do moletom. livre=True desliga (caso raro)."""
+        if not livre:
+            from .animacao import logica
+            x, y, z, ajustado = logica.afastar_do_corpo(lado, x, y, z)
+            if ajustado:
+                self.ajustes_mao = getattr(self, "ajustes_mao", 0) + 1
         loc(self.alvos[lado], self.F(seg), x, y, z)
 
     def polo(self, lado, seg, x, y, z):

@@ -11,9 +11,9 @@ O Arara pesquisa tendências de compra, escolhe um produto afiliado e produz um 
 |---|---|---|---|
 | Pesquisa (YouTube, Trends, Lumi) | ✅ pronto, disparo manual | sim | agenda automática e cotas |
 | Produto e link afiliado Shopee | 🟡 conector pronto | só em formulário fictício | conta de afiliado aprovada e conversão real |
-| Roteiro (Lumi 4B) | 🔴 **refazer** | sim; saiu incoerente | **marco 050:** formato v2 com narrador e personagem, exemplo no prompt, revisor e validação de coerência |
-| Vozes e legendas | 🟡 uma voz e um estilo | sim | **marco 051:** duas vozes (narrador e personagem), boca só nas falas do personagem, dois estilos de legenda |
-| Cena 3D (Claude + Blender) | 🔴 **consertar** | sim; braço atravessa o corpo, mão solta, boca estranha | **marco 052:** produto preso na mão, limites de articulação, checagem automática de interpenetração e de produto legível |
+| Roteiro (Lumi 4B) | 🟡 formato v2 pronto (marco 050) | testes com Lumi simulado; o piloto antigo saiu incoerente | gerar um roteiro v2 real com o Lumi e você aprovar no WhatsApp |
+| Vozes e legendas | 🟢 duas vozes e dois estilos (marco 051) | Kokoro real e legenda renderizada | conferir num episódio real |
+| Cena 3D (Claude + Blender) | 🟡 consertada (marco 052) | `--teste` em cena real aprovado e conferido quadro a quadro | episódio real pelo gateway; produto modelado segundo `produto.visual`; limites de rotação no ombro e no cotovelo ficaram de fora |
 | Montagem e verificação | ✅ pronto | sim | incluir as checagens novas do 052 |
 | Prévia, aprovação e vídeo final no WhatsApp | ✅ pronto | sim | — |
 | Kit (quadros, textos, thumbs) | ✅ pronto | sim | refazer com o roteiro v2 |

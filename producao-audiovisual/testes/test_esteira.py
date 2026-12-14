@@ -302,3 +302,50 @@ class Musica(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import verificar  # noqa: E402
+
+
+class CorpoEProduto(unittest.TestCase):
+    def tel(self, n=96, produto=(300, 300, 460, 520), rosto=(260, 100, 460, 300), sem_produto=()):
+        q = {str(f): {"rosto": list(rosto), "produto": None if f in sem_produto else list(produto)} for f in range(1, n + 1)}
+        return {"largura": 720, "altura": 1280, "quadros": q}
+
+    def test_interpenetracao(self):
+        self.assertEqual(verificar.conferir_corpo({"quadros": {}}, 24), (None, []))
+        tel = {"quadros": {}, "interpenetracao": [{"quadro": 9, "membro": "palma_e", "corpo": "moletom", "vertices": 250},
+                                                  {"quadro": 11, "membro": "manga_e", "corpo": "moletom", "vertices": 2}]}
+        prob, quadros = verificar.conferir_corpo(tel, 24)
+        self.assertEqual(quadros, [9])
+        self.assertIn("palma_e dentro de moletom", prob[0])
+
+    def test_tempos_beats_em_ordem(self):
+        pal = [{"palavra": w, "inicio": i * 0.5, "fim": i * 0.5 + 0.4} for i, w in enumerate("Calma calma, olha isso".split())]
+        bts = [{"ancora": "calma"}, {"ancora": "calma"}, {"ancora": "isso"}, {"ancora": "nada"}]
+        self.assertEqual(verificar.tempos_beats(bts, pal, 0.35), [0.35, 0.85, 1.85, None])
+
+    def _pal(self):
+        return [{"palavra": "olha", "inicio": 1.0, "fim": 1.3, "quem": "personagem"},
+                {"palavra": "isso", "inicio": 1.4, "fim": 1.8, "quem": "personagem"}]
+
+    def test_produto_ok(self):
+        bts = [{"ancora": "olha", "mostra_produto": True}]
+        prob, det = verificar.conferir_produto(self.tel(), bts, self._pal(), 0.0, 24)
+        self.assertEqual(prob, [])
+        self.assertGreaterEqual(det["segundos_legivel"][0], 1.5)
+
+    def test_produto_pequeno_tapa_boca_e_some(self):
+        bts = [{"ancora": "olha", "mostra_produto": True}]
+        pequeno = self.tel(produto=(300, 300, 340, 340))
+        prob, _ = verificar.conferir_produto(pequeno, bts, self._pal(), 0.0, 24)
+        self.assertTrue(any("visível e grande" in x for x in prob))
+        na_boca = self.tel(produto=(250, 200, 470, 420))
+        prob, _ = verificar.conferir_produto(na_boca, bts, self._pal(), 0.0, 24)
+        self.assertTrue(any("tapa a boca" in x for x in prob))
+        some = self.tel(sem_produto=range(60, 80))
+        prob, _ = verificar.conferir_produto(some, bts, self._pal(), 0.0, 24)
+        self.assertTrue(any("sai de quadro" in x for x in prob))
+
+    def test_sem_mostra_produto_nao_avalia(self):
+        self.assertEqual(verificar.conferir_produto(self.tel(), [{"ancora": "olha"}], self._pal(), 0.0, 24), (None, {}))
