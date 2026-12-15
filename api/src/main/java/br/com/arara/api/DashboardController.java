@@ -80,10 +80,18 @@ class DashboardController {
         """;
 
     @GetMapping("/projects")
-    Map<String,Object> list(@RequestParam(defaultValue="50") int limit) {
+    Map<String,Object> list(@RequestParam(defaultValue="50") int limit,@RequestParam(defaultValue="false") boolean arquivados) {
         if(limit<1 || limit>200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"limit entre 1 e 200");
         return Map.of("items",db.queryForList("SELECT "+SUMMARY+" FROM content_project p "+CURRENT_PACKAGE
-            +" ORDER BY p.updated_at DESC,p.id LIMIT ?",limit));
+            +" WHERE p.archived_at IS "+(arquivados ? "NOT NULL" : "NULL")+" ORDER BY p.updated_at DESC,p.id LIMIT ?",limit));
+    }
+
+    @PostMapping("/projects/{id}/archive") @Transactional
+    Map<String,Object> archive(@PathVariable UUID id,@RequestParam(defaultValue="true") boolean arquivar) {
+        int n=db.update("UPDATE content_project SET archived_at="+(arquivar ? "COALESCE(archived_at,now())" : "NULL")+" WHERE id=?",id);
+        if(n==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",id,arquivar ? "PROJECT_ARCHIVED" : "PROJECT_UNARCHIVED");
+        return Map.of("id",id,"archived",arquivar);
     }
 
     @GetMapping("/projects/{id}")

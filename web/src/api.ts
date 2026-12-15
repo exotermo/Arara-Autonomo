@@ -80,7 +80,8 @@ async function pedir<T>(caminho: string, corpo?: unknown): Promise<T> {
 }
 
 export const api = {
-  projetos: () => pedir<{ items: ResumoProjeto[] }>('/api/v1/dashboard/projects?limit=100').then((d) => d.items),
+  projetos: (arquivados = false) => pedir<{ items: ResumoProjeto[] }>(`/api/v1/dashboard/projects?limit=200${arquivados ? '&arquivados=true' : ''}`).then((d) => d.items),
+  arquivar: (id: string, arquivar = true) => pedir<{ id: string }>(`/api/v1/dashboard/projects/${id}/archive?arquivar=${arquivar}`, {}),
   projeto: (id: string) => pedir<DetalheProjeto>(`/api/v1/dashboard/projects/${id}`),
   criar: (b: Brief) => pedir<{ id: string; topic: string }>('/api/v1/dashboard/projects', b),
   pedirAprovacaoTema: (id: string) => pedir<{ approvalId: string }>(`/api/v1/projects/${id}/topic-approval`, {}),

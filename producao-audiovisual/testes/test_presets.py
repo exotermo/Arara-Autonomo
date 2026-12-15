@@ -39,9 +39,9 @@ class PresetsDoRepositorio(unittest.TestCase):
 
 class PainelEGateway(unittest.TestCase):
     def test_presets_do_painel_existem(self):
-        """Os ids do assistente (web/src/paginas/NovoVideo.tsx) marcados como prontos precisam ter arquivo aqui."""
+        """Os ids do assistente (web/src/presets.ts) marcados como prontos precisam ter arquivo aqui."""
         import re
-        fonte = (RAIZ_AV.parent / "web/src/paginas/NovoVideo.tsx").read_text(encoding="utf-8")
+        fonte = (RAIZ_AV.parent / "web/src/presets.ts").read_text(encoding="utf-8")
         prontos = re.findall(r"id: '([a-z0-9_-]+)',[^\n]*pronto: true", fonte)
         self.assertTrue(prontos, "nenhum preset pronto encontrado no assistente")
         self.assertEqual([p for p in prontos if p not in PR.listar()], [])

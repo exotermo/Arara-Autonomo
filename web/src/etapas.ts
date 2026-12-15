@@ -81,3 +81,13 @@ export function precisaAcao(p: ResumoProjeto): boolean {
   const e = posicao(p).estado
   return e === 'falhou' || p.status === 'DRAFT'
 }
+
+/** O que VOCÊ precisa fazer agora neste projeto (null = nada, o robô está trabalhando). */
+export function proximaAcao(p: ResumoProjeto): string | null {
+  const pos = posicao(p)
+  if (p.status === 'DRAFT') return 'Enviar o tema para aprovação'
+  if (p.status === 'VIDEO_APPROVED') return null
+  if (pos.estado === 'espera') return 'Responder no WhatsApp'
+  if (pos.estado === 'falhou') return p.status === 'VIDEO_REJECTED' ? 'Pedir roteiro novo' : 'Ver o que falhou'
+  return null
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ResumoProjeto } from './api'
-import { etapas, posicao, progressoGeral } from './etapas'
+import { etapas, posicao, progressoGeral, proximaAcao } from './etapas'
 
 const base: ResumoProjeto = {
   id: 'p', topic: 't', status: 'DRAFT', version: 1, origin: 'AFILIADO', createdAt: '', updatedAt: '',
@@ -45,5 +45,15 @@ describe('assistente', () => {
     expect(validar(b, 0)).toBeNull()
     expect(validar(b, 1)).toMatch(/ideia/)
     expect(validar({ ...b, uso: 'curto' }, 0)).toMatch(/como o produto/)
+  })
+})
+
+describe('proximaAcao', () => {
+  it('só pede algo quando depende de você', () => {
+    expect(proximaAcao(base)).toMatch(/tema/)
+    expect(proximaAcao(com({ status: 'WAITING_SCRIPT_APPROVAL' }))).toMatch(/WhatsApp/)
+    expect(proximaAcao(com({ status: 'SCRIPT_APPROVED', packageState: 'IN_PRODUCTION' }))).toBeNull()
+    expect(proximaAcao(com({ status: 'VIDEO_APPROVED' }))).toBeNull()
+    expect(proximaAcao(com({ status: 'REJECTED' }))).toBe('Ver o que falhou')
   })
 })

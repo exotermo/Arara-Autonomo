@@ -156,3 +156,12 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
   `PERSONAGEM_FORA_DE_QUADRO`; o corte da câmera para o produto baixado passou a ocorrer antes da descida (o produto
   cruzava a legenda); `desmaiar` ganhou `volta` (sem ela o braço atravessava o corpo ao interpolar para a próxima reação).
   `padrao`, `caos_total` e `demonstracao_calma` passam o `--teste` sem Claude.
+
+## marco-065-estudio-tres-frentes (15/12/2026)
+- Redesenho do `web/` (Arara estúdio): navegação lateral com as três frentes (Roteiro → Vídeo 3D, Vídeo + link +
+  postagem, Radar de produtos) mais Presets e Integrações; cada frente tem cor e ícone (`data-frente`), a mesma marca
+  e fonte da landing, selos de status honestos (Disponível / Em construção / Em breve) e página Início com métricas,
+  "Precisa de você", produção em andamento e último vídeo aprovado.
+- Cartão de projeto com miniatura da prévia e "próxima ação sua" (`proximaAcao`); página do projeto com bloco "Sua vez".
+- Arquivar/desarquivar projeto (V16, `POST /dashboard/projects/{id}/archive`, `?arquivados=true`): só esconde da lista.
+- Frentes 2 e 3 são páginas de status por enquanto; o banco e o Radar chegam nos marcos 060 a 066 (plano em andamento).

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type Aprovacao, type DetalheProjeto } from '../api'
-import { etapas, posicao, progressoGeral } from '../etapas'
+import { etapas, posicao, progressoGeral, proximaAcao } from '../etapas'
+import { Icone } from '../componentes/Icones'
 import { Barra, LinhaEtapas, quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
 
@@ -18,7 +19,7 @@ export function Projeto({ id }: { id: string }) {
 
   return (
     <section className="projeto">
-      <a href="#/" className="voltar">← Projetos</a>
+      <a href="#/estudio" className="voltar">← Roteiro → Vídeo 3D</a>
       <div className="cabecalho">
         <div>
           <h1>{p.titulo || p.topic}</h1>
@@ -27,6 +28,11 @@ export function Projeto({ id }: { id: string }) {
           </p>
         </div>
         <Acoes p={p} aoMudar={recarregar} />
+      </div>
+
+      <div className={`agora ${pos.estado}`} role="status">
+        <Icone nome={pos.estado === 'feito' ? 'check' : pos.estado === 'falhou' ? 'alerta' : pos.estado === 'espera' ? 'relogio' : 'zap'} />
+        <span>{proximaAcao(p) ? `Sua vez: ${proximaAcao(p)}` : pos.detalhe}</span>
       </div>
 
       <div className="bloco">

@@ -1,13 +1,33 @@
 import { useEffect, useState } from 'react'
 
-// Rotas por hash: #/ (painel), #/novo (assistente), #/projeto/<id>.
-export type Rota = { pagina: 'painel' } | { pagina: 'novo' } | { pagina: 'projeto'; id: string }
+// Rotas por hash. As três frentes do produto têm página própria:
+//   #/            Início
+//   #/estudio     frente 1: roteiro → vídeo 3D (lista de projetos)   · #/novo (assistente) · #/projeto/<id>
+//   #/link        frente 2: vídeo + link de venda + postagem
+//   #/radar       frente 3: produtos em alta
+//   #/presets     biblioteca de presets · #/conta integrações
+export type Pagina = 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'conta'
+export type Rota = { pagina: Exclude<Pagina, 'projeto'> } | { pagina: 'projeto'; id: string }
+export type Frente = 'roteiro' | 'link' | 'radar' | 'neutra'
+
+const SIMPLES: Record<string, Exclude<Pagina, 'projeto'>> = {
+  '#/estudio': 'estudio', '#/novo': 'novo', '#/link': 'link', '#/radar': 'radar', '#/presets': 'presets', '#/conta': 'conta',
+}
 
 export function lerRota(hash: string): Rota {
   const m = hash.match(/^#\/projeto\/([0-9a-f-]{36})$/)
   if (m) return { pagina: 'projeto', id: m[1] }
-  if (hash === '#/novo') return { pagina: 'novo' }
-  return { pagina: 'painel' }
+  return { pagina: SIMPLES[hash] ?? 'inicio' }
+}
+
+/** Cor da página: cada frente tem a sua; o resto fica neutro. */
+export function frenteDa(r: Rota): Frente {
+  switch (r.pagina) {
+    case 'estudio': case 'novo': case 'projeto': return 'roteiro'
+    case 'link': return 'link'
+    case 'radar': return 'radar'
+    default: return 'neutra'
+  }
 }
 
 export function useRota(): Rota {

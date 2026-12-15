@@ -160,6 +160,15 @@ def scenario_painel():
     assert S.api('/api/v1/dashboard/projects', dict(brief, duracao=180))[0] == 400
     assert S.api(f"/api/v1/projects/{criado['id']}/topic-approval", {})[0] == 201
     assert S.api(f"/api/v1/dashboard/projects/{criado['id']}")[1]['pendingApproval'] == 'TOPIC'
+    # arquivar esconde da lista (sem mexer no estado) e desarquivar traz de volta
+    ids = lambda q='': {x['id'] for x in S.api('/api/v1/dashboard/projects?limit=200' + q)[1]['items']}
+    assert criado['id'] in ids()
+    assert S.api(f"/api/v1/dashboard/projects/{criado['id']}/archive", {})[0] == 200
+    assert criado['id'] not in ids() and criado['id'] in ids('&arquivados=true')
+    assert S.api(f"/api/v1/dashboard/projects/{criado['id']}")[1]['pendingApproval'] == 'TOPIC'
+    assert S.api(f"/api/v1/dashboard/projects/{criado['id']}/archive?arquivar=false", {})[0] == 200
+    assert criado['id'] in ids()
+    assert S.api('/api/v1/dashboard/projects/00000000-0000-0000-0000-000000000000/archive', {})[0] == 404
     print('ok painel')
 
 
