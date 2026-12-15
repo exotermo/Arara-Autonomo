@@ -1,0 +1,51 @@
+"""Cliente da API do Arara para o Radar (token de serviço do ambiente; nunca impresso)."""
+import json
+import os
+import urllib.error
+import urllib.request
+
+
+class ErroApi(RuntimeError):
+    pass
+
+
+class ApiRadar:
+    def __init__(self, token=None, base=None, abrir=urllib.request.urlopen):
+        self.token = token or os.environ.get('ARARA_API_TOKEN', '')
+        if len(self.token) < 32: raise ErroApi('ARARA_API_TOKEN ausente ou curto demais')
+        self.base = (base or os.environ.get('ARARA_API_URL', 'http://127.0.0.1:8085')).rstrip('/')
+        self._abrir = abrir
+
+    def _chamar(self, metodo, caminho, corpo=None):
+        req = urllib.request.Request(self.base + caminho, method=metodo,
+                                     data=None if corpo is None else json.dumps(corpo, ensure_ascii=False).encode(),
+                                     headers={'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
+        try:
+            with self._abrir(req, timeout=30) as r:
+                bruto = r.read(2_000_000)
+                return json.loads(bruto) if bruto else None
+        except urllib.error.HTTPError as e:
+            raise ErroApi(f'API recusou {metodo} {caminho}: HTTP {e.code}') from None
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise ErroApi(f'Falha ao falar com a API ({type(e).__name__})') from None
+
+    def nicho(self, slug, nome, origem='SEED', ativo=True, score=None, motivos=None):
+        corpo = {'slug': slug, 'nome': nome, 'origem': origem, 'ativo': ativo, 'score': score}
+        if motivos is not None: corpo['motivos'] = motivos
+        return self._chamar('PUT', '/api/v1/radar/niches', corpo)
+
+    def abrir_run(self, fonte, nicho=None):
+        return self._chamar('POST', '/api/v1/radar/runs', {'fonte': fonte, **({'nicho': nicho} if nicho else {})})['id']
+
+    def sinais(self, run_id, itens):
+        novos, ids = 0, []
+        for i in range(0, len(itens), 200):
+            r = self._chamar('POST', '/api/v1/radar/signals', {'runId': run_id, 'itens': itens[i:i + 200]})
+            novos += r['novos']; ids += r['ids']
+        return novos, ids
+
+    def fechar_run(self, run_id, status, itens, erro=None):
+        return self._chamar('POST', f'/api/v1/radar/runs/{run_id}/fim', {'status': status, 'itens': itens, **({'erro': erro[:300]} if erro else {})})
+
+    def produto(self, dados):
+        return self._chamar('PUT', '/api/v1/radar/products', dados)
