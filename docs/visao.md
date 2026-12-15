@@ -40,7 +40,9 @@ O Arara pesquisa tendências de compra, escolhe um produto afiliado e produz um 
 
 Plano aprovado em 14/12/2026: clientes pedem pela web, aprovam e acompanham pelo WhatsApp; render em GPU alugada
 sob demanda; presets de animação para baixar o custo do Claude; em paralelo com os vídeos de afiliado. Oferta,
-regras e custos em [plataforma/produto.md](plataforma/produto.md). Marcos: 055 (produto e custos), 056 (vídeos de até
+regras e custos em [plataforma/produto.md](plataforma/produto.md). Três frentes na landing, com selo de status: vídeo 3D por roteiro, vídeo com link e postagem, IA de itens da semana
+(detalhes em produto.md; prompt da landing para o Codex em [plataforma/prompt-landing-codex.md](plataforma/prompt-landing-codex.md)).
+Marcos: 055 (produto e custos), 056 (vídeos de até
 3 min em atos), 057 (presets), 059 (worker de GPU em contêiner), 058 (web, conta, pagamento).
 
 ## Quem faz o quê

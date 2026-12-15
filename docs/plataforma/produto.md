@@ -70,3 +70,30 @@ Claude escrevendo tudo; com presets, alguns minutos. A RX 580 local segue com os
 2. Mesmo vídeo com preset (marco 057): custo do Claude só nos ajustes.
 3. Render na GPU alugada (marco 059): tempo por quadro comparado com a RX 580, e preço por hora.
 4. Taxas reais do meio de pagamento.
+
+## Três frentes (decisão de 14/12/2026)
+
+A landing apresenta as três frentes, cada uma com selo de status; nenhuma funcionalidade inexistente aparece como pronta.
+
+| Frente | Hoje | Falta | Selo |
+|---|---|---|---|
+| 1. Vídeo 3D por roteiro (R$ 120 até 3 min) | esteira, progresso no WhatsApp, painel | presets (057), 3 min em atos (056), GPU (059), pagamento e contas (058b) | Lista de espera, depois Disponível |
+| 2. Vídeo 3D + link de venda + postagem | publicador YouTube e TikTok pausado, só conta própria; link Shopee manual | OAuth do cliente, auditoria das APIs, rótulo de IA e divulgação comercial | Em breve |
+| 3. IA que escolhe os itens da semana | pesquisa YouTube/Trends via Lumi, disparo manual | agenda, cotas, multiusuário, produto e link automáticos | Em breve |
+
+Integrações do cliente (Google/YouTube, TikTok, Instagram) exigem aprovação de app em cada plataforma; os prazos ainda
+não foram verificados. Os tokens dos clientes são dado sensível: criptografados, escopo mínimo, revogação em um clique.
+
+## Reembolso (decisão de 14/12/2026)
+
+Reembolso total, pelo mesmo meio de pagamento, se: o vídeo não for entregue em até 24 h após a aprovação do roteiro;
+o vídeo reprovar na verificação automática; ou divergir do roteiro aprovado. Duas rodadas de ajuste incluídas.
+Texto final sujeito a revisão jurídica.
+
+## Planos (hipóteses a testar, sem preço decidido)
+
+Avulso R$ 120 por vídeo (decidido); pacote de 10 vídeos com desconto; assinatura "Radar semanal" (frente 3); assinatura
+"Piloto automático" (frentes 2 e 3, só depois das APIs aprovadas). Preço mínimo de cada um = custo medido ÷ 0,5.
+
+R$ 18 mil por mês (120 × 5 × 30) é faturamento bruto: descontam taxa do Mercado Pago, Claude, GPU, armazenamento,
+imposto e suporte. Com presets a margem tende a ser alta; sem eles, fica perto de zero.
