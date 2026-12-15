@@ -197,3 +197,4 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - 073: `RadarLimpeza` a cada 30 h (retenção 30 dias). Falha encontrada na primeira execução real: a regra apagou os nichos sugeridos recém-gerados (sem produto ligado); corrigida para usar `updated_at`, com teste, e as sugestões foram regeradas.
 - 074: Shopee e Mercado Livre pela navegação assistida (`radar abrir` + `rodar --assistido`); sem disfarce, bloqueio vira BLOQUEADO. Seletores ainda sem validação em página real.
 - 075: coletor da Shopee pela API oficial de afiliados (`shopee_api.py`; vendas e comissão reais no score). Sem credenciais não foi validado contra a API real; testado com respostas simuladas.
+- 076: coletor do Mercado Livre pela API oficial (`ml_api.py`), mais vendidos por categoria; sem credenciais não foi validado contra a API real.

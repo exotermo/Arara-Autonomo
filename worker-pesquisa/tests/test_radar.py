@@ -3,7 +3,8 @@ import unittest
 from datetime import datetime, timezone
 
 from arara_pesquisa.radar import sugerir, avaliar_funil, coletores, funil, marketplaces, nichos, pipeline, score, shopee_api
-from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, rodar_amazon_profundo, rodar_assistido, rodar_shopee_api, semear, sondar_fonte
+from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, rodar_amazon_profundo, rodar_assistido, rodar_ml_api, rodar_shopee_api, semear, sondar_fonte
+from arara_pesquisa.radar.ml_api import ClienteML, ErroML
 from arara_pesquisa.radar.cliente import ApiRadar, ErroApi
 
 RSS = b'''<?xml version="1.0"?><rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel>
@@ -219,6 +220,39 @@ class ShopeeApi(unittest.TestCase):
         api = Falsa()
         def quebra(t, pg): raise shopee_api.ErroShopee('HTTP 401')
         rodar_shopee_api(api, 'cozinha', ['panela'], quebra, dormir=lambda s: None); self.assertEqual(api.fim[0], 'ERRO')
+
+
+class MercadoLivreApi(unittest.TestCase):
+    def cliente(self):
+        chamadas = []
+        def http(metodo, url, dados=None, token=None):
+            chamadas.append((metodo, url, token))
+            if url.endswith('/oauth/token'): return {'access_token': 'tok-secreto'}
+            if '/highlights/' in url: return {'content': [{'id': 'MLB1234567890', 'position': 1, 'type': 'ITEM'}, {'id': 'MLB99999999', 'position': 2, 'type': 'PRODUCT'}, {'id': 'x/../y', 'position': 3, 'type': 'ITEM'}]}
+            if url.startswith('https://api.mercadolibre.com/items?'): return [{'code': 200, 'body': {'id': 'MLB1234567890', 'title': 'Organizador de gaveta 10 peças', 'price': 39.9, 'sold_quantity': 5000, 'thumbnail': 'http://http2.mlstatic.com/a.jpg'}}]
+            if '/products/' in url: return {'name': 'Escorredor de louça dobrável', 'buy_box_winner': {'price': 89.9}, 'pictures': [{'url': 'https://http2.mlstatic.com/p.jpg'}]}
+            return [{'id': 'MLB1574', 'name': 'Casa, Móveis e Decoração'}, {'id': 'evil', 'name': 'x'}]
+        return ClienteML('cid', 'segredo', http), chamadas
+
+    def test_token_uma_vez_e_categorias_validas(self):
+        c, chamadas = self.cliente()
+        self.assertEqual(c.categorias(), [{'id': 'MLB1574', 'nome': 'Casa, Móveis e Decoração'}]); c.categorias()
+        self.assertEqual(sum(1 for m, u, t in chamadas if u.endswith('/oauth/token')), 1)
+
+    def test_mais_vendidos_itens_e_catalogo_com_url_no_host_do_ml(self):
+        c, _ = self.cliente()
+        p = c.mais_vendidos('MLB1574')
+        self.assertEqual([x['url'] for x in p], ['https://produto.mercadolivre.com.br/MLB-1234567890', 'https://www.mercadolivre.com.br/p/MLB99999999'])
+        self.assertEqual((p[0]['vendas'], p[0]['preco'], p[0]['imagem']), (5000, 39.9, 'https://http2.mlstatic.com/a.jpg'))
+        with self.assertRaises(ErroML): c.mais_vendidos('../x')
+
+    def test_rodar_grava_marketplace_certo_e_erro_nao_vaza(self):
+        c, _ = self.cliente(); api = Falsa()
+        r = rodar_ml_api(api, c.categorias(), c.mais_vendidos, dormir=lambda s: None); self.assertEqual(r['gravados'], 2)
+        self.assertEqual({x[1][0]['marketplace'] for x in api.chamadas if x[0] == 'produto'}, {'MERCADO_LIVRE'})
+        api = Falsa()
+        def quebra(cat): raise ErroML('HTTP 403 em highlights')
+        rodar_ml_api(api, [{'id': 'MLB1', 'nome': 'x'}], quebra, dormir=lambda s: None); self.assertEqual(api.fim[0], 'ERRO')
 
 
 class Marketplaces(unittest.TestCase):

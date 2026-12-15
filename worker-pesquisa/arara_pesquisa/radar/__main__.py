@@ -10,7 +10,7 @@ import re
 import sys
 import time
 
-from . import coletores, funil, marketplaces, pipeline, shopee_api, sugerir as sugestao
+from . import coletores, funil, marketplaces, ml_api, pipeline, shopee_api, sugerir as sugestao
 from .cliente import ApiRadar, ErroApi
 from .nichos import NICHOS
 from ..tendencias.fontes import SourceError
@@ -148,6 +148,29 @@ def rodar_shopee_api(api, nicho, termos, buscar, classificar=None, paginas=2, pa
     return {'run': run, 'lidos': len(brutos), 'gravados': gravados}
 
 
+def rodar_ml_api(api, categorias, mais_vendidos, classificar=None, pausa=1, dormir=time.sleep):
+    """Mercado Livre pela API oficial: mais vendidos de cada categoria. O nicho vem do título (regra, depois Lumi)."""
+    run = api.abrir_run('mercado_livre_br')
+    achados = {}
+    try:
+        for cat in categorias:
+            for p in mais_vendidos(cat['id']):
+                achados.setdefault(p['url'], {**p, 'categoria': cat['nome']})
+            dormir(pausa)
+    except ml_api.ErroML as e:
+        api.fechar_run(run, 'ERRO', 0, str(e)); return {'run': run, 'erro': str(e)}
+    brutos = funil.sem_duplicados(list(achados.values()))
+    lumi = classificar([b['nome'] for b in brutos]) if classificar else [None] * len(brutos)
+    pares = [pipeline.montar_produto(b, b['categoria'][:60], marketplace='MERCADO_LIVRE', fonte='mercado_livre_br', lumi=l) for b, l in zip(brutos, lumi)]
+    _, ids = api.sinais(run, [s for _, s in pares]) if pares else (0, [])
+    gravados = 0
+    for corpo, _ in pares:
+        if corpo['score'] > 0 or 'motivo_zero' not in corpo['scoreDetalhe']:
+            api.produto(corpo); gravados += 1
+    api.fechar_run(run, 'OK' if gravados else 'ERRO', gravados, None if gravados else 'A API respondeu, mas sem produtos')
+    return {'run': run, 'lidos': len(brutos), 'gravados': gravados}
+
+
 def sondar_fonte(api, fonte, obter):
     """Shopee e Mercado Livre bloqueiam navegador automatizado nas páginas públicas: registra o estado real no painel."""
     run = api.abrir_run(fonte)
@@ -199,6 +222,15 @@ def main(argv=None):
                 for slug in ([a.nicho] if a.nicho else list(marketplaces.CATEGORIAS_AMAZON)):
                     print(slug, rodar_amazon(api, slug, obter, classificar=funil.classificar if a.lumi else None)); time.sleep(6)   # ritmo lento: uma categoria a cada poucos segundos
             finally: fechar()
+        elif a.fonte == 'mercado_livre_br' and a.api:
+            cid, segredo = os.environ.get('ML_CLIENT_ID', ''), os.environ.get('ML_CLIENT_SECRET', '')
+            if not cid or not segredo:
+                print('Faltam ML_CLIENT_ID e ML_CLIENT_SECRET no .env (app em developers.mercadolivre.com.br).', file=sys.stderr); return 1
+            cli = ml_api.ClienteML(cid, segredo)
+            try: cats = cli.categorias()
+            except ml_api.ErroML as e:
+                run = api.abrir_run('mercado_livre_br'); api.fechar_run(run, 'ERRO', 0, str(e)); print(str(e), file=sys.stderr); return 1
+            print('mercado_livre_br', rodar_ml_api(api, cats, cli.mais_vendidos, classificar=funil.classificar if a.lumi else None), flush=True)
         elif a.fonte == 'shopee_br' and a.api:
             app, segredo = os.environ.get('SHOPEE_APP_ID', ''), os.environ.get('SHOPEE_APP_SECRET', '')
             if not app or not segredo:
