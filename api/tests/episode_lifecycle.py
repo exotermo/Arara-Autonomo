@@ -20,6 +20,7 @@ import textwrap
 import threading
 import time
 import urllib.error
+import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -139,6 +140,24 @@ def produzir(pacote_id, previa=PREVIA, falhar=False):
     return log
 
 
+def scenario_painel():
+    """Assistente "Novo vídeo": cria rascunho com brief e briefing; dados inválidos dão 400."""
+    brief = {'produto': 'Fita de velcro', 'uso': 'prender os cabos atrás da TV da sala',
+             'ideia': 'os cabos fazem greve contra a bagunça', 'apelido': 'Zé dos Fios', 'tom': 'caotico',
+             'formato': '9:16', 'duracao': 30, 'preset': 'padrao'}
+    st, criado = S.api('/api/v1/dashboard/projects', brief)
+    assert st == 201 and criado['status'] == 'DRAFT' and criado['origin'] == 'AFILIADO', (st, criado)
+    st, view = S.api(f"/api/v1/dashboard/projects/{criado['id']}"); assert st == 200, (st, view)
+    assert view['topic'] == 'Fita de velcro — os cabos fazem greve contra a bagunça'
+    assert view['brief']['apelido'] == 'Zé dos Fios' and view['brief']['duracao'] == 30
+    assert view['scriptBriefing'].endswith('Apelido sugerido: Zé dos Fios.') and view['packageId'] is None
+    assert S.api('/api/v1/dashboard/projects', dict(brief, tom='triste'))[0] == 400
+    assert S.api('/api/v1/dashboard/projects', dict(brief, duracao=180))[0] == 400
+    assert S.api(f"/api/v1/projects/{criado['id']}/topic-approval", {})[0] == 201
+    assert S.api(f"/api/v1/dashboard/projects/{criado['id']}")[1]['pendingApproval'] == 'TOPIC'
+    print('ok painel')
+
+
 def scenario_happy():
     pid, tid, kid = roteiro_aprovado('Cabos no banheiro')
     route = f'/api/v1/production-packages/{kid}'
@@ -163,6 +182,15 @@ def scenario_happy():
     assert cliente().progresso(kid, dict(corpo, etapa='montagem'))['enviado'] is False
     view = S.api(route)[1]
     assert view['state'] == 'PRODUCED' and view['projectStatus'] == 'WAITING_VIDEO_APPROVAL'
+    # Painel: o último progresso fica gravado e a prévia toca pelo endpoint do painel.
+    painel = S.api(f'/api/v1/dashboard/projects/{pid}')[1]
+    assert painel['packageId'] == kid and painel['progressStage'] == 'render' and painel['progressPct'] == 66, painel
+    assert painel['pendingApproval'] == 'VIDEO' and painel['hasPreview'] is True and painel['approvals'][0]['kind'] == 'VIDEO'
+    assert any(i['id'] == pid for i in S.api('/api/v1/dashboard/projects?limit=200')[1]['items'])
+    req = urllib.request.Request(f'http://127.0.0.1:{S.PORT}/api/v1/dashboard/packages/{kid}/preview',
+                                 headers={'Authorization': 'Bearer ' + S.TOKEN})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        assert r.headers['Content-Type'] == 'video/mp4' and r.read() == PREVIA
     assert view['previewSha256'] == hashlib.sha256(PREVIA).hexdigest() and view['videoApprovalStatus'] == 'PENDING'
     approval = view['videoApprovalId']
     [msg] = mensagem('APROVAR ' + approval)
@@ -316,7 +344,7 @@ def main(cenarios=None):
             except (OSError, urllib.error.URLError): pass
             time.sleep(.5)
         else: raise RuntimeError('Tempo de inicialização excedido')
-        for cenario in cenarios or (scenario_happy, scenario_scene_failures_and_reject, scenario_expiry_and_production_failure):
+        for cenario in cenarios or (scenario_painel, scenario_happy, scenario_scene_failures_and_reject, scenario_expiry_and_production_failure):
             cenario()
     finally:
         if process:

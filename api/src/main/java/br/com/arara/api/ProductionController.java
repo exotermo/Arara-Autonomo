@@ -202,6 +202,11 @@ class ProductionController {
         if(rows.isEmpty()) return Map.of("enviado",false,"motivo","fora_de_producao");
         var row=rows.getFirst();
         int version=((Number)row.get("version")).intValue();
+        // O painel sempre vê o último progresso, mesmo quando o WhatsApp já atingiu o limite.
+        db.update("""
+            INSERT INTO production_progress(package_id,version,etapa,pct,texto) VALUES(?,?,?,?,?)
+            ON CONFLICT (package_id) DO UPDATE SET version=EXCLUDED.version,etapa=EXCLUDED.etapa,pct=EXCLUDED.pct,
+              texto=EXCLUDED.texto,updated_at=now()""",id,version,request.etapa(),request.pct(),request.texto());
         String prefix="progresso:"+id+":"+version+":";
         Integer sent=db.queryForObject("SELECT count(*) FROM job WHERE kind='NOTIFY_ALERT' AND starts_with(dedupe_key,?)",Integer.class,prefix);
         if(sent!=null && sent>=PROGRESS_LIMIT) return Map.of("enviado",false,"motivo","limite");

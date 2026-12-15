@@ -1,0 +1,114 @@
+import { useState } from 'react'
+import { api, type Aprovacao, type DetalheProjeto } from '../api'
+import { etapas, posicao, progressoGeral } from '../etapas'
+import { Barra, LinhaEtapas, quando } from '../componentes/Etapas'
+import { useSondagem } from '../rota'
+
+const TIPO: Record<string, string> = { TOPIC: 'Tema', PRODUCT: 'Produto', LINK: 'Link', SCRIPT: 'Roteiro', VIDEO: 'Vídeo', PUBLICATION: 'Publicação' }
+const STATUS: Record<string, string> = { PENDING: 'pendente', APPROVED: 'aprovado', REJECTED: 'rejeitado', EXPIRED: 'expirado' }
+
+export function Projeto({ id }: { id: string }) {
+  const [versao, setVersao] = useState(0)
+  const { dados: p, erro } = useSondagem(() => api.projeto(id), 4000, [id, versao])
+  if (erro && !p) return <p className="erro">{erro}</p>
+  if (!p) return <p className="vazio">Carregando…</p>
+  const rejeitado = p.status === 'REJECTED' ? p.approvals.find((a) => a.status === 'REJECTED')?.kind : undefined
+  const pos = posicao(p, rejeitado)
+  const recarregar = () => setVersao((v) => v + 1)
+
+  return (
+    <section className="projeto">
+      <a href="#/" className="voltar">← Projetos</a>
+      <div className="cabecalho">
+        <div>
+          <h1>{p.titulo || p.topic}</h1>
+          <p className="sub">
+            {p.apelido && <>“{p.apelido}” · </>}{p.product && <>{p.product} · </>}v{p.version} · {p.origin === 'CLIENTE' ? 'cliente' : 'afiliado'} · atualizado {quando(p.updatedAt)}
+          </p>
+        </div>
+        <Acoes p={p} aoMudar={recarregar} />
+      </div>
+
+      <div className="bloco">
+        <LinhaEtapas etapas={etapas(p, rejeitado)} />
+        <div className="andamento">
+          <Barra pct={progressoGeral(p)} animada={pos.estado === 'atual'} />
+          <p className={`situacao ${pos.estado}`}>{pos.detalhe}</p>
+          {p.progressText && p.status === 'SCRIPT_APPROVED' && <p className="mono">{p.progressText} · {quando(p.progressAt)}</p>}
+        </div>
+      </div>
+
+      <div className="colunas">
+        <div className="bloco">
+          <h2>Prévia</h2>
+          {p.hasPreview && p.packageId
+            ? <video className="previa" src={api.previa(p.packageId)} controls playsInline preload="metadata" />
+            : <div className="previa vazia">A prévia aparece aqui quando o render terminar.</div>}
+        </div>
+        <div className="bloco">
+          <h2>Pedido</h2>
+          {p.brief ? (
+            <dl className="resumo">
+              <dt>Produto</dt><dd>{p.brief.produto}</dd>
+              <dt>Uso</dt><dd>{p.brief.uso}</dd>
+              <dt>Ideia</dt><dd>{p.brief.ideia}</dd>
+              {p.brief.apelido && (<><dt>Apelido sugerido</dt><dd>{p.brief.apelido}</dd></>)}
+              <dt>Tom · formato</dt><dd>{p.brief.tom} · {p.brief.formato} · {p.brief.duracao} s · {p.brief.preset}</dd>
+            </dl>
+          ) : <p className="nota">Tema: {p.topic}{p.scriptBriefing && <><br />Briefing: {p.scriptBriefing}</>}</p>}
+          <h2>Aprovações</h2>
+          <ul className="aprovacoes">
+            {p.approvals.length === 0 && <li className="nota">Nenhuma ainda.</li>}
+            {p.approvals.map((a) => <LinhaAprovacao key={a.id} a={a} />)}
+          </ul>
+          <details>
+            <summary>Histórico ({p.events.length})</summary>
+            <ul className="eventos">
+              {p.events.map((e, i) => <li key={i}><span className="mono">{e.type}</span> {quando(e.createdAt)}</li>)}
+            </ul>
+          </details>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function LinhaAprovacao({ a }: { a: Aprovacao }) {
+  return (
+    <li className={`aprovacao ${a.status.toLowerCase()}`}>
+      <strong>{TIPO[a.kind] ?? a.kind}</strong> v{a.projectVersion}
+      <span className="estado">{STATUS[a.status]}</span>
+      <span className="quando">{quando(a.decidedAt ?? a.createdAt)}</span>
+    </li>
+  )
+}
+
+function Acoes({ p, aoMudar }: { p: DetalheProjeto; aoMudar: () => void }) {
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const rodar = (f: () => Promise<unknown>) => async () => {
+    setOcupado(true); setErro(null)
+    try { await f(); aoMudar() } catch (e) { setErro((e as Error).message) } finally { setOcupado(false) }
+  }
+  const expirada = p.approvals.find((a) => a.status === 'EXPIRED' && a.projectVersion === p.version && a.kind !== 'SCRIPT')
+  const pendente = p.approvals.some((a) => a.status === 'PENDING')
+  return (
+    <div className="acoes-projeto">
+      {p.status === 'DRAFT' && (
+        <button className="botao primario" disabled={ocupado} onClick={rodar(() => api.pedirAprovacaoTema(p.id))}>Enviar tema ao WhatsApp</button>
+      )}
+      {expirada && !pendente && p.status === `WAITING_${expirada.kind}_APPROVAL` && (
+        <button className="botao" disabled={ocupado}
+          onClick={() => {
+            // Produto e link: a API exige que o operador confirme que revisou produto, condições e link.
+            const revisar = expirada.kind === 'PRODUCT' || expirada.kind === 'LINK'
+            if (revisar && !confirm('Você revisou o produto, as condições e o link antes de reenviar?')) return
+            rodar(() => api.renovar(p.id, expirada.id, revisar))()
+          }}>
+          Reenviar aprovação de {TIPO[expirada.kind].toLowerCase()}
+        </button>
+      )}
+      {erro && <p className="erro">{erro}</p>}
+    </div>
+  )
+}

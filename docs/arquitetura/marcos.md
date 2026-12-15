@@ -127,3 +127,18 @@ Marco `marco-054-progresso-whatsapp`: barra de progresso da produção no WhatsA
 - `episode_lifecycle.py` confere as mensagens e a deduplicação. Os testes de integração voltaram a passar com o
   formato v2 do roteiro (fixture antiga, de antes do marco 050) e o Lumi simulado como escritor e revisor.
 
+
+Marco `marco-055-produto-custos`: [produto e custos da plataforma](../plataforma/produto.md); o gateway grava
+`usage` e `modelUsage` de cada chamada do Claude.
+
+Marco `marco-058a-painel`: painel web com o fluxo de criação ([web/README.md](../../web/README.md)).
+- `web/` (React, TypeScript, Vite): lista de projetos com a linha de etapas (pedido → tema → produto → link →
+  roteiro → cena 3D → render → vídeo), filtros, assistente **Novo vídeo** em 4 passos e página do projeto com
+  progresso, prévia, pedido, aprovações e histórico. Atualiza sozinho a cada 4–5 s.
+- API: `DashboardController` (`/api/v1/dashboard/...`) só lê, exceto o rascunho do assistente. V15 cria
+  `content_project.brief` e `origin` (AFILIADO/CLIENTE) e a tabela `production_progress` (último progresso de cada
+  pacote, gravado mesmo quando o WhatsApp já atingiu o limite).
+- O brief vira o tema da pesquisa (produto + ideia) e o briefing do roteiro (uso real, ideia, tom e apelido sugerido).
+- Token da API só no proxy do Vite; painel local até as contas de cliente (058b).
+- Testes: `DashboardControllerTest`, cenário `scenario_painel` e checagens do painel em `episode_lifecycle.py`,
+  vitest das etapas e da validação do assistente.

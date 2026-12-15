@@ -1,0 +1,123 @@
+package br.com.arara.api;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.*;
+
+/**
+ * Painel (marco 058a): leitura agregada dos projetos e o pedido do assistente "Novo vídeo".
+ * Nunca muda estado de aprovação nem de produção; as ações continuam nos endpoints de cada etapa.
+ */
+@RestController
+@RequestMapping("/api/v1/dashboard")
+class DashboardController {
+    private final JdbcTemplate db;
+    private final ObjectMapper json;
+    DashboardController(JdbcTemplate db, ObjectMapper json) { this.db=db; this.json=json; }
+
+    record Brief(
+        @NotBlank @Size(max=120) String produto,
+        @NotBlank @Size(min=10,max=300) String uso,
+        @NotBlank @Size(min=10,max=300) String ideia,
+        @Size(max=60) String apelido,
+        @NotBlank @Pattern(regexp="caotico|fofo|serio|absurdo") String tom,
+        @NotBlank @Pattern(regexp="9:16") String formato,
+        @Min(20) @Max(45) int duracao,
+        @NotBlank @Pattern(regexp="[a-z0-9-]{2,40}") String preset,
+        @Pattern(regexp="AFILIADO|CLIENTE") String origin) {}
+
+    /** Tema que vai à pesquisa: produto + ideia, até 500 caracteres. */
+    static String topic(Brief b) {
+        String t=b.produto().strip()+" — "+b.ideia().strip();
+        return t.length()>500 ? t.substring(0,500) : t;
+    }
+    /** Briefing do roteiro (vai ao escritor como dado, 10 a 600 caracteres). O apelido é só sugestão. */
+    static String briefing(Brief b) {
+        var s=new StringBuilder("Uso real: ").append(b.uso().strip()).append(". Ideia: ").append(b.ideia().strip())
+            .append(". Tom: ").append(b.tom()).append('.');
+        if(b.apelido()!=null && !b.apelido().isBlank()) s.append(" Apelido sugerido: ").append(b.apelido().strip()).append('.');
+        return s.length()>600 ? s.substring(0,600) : s.toString();
+    }
+
+    @PostMapping("/projects") @ResponseStatus(HttpStatus.CREATED) @Transactional
+    Map<String,Object> create(@Valid @RequestBody Brief b) throws Exception {
+        UUID id=UUID.randomUUID();
+        String origin=b.origin()==null ? "AFILIADO" : b.origin();
+        var brief=json.createObjectNode();
+        brief.put("produto",b.produto().strip()); brief.put("uso",b.uso().strip()); brief.put("ideia",b.ideia().strip());
+        if(b.apelido()!=null && !b.apelido().isBlank()) brief.put("apelido",b.apelido().strip());
+        brief.put("tom",b.tom()); brief.put("formato",b.formato()); brief.put("duracao",b.duracao()); brief.put("preset",b.preset());
+        db.update("INSERT INTO content_project(id,topic,status,script_briefing,brief,origin) VALUES(?,?,'DRAFT',?,?::jsonb,?)",
+            id,topic(b),briefing(b),json.writeValueAsString(brief),origin);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PROJECT_CREATED')",id);
+        return Map.of("id",id,"topic",topic(b),"status","DRAFT","version",1,"origin",origin);
+    }
+
+    private static final String CURRENT_PACKAGE="""
+        LEFT JOIN LATERAL (SELECT k.id,k.state,k.scene_status,k.scene_attempts,
+            k.package #>> '{roteiro,titulo}' AS titulo,
+            COALESCE(k.package #>> '{roteiro,apelido,nome}', k.package #>> '{roteiro,apelido}') AS apelido
+          FROM production_package k WHERE k.project_id=p.id AND k.version=p.version) k ON true
+        LEFT JOIN production_progress g ON g.package_id=k.id AND g.version=p.version
+        LEFT JOIN LATERAL (SELECT a.id,a.kind,a.expires_at FROM approval_request a WHERE a.project_id=p.id
+            AND a.status='PENDING' AND a.expires_at>clock_timestamp() ORDER BY a.created_at DESC LIMIT 1) w ON true
+        """;
+    private static final String SUMMARY="""
+        p.id,p.topic,p.status,p.version,p.origin,p.created_at AS "createdAt",p.updated_at AS "updatedAt",
+        k.id AS "packageId",k.state AS "packageState",k.scene_status AS "sceneStatus",k.scene_attempts AS "sceneAttempts",
+        k.titulo,k.apelido,g.etapa AS "progressStage",g.pct AS "progressPct",g.texto AS "progressText",
+        g.updated_at AS "progressAt",w.kind AS "pendingApproval",w.expires_at AS "pendingExpiresAt",
+        EXISTS(SELECT 1 FROM package_preview v WHERE v.package_id=k.id) AS "hasPreview"
+        """;
+
+    @GetMapping("/projects")
+    Map<String,Object> list(@RequestParam(defaultValue="50") int limit) {
+        if(limit<1 || limit>200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"limit entre 1 e 200");
+        return Map.of("items",db.queryForList("SELECT "+SUMMARY+" FROM content_project p "+CURRENT_PACKAGE
+            +" ORDER BY p.updated_at DESC,p.id LIMIT ?",limit));
+    }
+
+    @GetMapping("/projects/{id}")
+    Map<String,Object> get(@PathVariable UUID id) throws Exception {
+        var rows=db.queryForList("SELECT "+SUMMARY+",p.brief::text AS brief,p.script_briefing AS \"scriptBriefing\" FROM content_project p "
+            +CURRENT_PACKAGE+" WHERE p.id=?",id);
+        if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var out=new LinkedHashMap<String,Object>(rows.getFirst());
+        Object brief=out.remove("brief");
+        out.put("brief",brief==null ? null : json.readTree((String)brief));
+        out.put("approvals",db.queryForList("""
+            SELECT id,kind,project_version AS "projectVersion",
+              CASE WHEN status='PENDING' AND expires_at<=clock_timestamp() THEN 'EXPIRED' ELSE status END AS status,
+              created_at AS "createdAt",decided_at AS "decidedAt",expires_at AS "expiresAt"
+            FROM approval_request WHERE project_id=? ORDER BY created_at DESC,id LIMIT 30""",id));
+        out.put("events",db.queryForList(
+            "SELECT event_type AS type,created_at AS \"createdAt\" FROM audit_event WHERE project_id=? ORDER BY id DESC LIMIT 100",id));
+        out.put("scriptTasks",db.queryForList("""
+            SELECT id,project_version AS "projectVersion",status,attempts,last_error_code AS "lastErrorCode",updated_at AS "updatedAt"
+            FROM script_task WHERE project_id=? ORDER BY created_at DESC LIMIT 5""",id));
+        out.put("product",db.queryForList("""
+            SELECT c.name FROM product_candidate c WHERE c.project_id=? AND c.superseded_approval_id IS NULL
+            ORDER BY c.created_at DESC LIMIT 1""",id).stream().findFirst().map(r->r.get("name")).orElse(null));
+        return out;
+    }
+
+    /** Prévia reduzida (a mesma enviada ao WhatsApp) para o player do painel. */
+    @GetMapping(value="/packages/{id}/preview",produces="video/mp4")
+    ResponseEntity<byte[]> preview(@PathVariable UUID id) {
+        var rows=db.queryForList("SELECT content,sha256 FROM package_preview WHERE package_id=?",id);
+        if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("video/mp4"))
+            .header(HttpHeaders.ETAG,"\""+rows.getFirst().get("sha256")+"\"")
+            .header(HttpHeaders.CACHE_CONTROL,"private, max-age=3600")
+            .body((byte[])rows.getFirst().get("content"));
+    }
+}
