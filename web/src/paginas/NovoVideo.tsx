@@ -9,9 +9,13 @@ const TONS: { valor: Brief['tom']; nome: string; desc: string; emoji: string }[]
   { valor: 'serio', nome: 'Sério', desc: 'Demonstração direta, sem piada', emoji: '🎯' },
 ]
 
-// Só o preset padrão existe hoje; os outros chegam com o marco 057 (presets de animação).
+// Presets de animação (producao-audiovisual/presets/*.json). Os "pronto: true" precisam ter arquivo lá
+// (testes/test_presets.py confere). Os outros chegam com a biblioteca de cenas do marco 057.
 const PRESETS = [
-  { id: 'padrao', nome: 'Episódio padrão', desc: 'Protagonista em cena, problema → tentativa → produto em uso em close', pronto: true },
+  { id: 'padrao', nome: 'Episódio padrão', desc: 'Problema, tentativas desastradas, produto em uso em close e olhar para a câmera no fim', pronto: true },
+  { id: 'caos_total', nome: 'Caos total', desc: 'Reações exageradas, câmera tremendo e produto que sai da mão logo', pronto: true },
+  { id: 'demonstracao_calma', nome: 'Demonstração calma', desc: 'Poucas reações, câmera firme, produto mais tempo em close e final comemorando', pronto: true },
+  { id: 'claude_livre', nome: 'Cena sob medida (Claude)', desc: 'O Claude escreve a cena do zero para o roteiro: mais personalizado, mais lento e mais caro', pronto: true },
   { id: 'unboxing', nome: 'Unboxing maluco', desc: 'Caixa que reage, produto saindo em câmera lenta', pronto: false },
   { id: 'antes-depois', nome: 'Antes e depois', desc: 'Cenário bagunçado que se arruma em timelapse', pronto: false },
 ]

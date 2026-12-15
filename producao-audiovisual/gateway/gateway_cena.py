@@ -29,9 +29,11 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parents[1]
 sys.path.insert(0, str(AQUI.parent / "worker"))
+sys.path.insert(0, str(AQUI.parent / "presets"))
 
 import worker as W  # noqa: E402  (Api, ErroApi, com_tentativas)
 import progresso as P  # noqa: E402  (esteira/progresso.py, no sys.path pelo worker)
+import presets as PRESETS_ANIMACAO  # noqa: E402  (presets de animação: producao-audiovisual/presets/)
 
 ESTEIRA = RAIZ / "producao-audiovisual/esteira/executar.py"
 MODELO = AQUI / "modelo_cena.py"
@@ -100,10 +102,20 @@ def pasta_da_cena(pacote):
     return RAIZ / Path(cena).parent, cena
 
 
+def escolher_preset(pacote):
+    """Preset de animação do pacote (visual.preset; sem ele, "padrao"). Inválido ou desconhecido é falha."""
+    nome = (pacote.get("visual") or {}).get("preset") or "padrao"
+    try:
+        return nome, PRESETS_ANIMACAO.carregar(nome)
+    except ValueError as e:
+        raise Falha("PRESET_INVALIDO", str(e)) from None
+
+
 def preparar(pacote, pasta, trabalho):
-    """Grava o pacote local (só dados) e, se faltarem, o modelo de cena, o preset do cenário e recursos.json.
-    Uma 2ª tentativa reaproveita o que a 1ª deixou na pasta."""
-    nome = (pacote.get("roteiro") or {}).get("cenario", "")
+    """Grava o pacote local (só dados) e, se faltarem, o modelo de cena, o preset de animação, o preset do cenário
+    e recursos.json. Uma 2ª tentativa reaproveita o que a 1ª deixou na pasta."""
+    nome_preset, anim = escolher_preset(pacote)
+    nome = anim["cenario"] or (pacote.get("roteiro") or {}).get("cenario", "")
     preset = PRESETS / f"{nome}.json"
     if not re.fullmatch(r"[a-z_]{2,40}", nome or "") or not preset.is_file():
         raise Falha("CENARIO_DESCONHECIDO", f"roteiro.cenario={nome!r} não é preset do acervo")
@@ -119,6 +131,8 @@ def preparar(pacote, pasta, trabalho):
         shutil.copyfile(MODELO, pasta / "cena.py")
     if not (pasta / "cenario.json").exists():
         shutil.copyfile(preset, pasta / "cenario.json")
+    if not (pasta / "preset.json").exists():
+        shutil.copyfile(PRESETS_ANIMACAO.PASTA / f"{nome_preset}.json", pasta / "preset.json")
     if not (pasta / "recursos.json").exists():
         (pasta / "recursos.json").write_text(json.dumps(RECURSOS_PADRAO, ensure_ascii=False, indent=1), encoding="utf-8")
     return pasta / "pacote.json"
@@ -234,9 +248,27 @@ def processar(api, item, args, log=print):
                                 encoding="utf-8")
         else:
             anterior.unlink(missing_ok=True)
-        avisar(api, pid, "cena", f"tentativa {tentativa}", det["package"], log, faixa=tentativa - 1)
-        chamar_claude(pasta, rel, trabalho, args.turnos, args.tempo_claude, tentativa, log)
-        sha = conferir(pasta, rel, antes, trabalho)
+        nome_preset, anim = escolher_preset(det["package"])
+        modo, sha, usou_claude = anim["claude"], None, False
+        if modo != "sempre" and not det.get("sceneLastError"):
+            # Preset primeiro: o modelo de cena roda como está, sem custo de Claude. Só uma reprovação do teste
+            # (TESTE_FALHOU) chama o Claude; erro de estrutura (arquivo fora da pasta, etc.) continua sendo falha.
+            avisar(api, pid, "cena", f"preset {nome_preset}", det["package"], log, faixa=tentativa - 1)
+            try:
+                sha = conferir(pasta, rel, antes, trabalho)
+                log(f"  preset {nome_preset}: o teste aprovou a cena sem chamar o Claude")
+            except Falha as f:
+                if f.codigo != "TESTE_FALHOU" or modo == "nunca":
+                    raise
+                log(f"  preset {nome_preset} reprovou no teste; chamando o Claude para ajustar")
+                anterior.write_text("# Motivo da reprovação anterior\n\n" + f.mensagem[-2000:] + "\n", encoding="utf-8")
+        if sha is None:
+            if modo == "nunca":
+                raise Falha("PRESET_SEM_CLAUDE", "o preset não permite chamar o Claude e a cena não está pronta")
+            avisar(api, pid, "cena", f"tentativa {tentativa}", det["package"], log, faixa=tentativa - 1)
+            chamar_claude(pasta, rel, trabalho, args.turnos, args.tempo_claude, tentativa, log)
+            usou_claude = True
+            sha = conferir(pasta, rel, antes, trabalho)
         avisar(api, pid, "teste", "", det["package"], log)
     except Falha as f:
         log(f"{pid}: falhou ({f.codigo}): {f.mensagem[:300]}")
@@ -249,7 +281,8 @@ def processar(api, item, args, log=print):
         return "falhou"
     r = W.com_tentativas(lambda: registrar_cena(api, pid, cena_rel, sha), log=log)
     (trabalho / "cena_registrada.json").write_text(json.dumps(
-        {"sha256": sha, "em": datetime.now(timezone.utc).isoformat(timespec="seconds"), **r}, ensure_ascii=False))
+        {"sha256": sha, "em": datetime.now(timezone.utc).isoformat(timespec="seconds"), "preset": nome_preset,
+         "claude": usou_claude, **r}, ensure_ascii=False))
     log(f"{pid}: cena registrada ({sha[:12]}); pacote liberado para o worker audiovisual")
     return "pronta"
 

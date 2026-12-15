@@ -86,6 +86,7 @@ JANELA_PRODUTO = 4.0      # s depois da fala que mostra o produto
 SUMICO_PRODUTO = 0.5      # s seguidos fora de quadro depois de mostrado = saiu de cena
 ROSTO_PRODUTO = 0.08      # fração da caixa do rosto que o produto pode cobrir (mais que isso = colado no rosto/olho)
 TEMPO_NO_ROSTO = 1.0      # s somados com o produto colado no rosto
+ROSTO_FORA_S = 3.0         # s seguidos sem o rosto no quadro = o protagonista saiu de cena (a gag acontece fora do vídeo)
 ZONAS_PRODUTO = ("produto", "uso")   # "uso": o produto em uso (ex.: a fita fechada no feixe), se a cena exportar
 
 
@@ -174,6 +175,24 @@ def conferir_bracos(tel, fps=24):
                                  f"({(z - a + passo) / fps:.1f}s sem mexer)")
                 quadros += list(range(a, z + 1, passo))
     return problemas, sorted(set(quadros))
+
+
+def conferir_personagem(tel, fps=24):
+    """PERSONAGEM_FORA_DE_QUADRO: o rosto some do quadro por ROSTO_FORA_S s seguidos (câmera apontada para a mobília,
+    boneco no canto). Só vale se a cena exporta a zona "rosto"; o último segundo não conta (fecho do vídeo)."""
+    q = (tel or {}).get("quadros")
+    if not q or not any("rosto" in v for v in q.values()):
+        return None, []
+    ultimo = max(int(k) for k in q) - int(fps)
+    fora = [int(k) for k, v in sorted(q.items(), key=lambda kv: int(kv[0])) if "rosto" in v and v["rosto"] is None
+            and int(k) <= ultimo]
+    problemas, quadros = [], []
+    for a, z in _trechos(fora, 1):
+        if (z - a + 1) / fps >= ROSTO_FORA_S:
+            problemas.append(f"{(a - 1) / fps:.2f}s a {(z - 1) / fps:.2f}s: o protagonista não aparece no quadro "
+                             f"({(z - a + 1) / fps:.1f}s)")
+            quadros += list(range(a, z + 1, 6))
+    return problemas, quadros
 
 
 def _norm(w):
@@ -401,7 +420,7 @@ def verificar(video, palavras, ass, atraso=0.35, telemetria=None, recursos=None,
     it["legendas"] = {"ok": not unicos, "eventos": len(evs), "blocos_medidos": len(caixas), "problemas": unicos[:30],
                       "faixa_segura": faixa_segura, "zonas_protegidas": bool(tel), "caixas": caixas}
     prob_corpo, q_corpo = conferir_corpo(tel, fps)
-    for extra in (conferir_cotovelos, conferir_bracos):
+    for extra in (conferir_cotovelos, conferir_bracos, conferir_personagem):
         prob_x, q_x = extra(tel, fps)
         if prob_x is not None:
             prob_corpo = (prob_corpo or []) + prob_x

@@ -1,0 +1,11 @@
+{
+  "nome": "caos_total",
+  "titulo": "Caos total",
+  "descricao": "Reações exageradas, câmera tremendo e produto que sai da mão em seguida.",
+  "gags": {
+    "reacoes": ["susto", "raiva", "facepalm", "desmaiar"],
+    "tremor": {"ativo": true, "intensidade": 0.02, "velocidade": 4.0}
+  },
+  "produto": {"baixa_apos_s": 1.6},
+  "final": "olhar_camera"
+}

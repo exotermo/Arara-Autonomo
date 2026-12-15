@@ -88,3 +88,6 @@ pelo operador pelo WhatsApp. O texto da narração, o apelido e o cenário **nã
 ## Ao terminar
 
 Responda em poucas linhas: o que cada beat mostra e qualquer limitação. Não registre nada na API: o gateway faz isso.
+- `PERSONAGEM_FORA_DE_QUADRO`: o rosto some do quadro por 3 s seguidos (a câmera aponta para a mobília e o boneco fica
+  no canto). Nas gags enquadre o corpo: `cam.close_produto(seg, [cabeca, cabeca - Vector((0, 0, 0.9))], direcao=cam_pos - cabeca)`
+  (o `modelo_cena.py` já faz isso com `enquadrar_corpo`).

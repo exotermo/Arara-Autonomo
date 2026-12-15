@@ -51,6 +51,31 @@ class Preparar(unittest.TestCase):
         self.assertEqual(json.loads((self.pasta / "cenario.json").read_text()),
                          json.loads((G.PRESETS / "banheiro.json").read_text()))
 
+    def test_grava_o_preset_de_animacao(self):
+        G.preparar(pacote(), self.pasta, self.trab)                      # sem visual.preset: padrao
+        self.assertEqual(json.loads((self.pasta / "preset.json").read_text())["nome"], "padrao")
+        outra = Path(self.tmp.name) / "outra"
+        pk = pacote()
+        pk["visual"]["preset"] = "caos_total"
+        G.preparar(pk, outra, self.trab)
+        self.assertEqual(json.loads((outra / "preset.json").read_text())["nome"], "caos_total")
+
+    def test_preset_invalido_ou_desconhecido_e_falha(self):
+        for ruim in ("../padrao", "nao_existe", "Padrao"):
+            pk = pacote()
+            pk["visual"]["preset"] = ruim
+            with self.assertRaises(G.Falha) as c:
+                G.preparar(pk, self.pasta, self.trab)
+            self.assertEqual(c.exception.codigo, "PRESET_INVALIDO")
+
+    def test_modo_do_claude_vem_do_preset(self):
+        modos = {}
+        for nome in ("padrao", "caos_total", "claude_livre"):
+            pk = pacote()
+            pk["visual"]["preset"] = nome
+            modos[nome] = G.escolher_preset(pk)[1]["claude"]
+        self.assertEqual(modos, {"padrao": "so_se_falhar", "caos_total": "so_se_falhar", "claude_livre": "sempre"})
+
     def test_segunda_tentativa_mantem_a_cena(self):
         G.preparar(pacote(), self.pasta, self.trab)
         (self.pasta / "cena.py").write_text("# versão do Claude\n")

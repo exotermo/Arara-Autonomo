@@ -1,0 +1,11 @@
+{
+  "nome": "demonstracao_calma",
+  "titulo": "Demonstração calma",
+  "descricao": "Poucas reações, câmera firme e produto mais tempo em close; fecha comemorando.",
+  "gags": {
+    "reacoes": ["sei_la", "comemorar"],
+    "tremor": {"ativo": false, "intensidade": 0.0, "velocidade": 3.0}
+  },
+  "produto": {"baixa_apos_s": 3.0, "ocupacao_close": 0.48},
+  "final": "comemorar"
+}

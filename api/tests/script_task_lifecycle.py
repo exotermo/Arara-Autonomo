@@ -107,9 +107,16 @@ def webhook(action, approval):
 def project_status(pid):
     return api('/api/v1/projects/' + pid)[1]['status']
 
-def link_approved_project(topic):
-    """Tema, produto e link aprovados pelo callback simulado; devolve o projeto."""
-    status, project = api('/api/v1/projects', {'topic': topic}); assert status == 201
+def link_approved_project(topic, preset=None):
+    """Tema, produto e link aprovados pelo callback simulado; devolve o projeto. Com preset, o projeto nasce pelo
+    assistente do painel (brief com o preset de animação) em vez de POST /projects."""
+    if preset:
+        brief = {'produto': topic, 'uso': 'prender os cabos atrás da TV da sala', 'ideia': 'os cabos fazem greve',
+                 'tom': 'caotico', 'formato': '9:16', 'duracao': 30, 'preset': preset}
+        status, project = api('/api/v1/dashboard/projects', brief)
+    else:
+        status, project = api('/api/v1/projects', {'topic': topic})
+    assert status == 201, project
     pid = project['id']
     assert webhook('APROVAR', api(f'/api/v1/projects/{pid}/topic-approval', {})[1]['approvalId']) == 202
     status, cand = api(f'/api/v1/projects/{pid}/candidate', {'name': 'Fita organizadora de cabos', 'productUrl': 'https://example.com/p', 'sourceUrl': 'https://example.com/s'})

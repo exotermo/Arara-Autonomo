@@ -32,7 +32,7 @@ class DashboardController {
         @NotBlank @Pattern(regexp="caotico|fofo|serio|absurdo") String tom,
         @NotBlank @Pattern(regexp="9:16") String formato,
         @Min(20) @Max(45) int duracao,
-        @NotBlank @Pattern(regexp="[a-z0-9-]{2,40}") String preset,
+        @NotBlank @Pattern(regexp="[a-z0-9_-]{2,40}") String preset,
         @Pattern(regexp="AFILIADO|CLIENTE") String origin) {}
 
     /** Tema que vai à pesquisa: produto + ideia, até 500 caracteres. */

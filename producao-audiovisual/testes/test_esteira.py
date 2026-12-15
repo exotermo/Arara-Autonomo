@@ -473,3 +473,24 @@ class Progresso(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             P.gravar(d, "montagem", 0.0)
             self.assertEqual(P.Repassador(d, quebra, log=lambda *_: None).verificar()["etapa"], "montagem")
+
+
+class PersonagemForaDeQuadro(unittest.TestCase):
+    def tel(self, fora, total=240):
+        return {"quadros": {str(q): {"rosto": None if q in fora else [100, 100, 200, 200]} for q in range(1, total + 1)}}
+
+    def test_sumiu_por_3_segundos(self):
+        prob, quadros = verificar.conferir_personagem(self.tel(set(range(49, 130))), 24)   # 3,4 s
+        self.assertEqual(len(prob), 1)
+        self.assertIn("2.00s a 5.33s", prob[0])
+        self.assertTrue(quadros)
+
+    def test_saidas_curtas_passam(self):
+        self.assertEqual(verificar.conferir_personagem(self.tel(set(range(49, 100))), 24)[0], [])   # 2,1 s
+
+    def test_ultimo_segundo_nao_conta(self):
+        self.assertEqual(verificar.conferir_personagem(self.tel(set(range(150, 241))), 24)[0], [])
+
+    def test_sem_zona_rosto_nao_se_aplica(self):
+        self.assertEqual(verificar.conferir_personagem({"quadros": {"1": {"produto": None}}}, 24), (None, []))
+        self.assertEqual(verificar.conferir_personagem({}, 24), (None, []))

@@ -454,6 +454,8 @@ def montar_pacote(proposta, tarefa, recursos, gerado_em):
         'observacao': 'Proposta gerada automaticamente; afirmações citam só fontes registradas no projeto.',
     }
     pk['visual']['cena'] = tarefa['context']['scenePath']
+    if tarefa['context'].get('preset'):          # preset de animação escolhido no painel; o gateway de cena o valida
+        pk['visual']['preset'] = tarefa['context']['preset']
     pk['visual']['preparo'] = {
         'estado': 'CENA_PENDENTE',
         'responsavel': 'Claude',

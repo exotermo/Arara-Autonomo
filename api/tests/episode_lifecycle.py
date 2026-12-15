@@ -61,6 +61,10 @@ FAKE_ESTEIRA_TESTE = textwrap.dedent('''
     from pathlib import Path
     pk = json.load(open(sys.argv[1]))
     assert sys.argv[2:] == ["--teste"] and pk["visual"]["cena"] == "cena.py"
+    import os
+    cena = (Path(sys.argv[1]).parent / "cena.py").read_text()
+    if os.environ.get("FAKE_TESTE_EXIGE_AJUSTE") == "1" and "ajustada pelo Claude" not in cena:
+        print("cena do modelo reprovada: rosto atrás da legenda"); sys.exit(1)
     s = Path(pk["saida"]["diretorio"]); s.mkdir(parents=True, exist_ok=True)
     (s / "folha_teste.png").write_bytes(b"png")
     (s / "resultado.json").write_text(json.dumps({"status": "parcial"}))
@@ -109,9 +113,10 @@ def cliente():
     return W.Api(f'http://127.0.0.1:{S.PORT}', S.TOKEN)
 
 
-def roteiro_aprovado(topico):
-    """Projeto com roteiro do agente aprovado pelo callback: pacote em NEEDS_SCENE."""
-    pid = S.link_approved_project(topico)
+def roteiro_aprovado(topico, preset='claude_livre'):
+    """Projeto com roteiro do agente aprovado pelo callback: pacote em NEEDS_SCENE. Os cenários que testam o Claude
+    usam o preset claude_livre (o Claude escreve a cena); os de preset usam padrao (modelo sem Claude)."""
+    pid = S.link_approved_project(topico, preset)
     [task] = S.tasks(pid)
     code, out = S.run_agent(f'http://127.0.0.1:{LUMI_PORT}')
     assert code == 0 and 'Proposta enviada' in out, out
@@ -158,6 +163,46 @@ def scenario_painel():
     print('ok painel')
 
 
+def scenario_preset():
+    """Preset de animação: o modelo de cena passa no teste sem Claude; se o teste reprova, o Claude ajusta."""
+    # 1) padrao: o teste aprova o modelo como está -> o Claude nunca é chamado (custo zero).
+    pid, tid, kid = roteiro_aprovado('Cabos no corredor', preset='padrao')
+    pacote = S.api(f'/api/v1/production-packages/{kid}')[1]['package']
+    assert pacote['visual']['preset'] == 'padrao', pacote['visual']
+    os.environ['FAKE_CLAUDE_MODO'] = 'erro'          # se o gateway chamasse o Claude, a cena falharia
+    log = []
+    assert G.ciclo(cliente(), args_gateway(), log.append) == 'pronta', log
+    pasta = RAIZ / f'experimentos/roteiros/{tid}'
+    assert (pasta / 'cena.py').read_text() == G.MODELO.read_text()
+    assert json.loads((pasta / 'preset.json').read_text())['nome'] == 'padrao'
+    trab = TMP / 'gateway/cenas' / kid
+    assert not list(trab.glob('claude-*.json')), list(trab.glob('*'))
+    reg = json.loads((trab / 'cena_registrada.json').read_text())
+    assert reg['preset'] == 'padrao' and reg['claude'] is False, reg
+    assert S.api(f'/api/v1/production-packages/{kid}')[1]['sceneStatus'] == 'READY'
+    assert any('sem chamar o Claude' in l for l in log), log
+    produzir(kid)                                    # o worker pega o mais antigo: não deixa pacote pronto para o próximo cenário
+    # 2) o teste reprova o modelo -> o Claude é chamado uma vez com o motivo e o ajuste passa.
+    os.environ['FAKE_CLAUDE_MODO'] = 'ok'
+    os.environ['FAKE_TESTE_EXIGE_AJUSTE'] = '1'
+    try:
+        pid, tid, kid = roteiro_aprovado('Cabos no hall', preset='padrao')
+        log = []
+        assert G.ciclo(cliente(), args_gateway(), log.append) == 'pronta', log
+    finally:
+        os.environ.pop('FAKE_TESTE_EXIGE_AJUSTE')
+    pasta = RAIZ / f'experimentos/roteiros/{tid}'
+    assert '# ajustada pelo Claude simulado' in (pasta / 'cena.py').read_text()
+    assert 'rosto atrás da legenda' in (pasta / 'falha_anterior.md').read_text()
+    trab = TMP / 'gateway/cenas' / kid
+    assert len(list(trab.glob('claude-*.json'))) == 1
+    reg = json.loads((trab / 'cena_registrada.json').read_text())
+    assert reg['claude'] is True and reg['preset'] == 'padrao', reg
+    assert any('reprovou no teste' in l for l in log), log
+    produzir(kid)
+    print('ok preset')
+
+
 def scenario_happy():
     pid, tid, kid = roteiro_aprovado('Cabos no banheiro')
     route = f'/api/v1/production-packages/{kid}'
@@ -176,10 +221,10 @@ def scenario_happy():
     corpo = {'etapa': 'teste', 'pct': 30, 'faixa': 0, 'texto': 'repetido'}
     assert cliente().progresso(kid, corpo) == {'enviado': False}
     produzir(kid)
-    [render] = mensagem('Render (quadro 50/100)')
+    render = mensagem('Render (quadro 50/100)')[-1]     # os cenários anteriores também produziram
     assert '66%' in render['text'], render['text']
     # Fora de produção (já produzido) não gera mensagem; o limite por versão existe.
-    assert cliente().progresso(kid, dict(corpo, etapa='montagem'))['enviado'] is False
+    r_fora = cliente().progresso(kid, dict(corpo, etapa='montagem')); assert r_fora['enviado'] is False, r_fora
     view = S.api(route)[1]
     assert view['state'] == 'PRODUCED' and view['projectStatus'] == 'WAITING_VIDEO_APPROVAL'
     # Painel: o último progresso fica gravado e a prévia toca pelo endpoint do painel.
@@ -344,7 +389,7 @@ def main(cenarios=None):
             except (OSError, urllib.error.URLError): pass
             time.sleep(.5)
         else: raise RuntimeError('Tempo de inicialização excedido')
-        for cenario in cenarios or (scenario_painel, scenario_happy, scenario_scene_failures_and_reject, scenario_expiry_and_production_failure):
+        for cenario in cenarios or (scenario_painel, scenario_preset, scenario_happy, scenario_scene_failures_and_reject, scenario_expiry_and_production_failure):
             cenario()
     finally:
         if process:

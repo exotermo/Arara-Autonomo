@@ -11,16 +11,23 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI.parent / "blender"))
+sys.path.insert(0, str(AQUI.parent / "presets"))
 
+import presets as PR  # noqa: E402
 from estudio import base, telemetria  # noqa: E402
 from estudio.animacao import reacoes as R  # noqa: E402
 from estudio.animacao.poses import parado  # noqa: E402
+from estudio.animacao.registro import ACOES  # noqa: E402
 from estudio.protagonista import Protagonista  # noqa: E402
 from estudio.tempo import Tempo  # noqa: E402
 
 saida = sys.argv[sys.argv.index("--") + 1]
 res = {}
-for nome in ("susto", "sei_la", "facepalm", "comemorar", "raiva", "cochilar", "desmaiar"):
+# presets/presets.py::REACOES precisa ser a lista de reações (sem câmera) do registro: se uma nascer ou sumir, o
+# preset aceitaria um nome que não existe (ou recusaria um que existe).
+no_registro = {a["nome"] for a in ACOES.values() if a["modulo"] == "reacoes"} - {"olhar_camera"}
+res["registro_diferente"] = sorted(no_registro ^ set(PR.REACOES))
+for nome in PR.REACOES:
     base.limpar()
     T = Tempo.fixo(4.0)
     p = Protagonista(Protagonista.paleta("moletom"), T, figurino="moletom")

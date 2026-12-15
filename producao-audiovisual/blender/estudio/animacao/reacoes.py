@@ -250,8 +250,9 @@ def olhar_camera(p, seg, camera, duracao=0.8, expressao="malicia", volta=True):
 
 
 @acao("desmaiar", "reacoes", "Desmaio dramático: costas da mão na testa, cabeça para trás, joelhos cedendo. "
-      "Termina na pose (combine com ragdoll.Ragdoll para a queda).", 1.0, {"seg": "pico"})
-def desmaiar(p, seg, partida=True):
+      "Termina na pose (combine com ragdoll.Ragdoll para a queda); volta=True levanta de volta ao repouso.", 1.0,
+      {"seg": "pico", "volta": False})
+def desmaiar(p, seg, partida=True, volta=False):
     t0 = seg - q(TM["antecipacao"] * 2)
     r0 = _raiz_base(p, t0)
     _partida(p, t0 - q(2), partida)
@@ -267,4 +268,4 @@ def desmaiar(p, seg, partida=True):
     if getattr(p, "alvos_pe", None):
         for lado, s in (("e", -1), ("d", 1)):
             p.perna(lado, seg + q(TM["acao"]), (0.1 * s, 0.0, 0.11 + 0.06), (0.15 * s, -0.8, 0.45))
-    return seg + q(TM["acao"])
+    return _volta(p, seg + q(TM["acao"]), volta, r0)

@@ -240,6 +240,12 @@ def main():
                 raise m_pacote.ErroPacote("BRACO_DURO", "; ".join(duro[:6]) + (
                     " (braço esticado: traga p.alvo() para mais perto do ombro, até ~0,55 m; braço congelado: depois de "
                     "mostrar, chame H.baixar_produto e dê um gesto ou balanço com p.alvo() a cada 2-3 s)"))
+            fora, _ = m_verificar.conferir_personagem(dados_tel, v["fps"])
+            det["personagem_problemas"] = (fora or [])[:20]
+            if fora:
+                raise m_pacote.ErroPacote("PERSONAGEM_FORA_DE_QUADRO", "; ".join(fora[:6]) + (
+                    " (a câmera aponta para a mobília e o protagonista sai de quadro: nas gags use o plano que "
+                    "enquadra o corpo, cam.close_produto(seg, [cabeca, cabeca - (0, 0, 0.9)], direcao=cam_pos - cabeca))"))
             prod, det_prod = m_verificar.conferir_produto(
                 dados_tel, pk["roteiro"].get("beats", []), json.loads(palavras_json.read_text())["palavras"],
                 v["atraso"], v["fps"], v["resolucao"][0], v["resolucao"][1])

@@ -156,7 +156,7 @@ class ScriptTaskController {
             """,UUID.randomUUID(),request.workerId(),request.leaseSeconds(),request.leaseSeconds());
         if(rows.isEmpty()) return ResponseEntity.noContent().build();
         var task=rows.getFirst(); UUID project=(UUID)task.get("project_id");
-        var p=db.queryForMap("SELECT topic,script_briefing FROM content_project WHERE id=?",project);
+        var p=db.queryForMap("SELECT topic,script_briefing,brief->>'preset' AS preset FROM content_project WHERE id=?",project);
         var c=db.queryForMap("SELECT name,product_url,source_url FROM product_candidate WHERE id=?",task.get("candidate_id"));
         // Fontes numeradas: o modelo cita só os números; a API confere que cada URL citada veio daqui.
         List<Map<String,Object>> sources=new ArrayList<>();
@@ -167,6 +167,8 @@ class ScriptTaskController {
         var context=new LinkedHashMap<String,Object>();
         context.put("topic",p.get("topic")); context.put("product",Map.of("name",c.get("name")));
         if(p.get("script_briefing")!=null) context.put("briefing",p.get("script_briefing"));
+        // Preset de animação escolhido no painel (marco 057): vai ao pacote em visual.preset e o gateway de cena o aplica.
+        if(p.get("preset")!=null) context.put("preset",p.get("preset"));
         context.put("sources",sources);
         context.put("scenePath","experimentos/roteiros/"+task.get("id")+"/cena.py");
         var out=new LinkedHashMap<String,Object>();

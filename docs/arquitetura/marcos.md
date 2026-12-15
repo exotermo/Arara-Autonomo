@@ -142,3 +142,17 @@ Marco `marco-058a-painel`: painel web com o fluxo de criação ([web/README.md](
 - Token da API só no proxy do Vite; painel local até as contas de cliente (058b).
 - Testes: `DashboardControllerTest`, cenário `scenario_painel` e checagens do painel em `episode_lifecycle.py`,
   vitest das etapas e da validação do assistente.
+
+Marco `marco-057-presets`: presets de animação ([presets/README.md](../../producao-audiovisual/presets/README.md)).
+- `producao-audiovisual/presets/*.json` + `presets.py` (validação sem Blender): reações por fala, planos, tremor,
+  ritmo do produto, fecho e modo do Claude. Quatro presets: `padrao`, `caos_total`, `demonstracao_calma`, `claude_livre`.
+- `modelo_cena.py` lê `preset.json`; o `padrao` reproduz o comportamento anterior.
+- Gateway: com `claude: so_se_falhar` roda o `--teste` no modelo como está e só chama o Claude se reprovar (custo zero
+  quando passa); `sempre` e `nunca` também existem. `cena_registrada.json` guarda preset e se usou o Claude.
+- Escolha pelo painel: `brief.preset` → contexto da tarefa de roteiro → `visual.preset` do pacote.
+- Testes: `test_presets.py`, gateway, reações x registro, cenários `scenario_preset` (sem Claude e com ajuste).
+- Achados ao testar os presets no v11 (`--teste` real): o modelo de cena deixava o protagonista fora de quadro por mais
+  de 10 s no escritório (planos do cenário miram a mobília): novo plano `personagem` e checagem
+  `PERSONAGEM_FORA_DE_QUADRO`; o corte da câmera para o produto baixado passou a ocorrer antes da descida (o produto
+  cruzava a legenda); `desmaiar` ganhou `volta` (sem ela o braço atravessava o corpo ao interpolar para a próxima reação).
+  `padrao`, `caos_total` e `demonstracao_calma` passam o `--teste` sem Claude.
