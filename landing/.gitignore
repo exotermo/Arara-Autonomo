@@ -1,0 +1,8 @@
+dist/
+node_modules/
+.env*
+*.mp4
+*.wav
+*.mp3
+*.glb
+*.gltf
