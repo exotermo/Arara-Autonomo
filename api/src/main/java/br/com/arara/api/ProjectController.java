@@ -96,6 +96,12 @@ class ProjectController {
 
     @PostMapping("/{id}/topic-approval") @ResponseStatus(HttpStatus.CREATED) @Transactional
     Map<String,Object> requestApproval(@PathVariable UUID id) {
+        UUID approvalId = abrirAprovacaoTema(db, id);
+        return Map.of("approvalId",approvalId,"projectId",id,"status","PENDING","notification","QUEUED_NOT_DELIVERED");
+    }
+
+    /** Rascunho vira "aguardando aprovação do tema" e o pedido segue para o WhatsApp. Também usado pelos comandos de WhatsApp (marco 092). */
+    static UUID abrirAprovacaoTema(JdbcTemplate db, UUID id) {
         int changed = db.update("UPDATE content_project SET status='WAITING_TOPIC_APPROVAL',updated_at=now() WHERE id=? AND status='DRAFT'",id);
         if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Projeto não está em rascunho");
         int version = db.queryForObject("SELECT version FROM content_project WHERE id=?",Integer.class,id);
@@ -103,6 +109,6 @@ class ProjectController {
         db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at) VALUES(?,?,?,'PENDING',now() + interval '10 hours')",approvalId,id,version);
         db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))", UUID.randomUUID(),"approval:"+approvalId,approvalId,id);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'TOPIC_APPROVAL_REQUESTED')",id);
-        return Map.of("approvalId",approvalId,"projectId",id,"status","PENDING","notification","QUEUED_NOT_DELIVERED");
+        return approvalId;
     }
 }

@@ -21,15 +21,16 @@ import java.util.UUID;
 @RestController
 class PomboWebhook {
     private final JdbcTemplate db;
+    private final PomboComandos comandos;
     private final ObjectMapper mapper;
     private final String secret, tenant, integration, channel, contact;
-    PomboWebhook(JdbcTemplate db, ObjectMapper mapper,
+    PomboWebhook(JdbcTemplate db, PomboComandos comandos, ObjectMapper mapper,
                  @Value("${POMBO_WEBHOOK_SECRET:}") String secret,
                  @Value("${POMBO_TENANT_ID:}") String tenant,
                  @Value("${POMBO_INTEGRATION_ID:}") String integration,
                  @Value("${POMBO_CHANNEL_ID:}") String channel,
                  @Value("${POMBO_OPERATOR_CONTACT_ID:}") String contact) {
-        this.db=db; this.mapper=mapper; this.secret=secret; this.tenant=tenant;
+        this.db=db; this.comandos=comandos; this.mapper=mapper; this.secret=secret; this.tenant=tenant;
         this.integration=integration; this.channel=channel; this.contact=contact;
     }
     static boolean verify(String secret, String timestamp, String signature, byte[] body, long now) {
@@ -70,7 +71,9 @@ class PomboWebhook {
             !contact.equals(event.path("contact").path("id").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         int inserted=db.update("INSERT INTO pombo_inbox(webhook_id,event_id,result) VALUES(?,?,'IGNORED') ON CONFLICT DO NOTHING",delivery,eventId);
         if (inserted==0) return;
-        String[] parts=event.path("message").path("text").asText().trim().split("\\s+");
+        String texto=event.path("message").path("text").asText();
+        if (comandos.tratar(texto)) { db.update("UPDATE pombo_inbox SET result='COMANDO' WHERE webhook_id=?",delivery); return; }
+        String[] parts=texto.trim().split("\\s+");
         if (parts.length!=2) return;
         String action=parts[0].toUpperCase(Locale.ROOT);
         if (!action.equals("APROVAR") && !action.equals("REJEITAR")) return;

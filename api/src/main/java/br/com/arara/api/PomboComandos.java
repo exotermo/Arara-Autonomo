@@ -1,0 +1,182 @@
+package br.com.arara.api;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import java.time.LocalTime;
+import java.util.*;
+
+/**
+ * Comandos de texto do operador pelo WhatsApp (marco 092): pedir sugestões do Radar, transformar uma em vídeo e ver o andamento.
+ * Só chega aqui mensagem do contato do operador já autenticado pelo webhook do Pombo. A resposta sai como NOTIFY_ALERT.
+ * Nada aqui publica ou gasta sem passar pelas aprovações de sempre: "VIDEO 2" só abre o pedido de aprovação do tema.
+ */
+@Component
+class PomboComandos {
+    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "DESCARTAR", "STATUS");
+    private static final int SUGESTOES = 3, VALIDADE_HORAS = 48, REPETIR_DIAS = 7;
+    private final JdbcTemplate db;
+    private final ObjectMapper json;
+    private final String horaResumo;
+
+    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo) {
+        this.db = db; this.json = json; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
+    }
+
+    /** O operador é o administrador mais antigo; é com a conta dele que as decisões e os projetos ficam. */
+    UUID operador() {
+        var r = db.queryForList("SELECT id FROM app_user WHERE role='ADMIN' AND disabled_at IS NULL ORDER BY created_at LIMIT 1", UUID.class);
+        return r.isEmpty() ? null : r.getFirst();
+    }
+
+    /** Devolve true se o texto era um comando (e já respondeu). */
+    boolean tratar(String texto) {
+        String[] p = texto.trim().split("\\s+", 2);
+        String cmd = p[0].toUpperCase(Locale.ROOT);
+        if (!COMANDOS.contains(cmd)) return false;
+        String arg = p.length > 1 ? p[1].trim() : "";
+        UUID user = operador();
+        if (user == null) { responder("Não encontrei a conta do operador (administrador)."); return true; }
+        switch (cmd) {
+            case "AJUDA" -> responder(AJUDA);
+            case "RADAR" -> responder(sugerir(user, arg.isBlank() ? null : arg));
+            case "VIDEO" -> responder(virarVideo(user, arg));
+            case "DESCARTAR" -> responder(descartar(user, arg));
+            default -> responder(status(user));
+        }
+        return true;
+    }
+
+    static final String AJUDA = """
+        Comandos:
+        RADAR - 3 produtos novos do Radar
+        RADAR cozinha - só do nicho que tiver esse nome
+        VIDEO 2 - cria o vídeo do produto 2 e pede a aprovação do tema
+        DESCARTAR 2 - tira o produto 2 da lista
+        STATUS - o que está andando e o que espera você
+        Para decidir um pedido: APROVAR <código> ou REJEITAR <código>.""";
+
+    /** As melhores notas que o operador ainda não decidiu e que não foram sugeridas na última semana. */
+    String sugerir(UUID user, String nicho) {
+        String busca = nicho == null ? null : "%" + nicho.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        var itens = db.queryForList("""
+            SELECT p.id,p.nome,p.marketplace,p.preco,p.avaliacao,p.vendas,p.comissao_pct,p.score,n.nome AS nicho
+            FROM radar_product p LEFT JOIN radar_niche n ON n.id=p.nicho_id
+            WHERE NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.user_id=? AND d.product_id=p.id)
+              AND NOT EXISTS (SELECT 1 FROM whatsapp_sugestao s WHERE s.user_id=? AND s.product_id=p.id AND s.criado_em>now()-make_interval(days=>?))
+              AND (?::text IS NULL OR n.nome ILIKE ? OR n.slug ILIKE ?)
+            ORDER BY p.score DESC NULLS LAST,p.ultimo_visto DESC LIMIT ?""", user, user, REPETIR_DIAS, busca, busca, busca, SUGESTOES);
+        if (itens.isEmpty()) return nicho == null ? "Não há produtos novos no Radar agora." : "Não achei produtos novos no nicho \"" + cortar(nicho, 40) + "\".";
+        UUID lote = UUID.randomUUID();
+        var t = new StringBuilder("Radar: " + itens.size() + " produto(s) novo(s)\n");
+        int n = 1;
+        for (var i : itens) {
+            db.update("INSERT INTO whatsapp_sugestao(user_id,lote,numero,product_id) VALUES(?,?,?,?)", user, lote, n, i.get("id"));
+            t.append('\n').append(n).append(") ").append(cortar((String) i.get("nome"), 90)).append('\n').append("   ").append(linha(i)).append('\n');
+            n++;
+        }
+        t.append("\nResponda VIDEO <número> para criar o vídeo ou DESCARTAR <número>.");
+        return t.toString();
+    }
+
+    private static String linha(Map<String, Object> i) {
+        var s = new StringJoiner(" · ");
+        if (i.get("marketplace") != null) s.add(String.valueOf(i.get("marketplace")));
+        if (i.get("preco") != null) s.add("R$ " + String.format(Locale.US, "%.2f", ((Number) i.get("preco")).doubleValue()).replace('.', ','));
+        if (i.get("avaliacao") != null) s.add("nota " + i.get("avaliacao"));
+        if (i.get("comissao_pct") != null) s.add("comissão " + i.get("comissao_pct") + "%");
+        if (i.get("nicho") != null) s.add(String.valueOf(i.get("nicho")));
+        return s.toString();
+    }
+
+    private Map<String, Object> doLote(UUID user, String arg) {
+        int n;
+        try { n = Integer.parseInt(arg.trim()); } catch (NumberFormatException e) { return null; }
+        var r = db.queryForList("""
+            SELECT s.product_id,p.nome FROM whatsapp_sugestao s JOIN radar_product p ON p.id=s.product_id
+            WHERE s.user_id=? AND s.numero=? AND s.lote=(SELECT lote FROM whatsapp_sugestao WHERE user_id=? ORDER BY criado_em DESC,id DESC LIMIT 1)
+              AND s.criado_em>now()-make_interval(hours=>?)""", user, n, user, VALIDADE_HORAS);
+        return r.isEmpty() ? null : r.getFirst();
+    }
+
+    String virarVideo(UUID user, String arg) {
+        var item = doLote(user, arg);
+        if (item == null) return "Não achei esse número na última lista (ou ela passou de 48 h). Mande RADAR para ver sugestões novas.";
+        UUID produto = (UUID) item.get("product_id");
+        var ja = db.queryForList("SELECT projeto_id FROM radar_decision WHERE user_id=? AND product_id=? AND projeto_id IS NOT NULL", user, produto);
+        if (!ja.isEmpty()) return "Esse produto já virou vídeo. Veja o andamento com STATUS.";
+        String nome = ((String) item.get("nome")).strip();
+        String produtoNome = cortar(nome, 120);
+        var brief = json.createObjectNode();
+        String uso = cortar("Mostrar o uso real de " + produtoNome + " no dia a dia, resolvendo o problema que ele resolve", 300);
+        String ideia = "O problema do dia a dia vai ficando caótico até o produto salvar a situação";
+        brief.put("produto", produtoNome); brief.put("uso", uso); brief.put("ideia", ideia);
+        brief.put("tom", "caotico"); brief.put("formato", "9:16"); brief.put("duracao", 30); brief.put("preset", "padrao");
+        UUID id = UUID.randomUUID();
+        try {
+            String topic = cortar(produtoNome + " — " + ideia, 500);
+            String briefing = cortar("Uso real: " + uso + ". Ideia: " + ideia + ". Tom: caotico.", 600);
+            db.update("INSERT INTO content_project(id,topic,status,script_briefing,brief,origin,owner_id) VALUES(?,?,'DRAFT',?,?::jsonb,'AFILIADO',?)", id, topic, briefing, json.writeValueAsString(brief), user);
+        } catch (Exception e) { return "Não consegui criar o projeto agora. Tente de novo em instantes."; }
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PROJECT_CREATED')", id);
+        db.update("""
+            INSERT INTO radar_decision(user_id,product_id,status,projeto_id) VALUES(?,?,'VIROU_VIDEO',?)
+            ON CONFLICT (user_id,product_id) DO UPDATE SET status='VIROU_VIDEO',projeto_id=EXCLUDED.projeto_id,decidido_em=now()""", user, produto, id);
+        ProjectController.abrirAprovacaoTema(db, id);
+        return "Projeto criado: " + cortar(nome, 70) + "\nVocê vai receber o pedido de aprovação do tema logo em seguida.";
+    }
+
+    String descartar(UUID user, String arg) {
+        var item = doLote(user, arg);
+        if (item == null) return "Não achei esse número na última lista. Mande RADAR para ver sugestões novas.";
+        db.update("""
+            INSERT INTO radar_decision(user_id,product_id,status) VALUES(?,?,'DESCARTADO')
+            ON CONFLICT (user_id,product_id) DO UPDATE SET status='DESCARTADO',projeto_id=NULL,decidido_em=now()
+            WHERE radar_decision.status<>'VIROU_VIDEO'""", user, item.get("product_id"));
+        return "Descartado: " + cortar((String) item.get("nome"), 70);
+    }
+
+    String status(UUID user) {
+        var linhas = db.queryForList("SELECT status,count(*) AS n FROM content_project WHERE owner_id=? AND archived_at IS NULL GROUP BY status", user);
+        if (linhas.isEmpty()) return "Nenhum projeto ativo. Mande RADAR para começar.";
+        var esperando = new StringJoiner("\n"); var andando = new StringJoiner("\n");
+        for (var l : linhas) {
+            String s = (String) l.get("status"); long n = ((Number) l.get("n")).longValue();
+            String rotulo = ROTULO.get(s);
+            if (rotulo == null) continue;
+            (s.startsWith("WAITING_") ? esperando : andando).add("• " + rotulo + ": " + n);
+        }
+        var t = new StringBuilder();
+        if (esperando.length() > 0) t.append("Esperando você:\n").append(esperando).append('\n');
+        if (andando.length() > 0) t.append(t.length() > 0 ? "\n" : "").append("Andando:\n").append(andando);
+        return t.length() == 0 ? "Nada esperando você agora." : t.toString().strip();
+    }
+
+    private static final Map<String, String> ROTULO = Map.ofEntries(
+        Map.entry("WAITING_TOPIC_APPROVAL", "tema para aprovar"), Map.entry("WAITING_PRODUCT_APPROVAL", "produto para aprovar"),
+        Map.entry("WAITING_LINK_APPROVAL", "link para aprovar"), Map.entry("WAITING_SCRIPT_APPROVAL", "roteiro para aprovar"),
+        Map.entry("WAITING_VIDEO_APPROVAL", "vídeo para aprovar"), Map.entry("TOPIC_APPROVED", "buscando produto"),
+        Map.entry("PRODUCT_APPROVED", "gerando link"), Map.entry("LINK_APPROVED", "escrevendo roteiro"),
+        Map.entry("SCRIPT_APPROVED", "criando a cena e o vídeo"), Map.entry("VIDEO_APPROVED", "vídeo pronto"));
+
+    private static String cortar(String s, int max) { return s == null ? "" : s.length() <= max ? s : s.substring(0, max - 1) + "…"; }
+
+    void responder(String texto) {
+        db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_ALERT',?,jsonb_build_object('text',?::text))", UUID.randomUUID(), "wa-resp:" + UUID.randomUUID(), texto);
+    }
+
+    /** Resumo diário: na hora configurada (HH:mm), uma vez por dia. Vazio = desligado. */
+    @Scheduled(fixedDelay = 60_000, initialDelayString = "${ARARA_RADAR_RESUMO_INICIO_MS:30000}")
+    void resumoDiario() {
+        if (horaResumo.isEmpty()) return;
+        LocalTime alvo;
+        try { alvo = LocalTime.parse(horaResumo); } catch (Exception e) { return; }
+        if (LocalTime.now().isBefore(alvo)) return;
+        if (db.update("INSERT INTO whatsapp_resumo(dia) VALUES(current_date) ON CONFLICT DO NOTHING") == 0) return;
+        UUID user = operador();
+        if (user == null) return;
+        responder("Bom dia! " + sugerir(user, null));
+    }
+}

@@ -1,0 +1,118 @@
+"""Teste opt-in dos comandos de WhatsApp (marco 092): RADAR, VIDEO n, DESCARTAR n, STATUS, AJUDA e resumo diário.
+
+Na raiz do repositório: python3 api/tests/whatsapp_comandos_lifecycle.py   (Docker, Java 21 e porta 18104 livre)
+"""
+import hashlib, hmac, json, sys, threading, time, urllib.request, uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import auth_lifecycle as A
+import radar_lifecycle as R
+
+A.NAME = 'arara-wa-test-' + uuid.uuid4().hex[:10]
+A.PORT = 18104
+A.BASE = f'http://127.0.0.1:{A.PORT}'
+SEGREDO = 'segredo-ficticio-testes'
+MENSAGENS = []
+
+
+class PomboFalso(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def do_POST(self):
+        corpo = self.rfile.read(int(self.headers.get('Content-Length', '0')))
+        if self.path == '/oauth/token': r, st = {'access_token': 'token-ficticio'}, 200
+        elif self.path == '/api/v1/messages': MENSAGENS.append(corpo.decode()); r, st = {'id': str(uuid.uuid5(uuid.NAMESPACE_URL, self.headers.get('Idempotency-Key')))}, 202
+        else: r, st = {}, 404
+        out = json.dumps(r).encode(); self.send_response(st); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(out)
+
+
+falso = ThreadingHTTPServer(('127.0.0.1', 0), PomboFalso)
+threading.Thread(target=falso.serve_forever, daemon=True).start()
+A.EXTRA_ENV = {'ARARA_POMBO_OUTBOUND_ENABLED': 'true', 'ARARA_POMBO_POLL_MS': '250', 'POMBO_BASE_URL': f'http://127.0.0.1:{falso.server_port}',
+               'POMBO_CLIENT_ID': 'ficticio', 'POMBO_CLIENT_SECRET': 'ficticio', 'POMBO_OPERATOR_PHONE': '5511999999999', 'POMBO_WEBHOOK_SECRET': SEGREDO,
+               'POMBO_TENANT_ID': 'tenant', 'POMBO_INTEGRATION_ID': 'integration', 'POMBO_CHANNEL_ID': 'channel', 'POMBO_OPERATOR_CONTACT_ID': 'contact',
+               'ARARA_RADAR_RESUMO_HORA': '00:00', 'ARARA_RADAR_RESUMO_INICIO_MS': '45000'}
+sql = A.sql
+
+
+def dizer(texto, contato='contact'):
+    ev = {'eventId': str(uuid.uuid4()), 'eventType': 'MESSAGE_RECEIVED', 'tenantId': 'tenant', 'integrationId': 'integration',
+          'channel': {'id': 'channel', 'type': 'WHATSAPP'}, 'contact': {'id': contato}, 'message': {'text': texto}}
+    corpo = json.dumps(ev).encode(); t = str(int(time.time()))
+    sig = hmac.new(SEGREDO.encode(), t.encode() + b'.' + corpo, hashlib.sha256).hexdigest()
+    req = urllib.request.Request(A.BASE + '/api/v1/pombo/webhook', data=corpo, headers={'Content-Type': 'application/json', 'X-Webhook-Id': ev['eventId'], 'X-Webhook-Timestamp': t, 'X-Signature': 'sha256=' + sig})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r: return r.status
+    except urllib.error.HTTPError as e: return e.code
+
+
+def resposta(trecho, desde, seg=20):
+    for _ in range(seg * 5):
+        achou = [m for m in MENSAGENS[desde:] if trecho in json.loads(m).get('text', json.dumps(json.loads(m), ensure_ascii=False)) or trecho in m or trecho.encode('unicode_escape').decode().replace('\\\\', '\\') in m]
+        if achou: return json.loads(achou[0])
+        time.sleep(.2)
+    raise AssertionError(f'sem resposta com "{trecho}": {MENSAGENS[desde:]}')
+
+
+def cenario():
+    R.sessao('operador@exemplo.com', 'ADMIN')
+    nid = sql("insert into radar_niche(slug,nome,origem) values ('cozinha','Cozinha','SEED') returning id").splitlines()[0]
+    for i, (nome, score) in enumerate([('Organizador de gaveta', 90), ('Tapete antiderrapante', 80), ('Escorredor dobrável', 70), ('Porta-temperos giratório', 60), ('Abridor de potes', 50)]):
+        sql(f"insert into radar_product(nicho_id,nome,marketplace,url,score,preco,avaliacao,comissao_pct) values ('{nid}','{nome}','SHOPEE','https://shopee.com.br/p{i}',{score},{19.9 + i},4.{i + 1},{8 + i})")
+    # contato errado nunca comanda
+    assert dizer('RADAR', 'outra-pessoa') == 403
+    n = len(MENSAGENS); assert dizer('AJUDA') == 202; resposta('VIDEO 2', n)
+    # RADAR: 3 melhores, numeradas, com o lote gravado
+    n = len(MENSAGENS); assert dizer('radar') == 202
+    r = resposta('Organizador de gaveta', n); txt = json.dumps(r, ensure_ascii=False)
+    assert 'Tapete antiderrapante' in txt and 'Escorredor' in txt and 'Porta-temperos' not in txt, txt
+    assert sql('select count(*) from whatsapp_sugestao') == '3'
+    # filtro por nicho que não existe
+    n = len(MENSAGENS); dizer('RADAR eletronicos'); resposta('Não achei produtos novos', n)
+    # VIDEO 2 cria o projeto do Tapete, do operador, pede aprovação do tema e marca no Radar
+    n = len(MENSAGENS); assert dizer('VIDEO 2') == 202; resposta('Projeto criado', n)
+    pj = sql("select id||'|'||status||'|'||origin||'|'||(owner_id is not null) from content_project where topic like 'Tapete%'")
+    assert pj.endswith('|WAITING_TOPIC_APPROVAL|AFILIADO|true'), pj
+    assert sql("select count(*) from approval_request a join content_project p on p.id=a.project_id where p.topic like 'Tapete%' and a.kind='TOPIC' and a.status='PENDING'") == '1'
+    assert sql("select d.status from radar_decision d join radar_product p on p.id=d.product_id where p.nome like 'Tapete%'") == 'VIROU_VIDEO'
+    # o pedido de aprovação do tema chega no WhatsApp, e repetir o comando não duplica
+    resposta('Tapete', n)
+    n = len(MENSAGENS); dizer('VIDEO 2'); resposta('já virou vídeo', n)
+    assert sql("select count(*) from content_project where topic like 'Tapete%'") == '1'
+    # DESCARTAR 3 e número fora da lista
+    n = len(MENSAGENS); dizer('DESCARTAR 3'); resposta('Descartado', n)
+    assert sql("select d.status from radar_decision d join radar_product p on p.id=d.product_id where p.nome like 'Escorredor%'") == 'DESCARTADO'
+    n = len(MENSAGENS); dizer('VIDEO 9'); resposta('Não achei esse número', n)
+    n = len(MENSAGENS); dizer('VIDEO abc'); resposta('Não achei esse número', n)
+    # lista velha (mais de 48 h) não vale
+    sql("update whatsapp_sugestao set criado_em=now()-interval '49 hours'")
+    n = len(MENSAGENS); dizer('VIDEO 1'); resposta('passou de 48 h', n)
+    # novo RADAR não repete o que já foi sugerido na semana nem o que já foi decidido
+    n = len(MENSAGENS); dizer('RADAR'); r = json.dumps(resposta('Radar:', n), ensure_ascii=False)
+    assert 'Porta-temperos' in r and 'Abridor' in r and 'Tapete' not in r and 'Escorredor' not in r and 'Organizador' not in r, r
+    # STATUS
+    n = len(MENSAGENS); dizer('STATUS'); resposta('tema para aprovar', n)
+    # texto livre não vira comando; aprovar continua funcionando como antes
+    inbox = len(MENSAGENS); assert dizer('oi tudo bem') == 202; time.sleep(1.5); assert len(MENSAGENS) == inbox
+    ap = sql("select id from approval_request where kind='TOPIC' and status='PENDING'")
+    assert dizer('APROVAR ' + ap) == 202
+    for _ in range(25):
+        if sql(f"select status from approval_request where id='{ap}'") == 'APPROVED': break
+        time.sleep(.2)
+    assert sql(f"select status from approval_request where id='{ap}'") == 'APPROVED'
+    # resumo diário: 1 por dia, mesmo se pedir de novo
+    n = len(MENSAGENS)
+    for _ in range(120):
+        if sql('select count(*) from whatsapp_resumo where dia=current_date') == '1': break
+        time.sleep(1)
+    resposta('Bom dia!', n - 3 if n > 3 else 0, 30)
+    time.sleep(65); assert sql('select count(*) from whatsapp_resumo') == '1' and sum('Bom dia!' in m for m in MENSAGENS) == 1, 'um resumo por dia'
+    print('OK: comandos de WhatsApp (RADAR, VIDEO, DESCARTAR, STATUS, AJUDA), contato único, lote de 48 h, sem repetir sugestão e resumo diário')
+
+
+R.cenario = cenario
+
+if __name__ == '__main__':
+    R.main()

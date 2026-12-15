@@ -29,7 +29,7 @@ class PomboWebhookProbeTest {
     }
     @Test void acceptsSignedProbeWithoutOperatorAndOnlyRecordsInbox() throws Exception {
         var db=mock(JdbcTemplate.class);
-        var webhook=new PomboWebhook(db,new ObjectMapper(),SECRET,"tenant","integration","","");
+        var webhook=new PomboWebhook(db,null,new ObjectMapper(),SECRET,"tenant","integration","","");
         byte[] body="{\"eventId\":\"id\",\"eventType\":\"WEBHOOK_TEST\",\"tenantId\":\"tenant\",\"integrationId\":\"integration\"}".getBytes(StandardCharsets.UTF_8);
         webhook.receive(body,signed(body));
         verify(db).update(contains("'TESTED'"),eq("delivery-1"),eq("id"));
@@ -37,7 +37,7 @@ class PomboWebhookProbeTest {
     }
     @Test void rejectsBadSignatureOrWrongIntegrationWithoutWrites() throws Exception {
         var db=mock(JdbcTemplate.class);
-        var webhook=new PomboWebhook(db,new ObjectMapper(),SECRET,"tenant","integration","","");
+        var webhook=new PomboWebhook(db,null,new ObjectMapper(),SECRET,"tenant","integration","","");
         byte[] body="{\"eventId\":\"id\",\"eventType\":\"WEBHOOK_TEST\",\"tenantId\":\"tenant\",\"integrationId\":\"intruder\"}".getBytes(StandardCharsets.UTF_8);
         assertEquals(403,assertThrows(ResponseStatusException.class,()->webhook.receive(body,signed(body))).getStatusCode().value());
         var req=signed(body); req.removeHeader("X-Signature");
