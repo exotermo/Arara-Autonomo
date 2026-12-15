@@ -15,6 +15,7 @@ for rota in /api/v1/admin/invites /api/v1/production-packages/x /api/v1/radar/ni
   [[ "$(codigo "$base$rota")" == 404 ]] && ok "fechada: $rota" || erro "aberta: $rota ($(codigo "$base$rota"))"; done
 [[ "$(codigo "$base/api/v1/me")" == 401 ]] && ok "/api/v1/me sem sessão = 401" || erro "/api/v1/me sem sessão"
 [[ "$(codigo "$base/api/v1/dashboard/projects")" == 401 ]] && ok "dashboard sem sessão = 401" || erro "dashboard sem sessão"
+[[ "$(codigo "$base/api/v1/open/me")" == 401 ]] && ok "API aberta sem chave = 401" || erro "API aberta sem chave"
 [[ "$(codigo "$base/api/v1/public/planos")" == 200 ]] && ok "planos públicos" || erro "planos públicos"
 [[ "$(codigo "$base/api/v1/public/outra")" == 404 ]] && ok "fechada: /api/v1/public/outra" || erro "public/outra aberta"
 for rota in /.env /.git/config /assets/x.js.map /index.js.map; do
