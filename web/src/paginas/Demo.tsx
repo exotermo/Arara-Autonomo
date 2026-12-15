@@ -68,9 +68,9 @@ export function Demo() {
       </section>
 
       <section className="bloco" aria-labelledby="demo-cta">
-        <h2 id="demo-cta">3. Seu produto</h2>
-        <p>Conte o que você vende e receba uma prévia com marca d’água. Gostou? Aí você paga e libera o vídeo final.</p>
-        <p><a className="botao primario" href="#/previa">Pedir minha prévia</a> <a className="botao" href="#/comprar">Ver planos e preços</a></p>
+        <h2 id="demo-cta">3. Gostou?</h2>
+        <p>Escolha o plano e pague por Pix. Se as vagas do dia acabarem, nada é cobrado e você entra na lista de espera.</p>
+        <p><a className="botao primario" href="#/comprar">Ver planos e preços</a></p>
       </section>
     </main>
   )
