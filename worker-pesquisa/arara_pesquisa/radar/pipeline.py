@@ -12,12 +12,14 @@ def montar_produto(bruto, nicho_padrao, marketplace='AMAZON', fonte=FONTE_AMAZON
     # o nicho que o Lumi 4B sozinho; o Lumi entra onde a regra não decide e dá a nota de vídeo. A regra de risco segue valendo.
     nicho = classificar_nicho(bruto['nome']) or (lumi or {}).get('nicho') or nicho_padrao
     if lumi: nota_video = lumi.get('nota_video')
-    sinal = {'fonte': fonte, 'posicao': bruto.get('posicao')}
+    sinais = bruto.get('sinais') or [{'fonte': fonte, 'posicao': bruto.get('posicao')}]   # uma entrada por lista em que o produto aparece
+    sinal = sinais[0]
     pts, detalhe = pontuacao.pontuar(
         {'preco': bruto.get('preco'), 'avaliacao': bruto.get('avaliacao'), 'vendas': bruto.get('avaliacoes_qtd'), 'comissao_pct': None},
-        sinais=[sinal], nota_video=nota_video, riscos=r, saturacao=saturacao)
+        sinais=sinais, nota_video=nota_video, riscos=r, saturacao=saturacao)
     if lumi: detalhe['produto_generico'] = lumi.get('produto')
     detalhe.update({'avaliacoes_qtd': bruto.get('avaliacoes_qtd'), 'posicao_lista': bruto.get('posicao'), 'fonte': fonte,
+                    'listas': [x['fonte'] for x in sinais], 'subcategoria': bruto.get('subcategoria'), 'departamento': bruto.get('departamento'),
                     'nota': 'avaliações do marketplace são proxy de popularidade, não vendas'})
     corpo = {'nicho': nicho if nicho in NICHOS else None, 'nome': bruto['nome'], 'marketplace': marketplace, 'url': bruto['url'],
              'preco': bruto.get('preco'), 'avaliacao': bruto.get('avaliacao'), 'imagemUrl': bruto.get('imagem'),

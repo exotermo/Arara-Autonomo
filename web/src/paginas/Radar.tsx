@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, type RadarColeta, type RadarProduto, type Usuario } from '../api'
 import { quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
 
 const BRL = (n: number | null) => n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const MARKET: Record<string, string> = { AMAZON: 'Amazon', SHOPEE: 'Shopee', MERCADO_LIVRE: 'Mercado Livre', OUTRO: 'Outro' }
-const FONTE: Record<string, string> = { amazon_br: 'Amazon · Mais vendidos', google_trends: 'Google Trends', youtube: 'YouTube', shopee_br: 'Shopee', mercado_livre_br: 'Mercado Livre' }
+const FONTE: Record<string, string> = { amazon_br: 'Amazon · listas públicas', google_trends: 'Google Trends', youtube: 'YouTube', shopee_br: 'Shopee', mercado_livre_br: 'Mercado Livre' }
 const PARTES: [string, string, number][] = [['demanda', 'Demanda', 30], ['prova_social', 'Prova social', 25], ['preco', 'Preço', 15], ['comissao', 'Comissão', 10], ['video', 'Cabe em vídeo 3D', 20]]
 
 export function Radar({ usuario }: { usuario: Usuario }) {
@@ -16,9 +16,25 @@ export function Radar({ usuario }: { usuario: Usuario }) {
   const { dados: nichos } = useSondagem(api.radarNichos, 60000, [rodada])
   const { dados: sugestoes } = useSondagem(api.radarSugestoes, 60000, [rodada])
   const { dados: coletas } = useSondagem(api.radarColetas, 30000, [rodada])
-  const { dados: produtos } = useSondagem(() => api.radarProdutos(nicho, ver === 'NOVO' ? undefined : ver), 30000, [nicho, ver, rodada])
+  const [listaFiltro, setListaFiltro] = useState('')
+  const [busca, setBusca] = useState('')
+  const [buscaAplicada, setBuscaAplicada] = useState('')
+  const [extra, setExtra] = useState<RadarProduto[]>([])
+  const [carregando, setCarregando] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setBuscaAplicada(busca), 350); return () => clearTimeout(t) }, [busca])
+  const filtro = { nicho, status: ver === 'NOVO' ? undefined : ver, lista: listaFiltro || undefined, q: buscaAplicada }
+  const { dados: pagina } = useSondagem(() => api.radarProdutos(filtro), 60000, [nicho, ver, rodada, listaFiltro, buscaAplicada])
+  useEffect(() => { setExtra([]) }, [nicho, ver, rodada, listaFiltro, buscaAplicada])
   const admin = usuario.role === 'ADMIN'
+  const produtos = pagina ? [...pagina.items, ...extra] : null
+  const total = pagina?.total ?? 0
   const lista = (produtos ?? []).filter((p) => ver !== 'NOVO' || p.status === 'NOVO' || p.status === 'APROVADO')
+  const maisProdutos = () => {
+    setCarregando(true)
+    api.radarProdutos({ ...filtro, offset: (produtos ?? []).length }).then((r) => setExtra((e) => [...e, ...r.items])).catch((e: Error) => setErro(e.message)).finally(() => setCarregando(false))
+  }
+  const ativos = (nichos ?? []).filter((n) => n.ativo)
+  const totalProdutos = ativos.reduce((a, n) => a + (n.produtos ?? 0), 0)
 
   const decidir = (p: RadarProduto, status: RadarProduto['status']) =>
     api.radarDecidir(p.id, status).then(() => { setErro(null); setRodada((r) => r + 1) }).catch((e: Error) => setErro(e.message))
@@ -38,13 +54,21 @@ export function Radar({ usuario }: { usuario: Usuario }) {
         {coletas && coletas.length === 0 && <p className="nota">Nenhuma coleta ainda. Rode <code>python -m arara_pesquisa.radar rodar --fonte amazon_br</code>.</p>}
       </div>
 
-      <div className="chips" role="group" aria-label="Nicho">
-        <button className={`chip ${nicho === null ? 'ativo' : ''}`} onClick={() => setNicho(null)}>Todos</button>
-        {(nichos ?? []).filter((n) => n.ativo).map((n) => (
-          <button key={n.id} className={`chip ${nicho === n.slug ? 'ativo' : ''}`} onClick={() => setNicho(n.slug)}>
-            {n.nome}{n.produtos ? <em>{n.produtos}</em> : null}
-          </button>
-        ))}
+      <p className="radar-resumo"><b>{totalProdutos.toLocaleString('pt-BR')}</b> produtos em <b>{ativos.length}</b> nichos acompanhados{(sugestoes?.length ?? 0) > 0 && <> · {sugestoes!.length} nichos sugeridos abaixo</>}</p>
+      <div className="radar-filtros">
+        <label>Nicho
+          <select value={nicho ?? ''} onChange={(e) => setNicho(e.target.value || null)}>
+            <option value="">Todos os nichos ({totalProdutos.toLocaleString('pt-BR')})</option>
+            {ativos.filter((n) => (n.produtos ?? 0) > 0).sort((a, b) => (b.produtos ?? 0) - (a.produtos ?? 0)).map((n) => <option key={n.id} value={n.slug}>{n.nome} ({n.produtos})</option>)}
+          </select>
+        </label>
+        <label>Lista
+          <select value={listaFiltro} onChange={(e) => setListaFiltro(e.target.value)}>
+            <option value="">Todas</option><option value="amazon_bestsellers">Mais vendidos</option>
+            <option value="amazon_new_releases">Novidades</option><option value="amazon_movers_and_shakers">Em alta (subindo)</option>
+          </select>
+        </label>
+        <label className="busca">Buscar<input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="nome do produto" maxLength={60} /></label>
       </div>
 
       <div className="chips" role="group" aria-label="Situação">
@@ -58,6 +82,8 @@ export function Radar({ usuario }: { usuario: Usuario }) {
         {lista.map((p) => <Cartao key={p.id} p={p} admin={admin} aoDecidir={decidir} />)}
       </div>
       {produtos && lista.length === 0 && <p className="nota">Nada aqui ainda. Rode uma coleta ou troque o filtro.</p>}
+      {produtos && <p className="nota radar-contagem">Mostrando {lista.length.toLocaleString('pt-BR')} de {total.toLocaleString('pt-BR')}</p>}
+      {produtos && produtos.length < total && <button className="botao" disabled={carregando} onClick={maisProdutos}>{carregando ? 'Carregando…' : 'Carregar mais'}</button>}
 
       {(sugestoes?.length ?? 0) > 0 && (
         <div className="bloco">

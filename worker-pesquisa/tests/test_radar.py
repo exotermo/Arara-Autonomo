@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timezone
 
 from arara_pesquisa.radar import sugerir, avaliar_funil, coletores, funil, marketplaces, nichos, pipeline, score
-from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, semear, sondar_fonte
+from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, rodar_amazon_profundo, rodar_assistido, semear, sondar_fonte
 from arara_pesquisa.radar.cliente import ApiRadar, ErroApi
 
 RSS = b'''<?xml version="1.0"?><rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel>
@@ -58,7 +58,8 @@ class Nichos(unittest.TestCase):
     def test_riscos(self):
         self.assertEqual(nichos.riscos('suplemento emagrecedor milagroso'), ['saude'])
         self.assertEqual(nichos.riscos('organizador de gavetas'), [])
-        self.assertEqual(len(nichos.NICHOS), 15)
+        self.assertGreaterEqual(len(nichos.NICHOS), 35)
+        for dep, slug in marketplaces.DEPARTAMENTOS.items(): self.assertIn(slug, nichos.NICHOS, dep)
 
 
 class Coletores(unittest.TestCase):
@@ -79,8 +80,8 @@ class Coletores(unittest.TestCase):
 
 
 class Fluxo(unittest.TestCase):
-    def test_semear_envia_os_15(self):
-        api = Falsa(); self.assertEqual(semear(api), 15); self.assertEqual(sum(1 for c in api.chamadas if c[0] == 'nicho'), 15)
+    def test_semear_envia_todos_os_nichos(self):
+        api = Falsa(); self.assertEqual(semear(api), len(nichos.NICHOS)); self.assertEqual(sum(1 for c in api.chamadas if c[0] == 'nicho'), len(nichos.NICHOS))
 
     def test_rodar_grava_e_fecha_ok(self):
         api = Falsa(); r = rodar(api, 'google_trends', coletar=lambda: [{'titulo': 'a'}, {'titulo': 'b'}])
@@ -109,6 +110,77 @@ CARD = {'txt': '#1 Electrolux, Pote Hermetico, 12 unidades, cinza | BPA Free 4,9
         'href': 'https://www.amazon.com.br/Kit-Potes/dp/B09XJL4B9H/ref=zg_bs_g_kitchen_d_sccl_1/140-1?psc=1', 'img': 'https://images-na.ssl-images-amazon.com/x.jpg'}
 CARD2 = {'txt': '#2 Organizador de cabos magnético 4,6 de 5 estrelas 1.200 R$ 29,90', 'href': 'https://www.amazon.com.br/x/dp/B0AAAAAAAA?psc=1', 'img': None}
 CARD_RISCO = {'txt': '#3 Suplemento emagrecedor milagroso 4,0 de 5 estrelas 90 R$ 59,90', 'href': 'https://www.amazon.com.br/x/dp/B0BBBBBBBB', 'img': None}
+
+
+CARD_SUB = {'sub': 'Gatos', 'href': '/gp/bestsellers/pet-products/19653950011/ref=zg_bs_nav_pet-products_1'}
+CARD_SUB2 = {'sub': 'Cachorros', 'href': '/gp/bestsellers/pet-products/19653951011/ref=zg_bs_nav_pet-products_1'}
+CARD_LIXO = {'sub': 'Mais Vendidos', 'href': '/gp/bestsellers/pet-products/?ie=UTF8'}
+
+
+class Profundo(unittest.TestCase):
+    def test_url_lista_valida_tudo(self):
+        self.assertEqual(marketplaces.url_lista('pet-products', 'new-releases', '19653950011', 2),
+                         'https://www.amazon.com.br/gp/new-releases/pet-products/19653950011/?pg=2')
+        for ruim in (('../x',), ('home', 'outra'), ('home', 'bestsellers', 'abc')):
+            with self.assertRaises(ValueError): marketplaces.url_lista(*ruim)
+
+    def test_subcategorias_so_com_id_e_sem_repetir(self):
+        subs = marketplaces.ler_subcategorias([CARD_SUB, CARD_SUB, CARD_SUB2, CARD_LIXO, {'sub': 'x', 'href': '/gp/bestsellers/home/19653950011'}], 'pet-products')
+        self.assertEqual([s['nome'] for s in subs], ['Gatos', 'Cachorros'])
+
+    def test_departamento_juntando_listas_e_subcategorias(self):
+        api = Falsa()
+        def obter(url):
+            if '/gp/new-releases/' in url: return 200, 'Novidades', url, [CARD, CARD_RISCO]
+            if '/gp/movers-and-shakers/' in url: return 200, 'Em alta', url, []
+            if 'pg=2' in url: return 200, 'Mais Vendidos', url, []
+            if '19653950011' in url: return 200, 'Gatos', url, [CARD2]
+            return 200, 'Mais Vendidos', url, [CARD, CARD2, CARD_SUB, CARD_SUB2]
+        r = rodar_amazon_profundo(api, 'pet-products', obter, subcategorias=1, dormir=lambda s: None)
+        self.assertEqual(api.fim[0], 'OK')
+        produtos = [c[1][0] for c in api.chamadas if c[0] == 'produto']
+        self.assertEqual(len(produtos), 2)   # risco fica de fora; CARD repetido em duas listas vira um produto só
+        pote = next(p for p in produtos if 'Pote' in p['nome'])
+        self.assertEqual(sorted(pote['scoreDetalhe']['listas']), ['amazon_bestsellers', 'amazon_new_releases'])
+        cabos = next(p for p in produtos if 'cabos' in p['nome'])
+        self.assertEqual(cabos['scoreDetalhe']['subcategoria'], 'Gatos')
+
+    def test_bloqueio_no_meio_fecha_bloqueado_e_sobe(self):
+        api = Falsa()
+        def obter(url): return (200, 'Mais Vendidos', url, [CARD]) if 'new-releases' not in url else (503, 'Robot Check', url, [])
+        with self.assertRaises(marketplaces.Bloqueado): rodar_amazon_profundo(api, 'kitchen', obter, dormir=lambda s: None)
+        self.assertEqual(api.fim[0], 'BLOQUEADO')
+        self.assertFalse(any(c[0] == 'produto' for c in api.chamadas))
+
+
+class Assistido(unittest.TestCase):
+    ML = {'txt': 'Organizador de gaveta 10 peças R$ 39,90 12x', 'href': 'https://produto.mercadolivre.com.br/MLB-1234567890-x-_JM?tracking=1', 'img': 'https://http2.mlstatic.com/a.jpg'}
+    SH = {'txt': 'Organizador de cabos magnético R$ 19,90 1,2mil vendidos', 'href': 'https://shopee.com.br/Organizador-i.123.456?sp=1', 'img': None}
+
+    def test_leitores_reconstroem_url_no_host_certo(self):
+        self.assertEqual(marketplaces.ler_card_ml(self.ML, 1)['url'], 'https://produto.mercadolivre.com.br/MLB-1234567890')
+        self.assertEqual(marketplaces.ler_card_shopee(self.SH, 1)['url'], 'https://shopee.com.br/product/123/456')
+        self.assertIsNone(marketplaces.ler_card_ml({**self.ML, 'href': 'https://evil.com/MLB-1234567890'}, 1))
+        self.assertIsNone(marketplaces.ler_card_shopee({**self.SH, 'href': 'http://shopee.com.br/x-i.1.2'}, 1))
+        self.assertIsNone(marketplaces.ler_card_shopee({**self.SH, 'href': 'https://outra.com/x-i.1.2'}, 1))
+
+    def test_login_ou_verificacao_vira_bloqueado_com_o_passo_humano(self):
+        for url in ('https://shopee.com.br/buyer/login?next=x', 'https://shopee.com.br/verify/traffic/error'):
+            with self.assertRaises(marketplaces.Bloqueado) as c: marketplaces.coletar_assistido('shopee_br', 'https://shopee.com.br/', lambda u, f=url: (200, 'Shopee', f, []))
+            self.assertIn('radar abrir --fonte shopee_br', str(c.exception))
+
+    def test_rodar_assistido_grava_produtos_com_marketplace_certo(self):
+        api = Falsa()
+        r = rodar_assistido(api, 'mercado_livre_br', 'organizacao-casa', ['https://www.mercadolivre.com.br/mais-vendidos'], lambda u: (200, 'Mais vendidos', u, [self.ML]), dormir=lambda s: None)
+        self.assertEqual(r['gravados'], 1)
+        prod = next(c[1][0] for c in api.chamadas if c[0] == 'produto')
+        self.assertEqual((prod['marketplace'], prod['url']), ('MERCADO_LIVRE', 'https://produto.mercadolivre.com.br/MLB-1234567890'))
+
+    def test_rodar_assistido_bloqueado_e_pagina_sem_produto(self):
+        api = Falsa(); rodar_assistido(api, 'shopee_br', 'cozinha', ['https://shopee.com.br/search'], lambda u: (200, 'x', 'https://shopee.com.br/buyer/login', []), dormir=lambda s: None)
+        self.assertEqual(api.fim[0], 'BLOQUEADO')
+        api = Falsa(); rodar_assistido(api, 'shopee_br', 'cozinha', ['https://shopee.com.br/search'], lambda u: (200, 'x', u, []), dormir=lambda s: None)
+        self.assertEqual(api.fim[0], 'ERRO')
 
 
 class Marketplaces(unittest.TestCase):

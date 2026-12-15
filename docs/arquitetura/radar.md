@@ -38,3 +38,16 @@ PYTHONPATH=worker-pesquisa python -m arara_pesquisa.radar sugerir               
 
 ## Painel
 `#/radar`: status da última coleta por fonte, nichos, cartões com foto, preço, nota explicada, **Criar vídeo** (abre o assistente com o produto preenchido e, ao criar, marca o candidato como VIROU_VIDEO), Descartar/Reavaliar (administrador) e nichos sugeridos (Acompanhar).
+
+
+## Cobertura ampla, limpeza e navegação assistida (marcos 072–074, 15/12/2026)
+
+- **Amazon em profundidade** (`radar rodar --fonte amazon_br --profundo [--departamento X]`): 18 departamentos, cada um com Mais vendidos (páginas 1 e 2, com rolagem até 50 itens), Novidades, Em alta e as 8 principais subcategorias. O produto soma um sinal por lista em que aparece (`score_detalhe.listas`) e guarda a subcategoria real, que vira nome de nicho sugerido ("Pet Shop: Gatos"). Piloto: Pet Shop = 224 produtos em 2 min.
+- **36 nichos semente** (eram 15), um para cada departamento mapeado mais nichos de interesse (churrasco, café e chá, camping, ciclismo, fotografia, papelaria, festa, segurança, solar, áudio, cama-mesa-banho, ferramentas elétricas...).
+- **Painel**: resumo (produtos e nichos), filtros por nicho, lista (mais vendidos, novidades, em alta) e busca, com paginação ("Carregar mais"). API: `GET /dashboard/radar/products?nicho&status&lista&q&limit&offset` devolve `total`.
+- **Limpeza a cada 30 h** (`RadarLimpeza`, `ARARA_RADAR_RETENCAO_DIAS`, padrão 30, mínimo 7): apaga sinais e produtos (Novo/Descartado, sem vídeo) não revistos há mais que a retenção, coletas velhas (menos a última de cada fonte) e nichos sugeridos vazios. Produto revisto renova `ultimo_visto`; aprovados e os que viraram vídeo ficam. Sob demanda: `POST /api/v1/radar/limpeza?dias=30` (token de serviço).
+- **Shopee e Mercado Livre pela navegação assistida**: as páginas públicas bloqueiam navegador automatizado sem sessão. Agora há um perfil persistente por fonte em `~/.local/share/arara/radar/<fonte>` e janela visível.
+  1. `radar abrir --fonte shopee_br` (ou `mercado_livre_br`): você entra na conta e resolve a verificação **uma vez**, na janela, e fecha com Enter.
+  2. `radar rodar --fonte shopee_br --assistido [--nicho X]` (ML: lê Mais vendidos e até 15 categorias): lê só páginas públicas, devagar (8 s entre páginas), grava produtos com marketplace correto.
+  Sem disfarce de automação: se o site pedir verificação ou login de novo, a coleta para como BLOQUEADO e a mensagem diz para repetir o passo 1. Os seletores desses dois sites ainda não foram validados contra as páginas reais (só contra páginas falsas).
+- `scripts/rodar-radar.sh` roda tudo à mão (sem serviço).

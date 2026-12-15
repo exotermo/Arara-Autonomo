@@ -20,7 +20,8 @@ import java.util.*;
 class RadarController {
     private final JdbcTemplate db;
     private final ObjectMapper json;
-    RadarController(JdbcTemplate db, ObjectMapper json) { this.db = db; this.json = json; }
+    private final RadarLimpeza limpeza;
+    RadarController(JdbcTemplate db, ObjectMapper json, RadarLimpeza limpeza) { this.db = db; this.json = json; this.limpeza = limpeza; }
 
     private static final String JSON_OBJ_MAX = "Objeto JSON grande demais";
 
@@ -130,6 +131,13 @@ class RadarController {
         return Map.of("id", r.get("id"), "status", r.get("status"), "novo", r.get("novo"));
     }
 
+    /** Limpeza sob demanda (a agendada roda a cada 30 h); `dias` mínimo 7. */
+    @PostMapping("/api/v1/radar/limpeza")
+    Map<String, Object> limpeza(@RequestParam(defaultValue = "30") int dias) {
+        if (dias < RadarLimpeza.MIN_DIAS || dias > 3650) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "dias entre 7 e 3650");
+        return limpeza.limpar(dias);
+    }
+
     // ---------- leitura e decisão (painel) ----------
 
     @GetMapping("/api/v1/dashboard/radar/niches")
@@ -142,20 +150,31 @@ class RadarController {
 
     @GetMapping("/api/v1/dashboard/radar/suggestions")
     Map<String, Object> sugestoes() {
-        return Map.of("items", limpar(db.queryForList("SELECT id,slug,nome,score,motivos FROM radar_niche WHERE origem='SUGERIDO' AND NOT ativo ORDER BY score DESC NULLS LAST LIMIT 20")));
+        return Map.of("items", limpar(db.queryForList("SELECT id,slug,nome,score,motivos FROM radar_niche WHERE origem='SUGERIDO' AND NOT ativo ORDER BY score DESC NULLS LAST LIMIT 60")));
     }
 
     @GetMapping("/api/v1/dashboard/radar/products")
     Map<String, Object> produtos(@RequestParam(required = false) @Pattern(regexp = "[a-z0-9-]{2,60}") String nicho,
                                  @RequestParam(required = false) @Pattern(regexp = "NOVO|APROVADO|DESCARTADO|VIROU_VIDEO") String status,
-                                 @RequestParam(defaultValue = "50") int limit) {
+                                 @RequestParam(required = false) @Pattern(regexp = "amazon_bestsellers|amazon_new_releases|amazon_movers_and_shakers|amazon_br") String lista,
+                                 @RequestParam(required = false) @Size(min = 2, max = 60) String q,
+                                 @RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset) {
         if (limit < 1 || limit > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit entre 1 e 200");
-        return Map.of("items", limpar(db.queryForList("""
-            SELECT p.id,p.nome,p.marketplace,p.url,p.preco,p.avaliacao,p.vendas,p.comissao_pct AS "comissaoPct",p.imagem_url AS "imagemUrl",
-              p.status,p.projeto_id AS "projetoId",p.score,p.score_detalhe AS "scoreDetalhe",p.ultimo_visto AS "ultimoVisto",n.slug AS nicho,n.nome AS "nichoNome"
+        if (offset < 0 || offset > 100_000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "offset inválido");
+        String busca = q == null ? null : "%" + q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        String listaJson = lista == null ? null : "[\"" + lista + "\"]";
+        String onde = """
             FROM radar_product p LEFT JOIN radar_niche n ON n.id=p.nicho_id
             WHERE (?::text IS NULL OR n.slug=?) AND (?::text IS NULL OR p.status=?) AND (?::text IS NOT NULL OR p.status<>'DESCARTADO')
-            ORDER BY p.score DESC,p.ultimo_visto DESC LIMIT ?""", nicho, nicho, status, status, status, limit)));
+              AND (?::text IS NULL OR p.nome ILIKE ?) AND (?::text IS NULL OR p.score_detalhe->'listas' @> ?::jsonb)""";
+        Object[] filtro = {nicho, nicho, status, status, status, busca, busca, listaJson, listaJson};
+        long total = db.queryForObject("SELECT count(*) " + onde, Long.class, filtro);
+        Object[] args = java.util.Arrays.copyOf(filtro, filtro.length + 2);
+        args[filtro.length] = limit; args[filtro.length + 1] = offset;
+        return Map.of("total", total, "items", limpar(db.queryForList("""
+            SELECT p.id,p.nome,p.marketplace,p.url,p.preco,p.avaliacao,p.vendas,p.comissao_pct AS "comissaoPct",p.imagem_url AS "imagemUrl",
+              p.status,p.projeto_id AS "projetoId",p.score,p.score_detalhe AS "scoreDetalhe",p.ultimo_visto AS "ultimoVisto",n.slug AS nicho,n.nome AS "nichoNome" """
+            + onde + " ORDER BY p.score DESC,p.ultimo_visto DESC,p.id LIMIT ? OFFSET ?", args)));
     }
 
     @GetMapping("/api/v1/dashboard/radar/runs")

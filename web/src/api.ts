@@ -114,8 +114,11 @@ export const api = {
   radarNichos: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/niches').then((d) => d.items),
   radarSugestoes: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/suggestions').then((d) => d.items),
   radarColetas: () => pedir<{ items: RadarColeta[] }>('/api/v1/dashboard/radar/runs').then((d) => d.items),
-  radarProdutos: (nicho?: string | null, status?: string) =>
-    pedir<{ items: RadarProduto[] }>(`/api/v1/dashboard/radar/products?limit=60${nicho ? `&nicho=${nicho}` : ''}${status ? `&status=${status}` : ''}`).then((d) => d.items),
+  radarProdutos: (f: { nicho?: string | null; status?: string; lista?: string; q?: string; offset?: number }) => {
+    const p = new URLSearchParams({ limit: '60', offset: String(f.offset ?? 0) })
+    if (f.nicho) p.set('nicho', f.nicho); if (f.status) p.set('status', f.status); if (f.lista) p.set('lista', f.lista); if (f.q && f.q.trim().length >= 2) p.set('q', f.q.trim())
+    return pedir<{ items: RadarProduto[]; total: number }>(`/api/v1/dashboard/radar/products?${p}`)
+  },
   radarDecidir: (id: string, status: RadarProduto['status'], projetoId?: string) => pedir<{ id: string }>(`/api/v1/dashboard/radar/products/${id}/decisao`, { status, projetoId }),
   radarNichoAtivo: (id: string, ativo: boolean) => pedir<{ id: string }>(`/api/v1/dashboard/radar/niches/${id}/ativo`, { ativo }),
   projetos: (arquivados = false) => pedir<{ items: ResumoProjeto[] }>(`/api/v1/dashboard/projects?limit=200${arquivados ? '&arquivados=true' : ''}`).then((d) => d.items),

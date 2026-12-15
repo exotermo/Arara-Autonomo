@@ -6,6 +6,7 @@
 """
 import argparse
 import os
+import re
 import sys
 import time
 
@@ -55,7 +56,72 @@ def rodar_amazon(api, nicho, obter, limite=30, classificar=None):
     return {'run': run, 'lidos': len(brutos), 'gravados': gravados}
 
 
+def rodar_amazon_profundo(api, departamento, obter, classificar=None, subcategorias=8, pausa=6, dormir=time.sleep):
+    """Um departamento inteiro: mais vendidos (2 páginas), novidades e em alta, mais as principais subcategorias. Cada produto junta
+    um sinal por lista em que aparece. Bloqueio da Amazon interrompe tudo (Bloqueado sobe para quem chamou)."""
+    nicho = marketplaces.DEPARTAMENTOS[departamento]
+    run = api.abrir_run(pipeline.FONTE_AMAZON, nicho)
+    achados = {}   # url -> produto bruto com sinais
+
+    def juntar(produtos, lista, sub_nome=None):
+        for p in produtos:
+            a = achados.setdefault(p['url'], {**p, 'sinais': [], 'subcategoria': sub_nome, 'departamento': departamento})
+            if not any(s['fonte'] == 'amazon_' + lista.replace('-', '_') for s in a['sinais']):
+                a['sinais'].append({'fonte': 'amazon_' + lista.replace('-', '_'), 'posicao': p.get('posicao')})
+            if sub_nome and not a.get('subcategoria'): a['subcategoria'] = sub_nome
+
+    try:
+        subs = []
+        for lista, pagina in (('bestsellers', 1), ('bestsellers', 2), ('new-releases', 1), ('movers-and-shakers', 1)):
+            produtos, achadas = marketplaces.coletar_lista(marketplaces.url_lista(departamento, lista, pagina=pagina), obter)
+            juntar(produtos, lista)
+            if lista == 'bestsellers' and pagina == 1: subs = achadas
+            dormir(pausa)
+        for sub in subs[:subcategorias]:
+            produtos, _ = marketplaces.coletar_lista(marketplaces.url_lista(departamento, 'bestsellers', sub['id']), obter)
+            juntar(produtos, 'bestsellers', sub['nome'])
+            dormir(pausa)
+    except marketplaces.Bloqueado as e:
+        api.fechar_run(run, 'BLOQUEADO', 0, str(e)); raise
+    except (KeyError, ValueError) as e:
+        api.fechar_run(run, 'ERRO', 0, str(e)); return {'run': run, 'erro': str(e)}
+    brutos = funil.sem_duplicados(list(achados.values()))
+    lumi = classificar([b['nome'] for b in brutos]) if classificar else [None] * len(brutos)
+    pares = [pipeline.montar_produto(b, nicho, lumi=l) for b, l in zip(brutos, lumi)]
+    _, ids = api.sinais(run, [s for _, s in pares]) if pares else (0, [])
+    gravados = 0
+    for corpo, _ in pares:
+        if corpo['score'] > 0 or 'motivo_zero' not in corpo['scoreDetalhe']:
+            api.produto(corpo); gravados += 1
+    api.fechar_run(run, 'OK', gravados)
+    return {'run': run, 'lidos': len(brutos), 'gravados': gravados, 'subcategorias': min(len(subs), subcategorias)}
+
+
 SONDAS = {'shopee_br': 'https://shopee.com.br/', 'mercado_livre_br': 'https://www.mercadolivre.com.br/mais-vendidos'}
+
+
+def rodar_assistido(api, fonte, nicho_padrao, urls, obter, limite=60, classificar=None, pausa=8, dormir=time.sleep):
+    """Shopee ou Mercado Livre pelo perfil assistido: uma ou mais páginas, produtos com score. Bloqueio fecha a coleta como BLOQUEADO."""
+    marketplace = {'shopee_br': 'SHOPEE', 'mercado_livre_br': 'MERCADO_LIVRE'}[fonte]
+    run = api.abrir_run(fonte, nicho_padrao)
+    achados = {}
+    try:
+        for url in urls:
+            for p in marketplaces.coletar_assistido(fonte, url, obter, limite):
+                achados.setdefault(p['url'], p)
+            dormir(pausa)
+    except marketplaces.Bloqueado as e:
+        api.fechar_run(run, 'BLOQUEADO', 0, str(e)); return {'run': run, 'bloqueado': str(e)}
+    brutos = funil.sem_duplicados(list(achados.values()))
+    lumi = classificar([b['nome'] for b in brutos]) if classificar else [None] * len(brutos)
+    pares = [pipeline.montar_produto(b, nicho_padrao, marketplace=marketplace, fonte=fonte, lumi=l) for b, l in zip(brutos, lumi)]
+    _, ids = api.sinais(run, [s for _, s in pares]) if pares else (0, [])
+    gravados = 0
+    for corpo, _ in pares:
+        if corpo['score'] > 0 or 'motivo_zero' not in corpo['scoreDetalhe']:
+            api.produto(corpo); gravados += 1
+    api.fechar_run(run, 'OK' if gravados else 'ERRO', gravados, None if gravados else 'Página aberta, mas nenhum produto reconhecido')
+    return {'run': run, 'lidos': len(brutos), 'gravados': gravados}
 
 
 def sondar_fonte(api, fonte, obter):
@@ -84,20 +150,44 @@ def main(argv=None):
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('semear', help='cria os nichos semente')
     sub.add_parser('sugerir', help='sugere nichos específicos a partir dos produtos coletados')
-    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS)); r.add_argument('--lumi', action='store_true', help='usa o Lumi local (LUMI_API_TOKEN) para nicho e nota de vídeo')
+    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS)); r.add_argument('--lumi', action='store_true', help='usa o Lumi local (LUMI_API_TOKEN) para nicho e nota de vídeo'); r.add_argument('--profundo', action='store_true', help='Amazon: todos os departamentos, 2 páginas, novidades, em alta e subcategorias'); r.add_argument('--departamento', choices=sorted(marketplaces.DEPARTAMENTOS)); r.add_argument('--assistido', action='store_true', help='Shopee/Mercado Livre: usa o perfil em que você já entrou (janela visível)')
+    ab = sub.add_parser('abrir', help='abre a janela da fonte para você entrar na conta e resolver verificações'); ab.add_argument('--fonte', required=True, choices=sorted(marketplaces.ENTRADA))
     a = p.parse_args(argv)
     try:
+        if a.cmd == 'abrir':   # só abre a janela para você; não fala com a API nem precisa do token
+            marketplaces.abrir_para_humano(a.fonte); return 0
         api = ApiRadar()
         if a.cmd == 'semear': print(semear(api), 'nichos')
         elif a.cmd == 'sugerir':
             lista = sugestao.sugerir(api.produtos())
             for n in lista: api.nicho(n['slug'], n['nome'], 'SUGERIDO', ativo=False, score=n['score'], motivos=n['motivos'])
             print(len(lista), 'nichos sugeridos')
+        elif a.fonte == pipeline.FONTE_AMAZON and a.profundo:
+            obter, fechar = marketplaces.abrir_navegador()
+            try:
+                for dep in ([a.departamento] if a.departamento else list(marketplaces.DEPARTAMENTOS)):
+                    try: print(dep, rodar_amazon_profundo(api, dep, obter, classificar=funil.classificar if a.lumi else None), flush=True)
+                    except marketplaces.Bloqueado as e: print(dep, 'BLOQUEADO, parando a Amazon:', e); break
+            finally: fechar()
         elif a.fonte == pipeline.FONTE_AMAZON:
             obter, fechar = marketplaces.abrir_navegador()
             try:
                 for slug in ([a.nicho] if a.nicho else list(marketplaces.CATEGORIAS_AMAZON)):
                     print(slug, rodar_amazon(api, slug, obter, classificar=funil.classificar if a.lumi else None)); time.sleep(6)   # ritmo lento: uma categoria a cada poucos segundos
+            finally: fechar()
+        elif a.fonte in SONDAS and a.assistido:
+            obter, fechar = marketplaces.abrir_navegador(perfil=a.fonte, js_cards=marketplaces.JS_ANCHORS)
+            try:
+                lumi = funil.classificar if a.lumi else None
+                if a.fonte == 'mercado_livre_br':
+                    _, _, _, cats = obter(marketplaces.ENTRADA[a.fonte])   # só para ler os links das categorias abaixo
+                    urls = [marketplaces.ENTRADA[a.fonte]] + [c['href'] for c in cats if c.get('cat') and re.fullmatch(r'https://www\.mercadolivre\.com\.br/mais-vendidos/MLB\d{2,8}', c['href'])][:15]
+                    print(a.fonte, rodar_assistido(api, a.fonte, 'organizacao-casa', urls, obter, classificar=lumi), flush=True)
+                else:
+                    for slug in ([a.nicho] if a.nicho else list(NICHOS)):
+                        r = rodar_assistido(api, a.fonte, slug, marketplaces.urls_shopee(coletores.consultas_do_nicho(slug, 2)), obter, classificar=lumi)
+                        print(slug, r, flush=True)
+                        if 'bloqueado' in r: break
             finally: fechar()
         elif a.fonte in SONDAS:
             obter, fechar = marketplaces.abrir_navegador()

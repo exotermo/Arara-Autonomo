@@ -61,6 +61,19 @@ def cenario():
     st, runs, _ = http('/api/v1/dashboard/radar/runs', cookie=comum); assert runs['items'][0]['fonte'] == 'google_trends' and runs['items'][0]['status'] == 'OK'
     assert http('/api/v1/dashboard/radar/products?nicho=nao-existe', cookie=comum)[1]['items'] == []
     assert http('/api/v1/dashboard/radar/products?status=ruim', cookie=comum)[0] == 400
+    # paginação, total, busca e filtro por lista (072)
+    for i in range(1, 6):
+        http('/api/v1/radar/products', {**prod, 'marketplace': 'AMAZON', 'url': f'https://www.amazon.com.br/dp/B0TESTE{i:04d}', 'nome': f'Escorredor modelo {i} 100%_x', 'score': 50 - i,
+             'scoreDetalhe': {'listas': ['amazon_bestsellers'] + (['amazon_new_releases'] if i % 2 else [])}, 'sinaisIds': None}, bearer=True, method='PUT')
+    st, pg, _ = http('/api/v1/dashboard/radar/products?limit=2&offset=0', cookie=comum); assert st == 200 and pg['total'] == 6 and len(pg['items']) == 2, pg
+    st, pg2, _ = http('/api/v1/dashboard/radar/products?limit=2&offset=4', cookie=comum); assert len(pg2['items']) == 2 and not ({i['id'] for i in pg['items']} & {i['id'] for i in pg2['items']})
+    assert http('/api/v1/dashboard/radar/products?q=Escorredor', cookie=comum)[1]['total'] == 5
+    assert http('/api/v1/dashboard/radar/products?q=100%25_x', cookie=comum)[1]['total'] == 5, 'curingas do LIKE são escapados'
+    assert http('/api/v1/dashboard/radar/products?q=%25%25', cookie=comum)[1]['total'] == 0, 'só %% não casa tudo'
+    assert http('/api/v1/dashboard/radar/products?lista=amazon_new_releases', cookie=comum)[1]['total'] == 3
+    assert http('/api/v1/dashboard/radar/products?lista=qualquer', cookie=comum)[0] == 400
+    assert http('/api/v1/dashboard/radar/products?offset=-1', cookie=comum)[0] == 400 and http('/api/v1/dashboard/radar/products?limit=201', cookie=comum)[0] == 400
+    sql("delete from radar_product where url like '%B0TESTE%'")
 
     assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'APROVADO'}, cookie=comum)[0] == 403, 'usuário comum não decide'
     assert http(f"/api/v1/dashboard/radar/niches/{n2['id']}/ativo", {'ativo': True}, cookie=comum)[0] == 403
@@ -87,6 +100,23 @@ def cenario():
     assert http('/api/v1/dashboard/radar/suggestions', cookie=comum)[1]['items'] == [], 'nicho ligado deixa de ser sugestão'
     st, _, _ = http('/api/v1/radar/niches', {'slug': 'pets-pequenos', 'nome': 'Pets pequenos', 'origem': 'SUGERIDO', 'score': 74}, bearer=True, method='PUT')
     assert sql("select ativo from radar_niche where slug='pets-pequenos'") == 't', 'reenvio do worker não religa nem desliga o que o operador decidiu'
+    for i in range(1, 6):
+        http('/api/v1/radar/products', {**prod, 'marketplace': 'AMAZON', 'url': f'https://www.amazon.com.br/dp/B0TESTE{i:04d}', 'nome': f'Escorredor modelo {i}', 'sinaisIds': None}, bearer=True, method='PUT')
+    # limpeza (só serviço): o velho sai, o novo, o aprovado e o ligado a vídeo ficam; a última coleta de cada fonte também
+    assert http('/api/v1/radar/limpeza', cookie=comum, method='POST')[0] == 403 and http('/api/v1/radar/limpeza?dias=3', bearer=True, method='POST')[0] == 400
+    sql("update radar_product set ultimo_visto=now()-interval '40 days' where url like '%B0TESTE000_'")   # 5 produtos antigos
+    sql("update radar_product set status='APROVADO' where url like '%B0TESTE0001'")
+    sql("update radar_signal set coletado_em=now()-interval '40 days'")
+    sql("insert into radar_run(fonte,status,iniciado_em,terminou_em) values('fonte-velha','OK',now()-interval '40 days',now()-interval '40 days'),('fonte-velha','OK',now()-interval '50 days',now()-interval '50 days')")
+    antes = int(sql("select count(*) from radar_product"))
+    http('/api/v1/radar/niches', {'slug': 'sugerido-velho', 'nome': 'Sugerido velho', 'origem': 'SUGERIDO', 'ativo': False}, bearer=True, method='PUT')
+    http('/api/v1/radar/niches', {'slug': 'sugerido-novo', 'nome': 'Sugerido novo', 'origem': 'SUGERIDO', 'ativo': False}, bearer=True, method='PUT')
+    sql("update radar_niche set updated_at=now()-interval '40 days' where slug='sugerido-velho'")
+    st, lim, _ = http('/api/v1/radar/limpeza?dias=30', bearer=True, method='POST'); assert st == 200 and lim['produtos'] == 4 and lim['sinais'] >= 1 and lim['coletas'] == 1 and lim['nichosSugeridos'] == 1, lim
+    assert sql("select string_agg(slug,',') from radar_niche where slug like 'sugerido-%'") == 'sugerido-novo', 'sugerido recente fica'
+    assert int(sql("select count(*) from radar_product")) == antes - 4 and sql("select count(*) from radar_product where url like '%B0TESTE0001'") == '1', 'aprovado e produto novo ficam'
+    assert sql("select count(*) from radar_run where fonte='fonte-velha'") == '1', 'a última coleta de cada fonte fica'
+    assert http('/api/v1/radar/limpeza?dias=30', bearer=True, method='POST')[1]['produtos'] == 0, 'repetir não apaga mais nada'
     print('OK: nichos, coletas, sinais idempotentes, produtos com upsert, leitura pelo painel, decisão só do admin e CSRF')
 
 

@@ -190,3 +190,9 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - **069 (V20 `user_file`)**: o vídeo final aprovado vai do worker para o volume `arara_files` em streaming (`PUT /production-packages/{id}/final-file`, até 1 GiB, SHA-256 e tamanho conferidos contra o `package_final`, arquivo temporário e renome atômico). Cota de 10 GiB por usuário (`app_user.quota_bytes`): estourou, 413 e o worker tenta de novo no ciclo seguinte; o original continua na máquina que renderizou. Página **Arquivos**: lista, barra de cota (alerta a 80%), Baixar (com Range) e Excluir irreversível com confirmação digitada; vídeo com publicação pendente não se exclui. Arquivos de projeto sem dono só o administrador vê e não contam na cota. Prévias (≤ 14 MB no banco) ficam fora da cota.
 - Testes: `api/tests/arquivos_lifecycle.py` (envio, adulteração, cota, isolamento, Range, exclusão, publicação em andamento, uso idempotente), `producao-audiovisual/testes/test_arquivos_uso.py`, suítes anteriores intactas.
 - Pendente: importar o vídeo v11 aprovado para a conta (só por ordem do usuário) e uso retroativo dos `claude-N.json` antigos.
+
+## Marcos 072–074 — Radar amplo, limpeza e navegação assistida (15/12/2026)
+
+- 072: Amazon em profundidade (18 departamentos, 2 páginas, novidades, em alta, 8 subcategorias), 36 nichos semente, filtros/busca/paginação no painel. Coleta real: 4.059 produtos, 60 nichos sugeridos, banco em 29 MB.
+- 073: `RadarLimpeza` a cada 30 h (retenção 30 dias). Falha encontrada na primeira execução real: a regra apagou os nichos sugeridos recém-gerados (sem produto ligado); corrigida para usar `updated_at`, com teste, e as sugestões foram regeradas.
+- 074: Shopee e Mercado Livre pela navegação assistida (`radar abrir` + `rodar --assistido`); sem disfarce, bloqueio vira BLOQUEADO. Seletores ainda sem validação em página real.
