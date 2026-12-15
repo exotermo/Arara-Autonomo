@@ -266,7 +266,7 @@ def main(argv=None):
                 print('mercado_livre_br', rodar_importar_ml(api, textos, classificar=lumi))
         elif a.cmd == 'sugerir':
             lista = sugestao.sugerir(api.produtos())
-            for n in lista: api.nicho(n['slug'], n['nome'], 'SUGERIDO', ativo=False, score=n['score'], motivos=n['motivos'])
+            for n in lista: api.nicho(n['slug'], n['nome'], 'SUGERIDO', ativo=False, score=n['score'], motivos=n['motivos'], produtos_ids=n.get('ids'))
             print(len(lista), 'nichos sugeridos')
         elif a.fonte == pipeline.FONTE_AMAZON and a.profundo:
             obter, fechar = marketplaces.abrir_navegador()

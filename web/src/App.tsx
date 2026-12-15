@@ -82,7 +82,7 @@ export function App() {
         {rota.pagina === 'novo' && <NovoVideo />}
         {rota.pagina === 'projeto' && <Projeto id={rota.id} />}
         {rota.pagina === 'link' && <Link />}
-        {rota.pagina === 'radar' && <Radar usuario={sessao.usuario} />}
+        {rota.pagina === 'radar' && <Radar />}
         {rota.pagina === 'presets' && <Presets />}
         {rota.pagina === 'arquivos' && <Arquivos />}
         {rota.pagina === 'integracoes' && <Integracoes />}

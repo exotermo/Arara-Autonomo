@@ -29,8 +29,9 @@ class ApiRadar:
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise ErroApi(f'Falha ao falar com a API ({type(e).__name__})') from None
 
-    def nicho(self, slug, nome, origem='SEED', ativo=True, score=None, motivos=None):
+    def nicho(self, slug, nome, origem='SEED', ativo=True, score=None, motivos=None, produtos_ids=None):
         corpo = {'slug': slug, 'nome': nome, 'origem': origem, 'ativo': ativo, 'score': score}
+        if produtos_ids is not None: corpo['produtosIds'] = list(produtos_ids)[:300]
         if motivos is not None: corpo['motivos'] = motivos
         return self._chamar('PUT', '/api/v1/radar/niches', corpo)
 

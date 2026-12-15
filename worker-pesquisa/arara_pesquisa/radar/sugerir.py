@@ -55,5 +55,5 @@ def sugerir(produtos, minimo=2, limite=60):
         if notas: motivos.append(f'avaliação média {statistics.mean(notas):.1f}'.replace('.', ','))
         slug = re.sub(r'[^a-z0-9]+', '-', f'{nicho}-{tipo}').strip('-')[:60]
         nome = rotulos.get((nicho, tipo)) or f'{NICHOS[nicho][0]}: {tipo}'
-        sugestoes.append({'slug': slug, 'nome': nome[:80], 'score': pontos, 'motivos': motivos})
+        sugestoes.append({'slug': slug, 'nome': nome[:80], 'score': pontos, 'motivos': motivos, 'ids': [i['id'] for i in sorted(itens, key=lambda i: -i['score']) if i.get('id')][:300]})
     return sorted(sugestoes, key=lambda s: -s['score'])[:limite]

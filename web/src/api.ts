@@ -99,11 +99,11 @@ export interface Uso {
 export interface Arquivo { id: string; tipo: string; bytes: number; sha256: string; criadoEm: string; projectId: string; packageId: string; topic: string; titulo: string | null; emPublicacao: boolean }
 export interface Arquivos { items: Arquivo[]; usadosBytes: number; cotaBytes: number | null }
 
-export interface RadarNicho { id: string; slug: string; nome: string; origem: 'SEED' | 'MANUAL' | 'SUGERIDO'; ativo: boolean; score: number | null; motivos: string[]; produtos?: number }
+export interface RadarNicho { id: string; slug: string; nome: string; origem: 'SEED' | 'MANUAL' | 'SUGERIDO'; ativo: boolean; score: number | null; motivos: string[]; produtos?: number; seguindo?: boolean }
 export interface RadarProduto {
   id: string; nome: string; marketplace: string; url: string; preco: number | null; avaliacao: number | null; vendas: number | null
   comissaoPct: number | null; imagemUrl: string | null; status: 'NOVO' | 'APROVADO' | 'DESCARTADO' | 'VIROU_VIDEO'; projetoId: string | null
-  score: number; scoreDetalhe: Record<string, unknown>; ultimoVisto: string; nicho: string | null; nichoNome: string | null
+  score: number; scoreDetalhe: Record<string, unknown>; ultimoVisto: string; nicho: string | null; nichoNome: string | null; subnicho?: string | null; subnichoNome?: string | null
 }
 export interface RadarColeta { fonte: string; status: 'RODANDO' | 'OK' | 'PARCIAL' | 'BLOQUEADO' | 'ERRO'; itens: number; erro: string | null; iniciadoEm: string; terminouEm: string | null; nicho: string | null }
 
@@ -114,12 +114,13 @@ export const api = {
   radarNichos: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/niches').then((d) => d.items),
   radarSugestoes: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/suggestions').then((d) => d.items),
   radarColetas: () => pedir<{ items: RadarColeta[] }>('/api/v1/dashboard/radar/runs').then((d) => d.items),
-  radarProdutos: (f: { nicho?: string | null; status?: string; lista?: string; q?: string; offset?: number }) => {
+  radarProdutos: (f: { nicho?: string | null; subnicho?: string | null; status?: string; lista?: string; q?: string; offset?: number }) => {
     const p = new URLSearchParams({ limit: '60', offset: String(f.offset ?? 0) })
-    if (f.nicho) p.set('nicho', f.nicho); if (f.status) p.set('status', f.status); if (f.lista) p.set('lista', f.lista); if (f.q && f.q.trim().length >= 2) p.set('q', f.q.trim())
+    if (f.nicho) p.set('nicho', f.nicho); if (f.subnicho) p.set('subnicho', f.subnicho); if (f.status) p.set('status', f.status); if (f.lista) p.set('lista', f.lista); if (f.q && f.q.trim().length >= 2) p.set('q', f.q.trim())
     return pedir<{ items: RadarProduto[]; total: number }>(`/api/v1/dashboard/radar/products?${p}`)
   },
   radarDecidir: (id: string, status: RadarProduto['status'], projetoId?: string) => pedir<{ id: string }>(`/api/v1/dashboard/radar/products/${id}/decisao`, { status, projetoId }),
+  radarSeguir: (id: string, seguir: boolean) => pedir<{ id: string; seguindo: boolean; produtos: number; slug: string }>(`/api/v1/dashboard/radar/niches/${id}/seguir`, { seguir }),
   radarNichoAtivo: (id: string, ativo: boolean) => pedir<{ id: string }>(`/api/v1/dashboard/radar/niches/${id}/ativo`, { ativo }),
   projetos: (arquivados = false) => pedir<{ items: ResumoProjeto[] }>(`/api/v1/dashboard/projects?limit=200${arquivados ? '&arquivados=true' : ''}`).then((d) => d.items),
   arquivar: (id: string, arquivar = true) => pedir<{ id: string }>(`/api/v1/dashboard/projects/${id}/archive?arquivar=${arquivar}`, {}),

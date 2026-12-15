@@ -75,37 +75,59 @@ def cenario():
     assert http('/api/v1/dashboard/radar/products?offset=-1', cookie=comum)[0] == 400 and http('/api/v1/dashboard/radar/products?limit=201', cookie=comum)[0] == 400
     sql("delete from radar_product where url like '%B0TESTE%'")
 
-    assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'APROVADO'}, cookie=comum)[0] == 403, 'usuário comum não decide'
-    assert http(f"/api/v1/dashboard/radar/niches/{n2['id']}/ativo", {'ativo': True}, cookie=comum)[0] == 403
+    dec = lambda c, status, **k: http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': status, **k}, cookie=c)
+    assert http(f"/api/v1/dashboard/radar/niches/{n2['id']}/ativo", {'ativo': True}, cookie=comum)[0] == 403, 'curadoria do catálogo é do admin'
     assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'APROVADO'}, cookie=admin, csrf=False)[0] == 403, 'CSRF'
-    assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'APROVADO'}, cookie=admin)[0] == 200
-    # reenviar a coleta atualiza preço e score, mas preserva a decisão do operador
+    assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'APROVADO'}, bearer=True)[0] == 403, 'o serviço não decide'
+    assert dec(admin, 'APROVADO')[0] == 200
+    # decisão é por usuário: o admin aprovou; o comum continua vendo o produto como NOVO
+    assert http('/api/v1/dashboard/radar/products?status=ATIVOS', cookie=admin)[1]['total'] == 1 and http('/api/v1/dashboard/radar/products?status=ATIVOS', cookie=comum)[1]['total'] == 0
+    assert http('/api/v1/dashboard/radar/products?status=NOVO', cookie=admin)[1]['total'] == 0 and http('/api/v1/dashboard/radar/products?status=NOVO', cookie=comum)[1]['total'] == 1
+    assert http('/api/v1/dashboard/radar/products', cookie=admin)[1]['items'][0]['status'] == 'APROVADO'
+    # reenviar a coleta atualiza preço e score, mas preserva a decisão do usuário
     st, p, _ = http('/api/v1/radar/products', {**prod, 'preco': 35.0, 'score': 80}, bearer=True, method='PUT')
-    assert p['novo'] is False and p['status'] == 'APROVADO', p
+    assert p['novo'] is False, p
+    assert http('/api/v1/dashboard/radar/products?status=APROVADO', cookie=admin)[1]['total'] == 1
     assert sql("select preco::text||'/'||score::text from radar_product") == '35.00/80.00'
     assert sql("select cardinality(sinais_ids) from radar_product") == '2'
+    assert dec(admin, 'NOVO')[0] == 200 and http('/api/v1/dashboard/radar/products?status=NOVO', cookie=admin)[1]['total'] == 1, 'NOVO desfaz a decisão'
+    assert dec(admin, 'APROVADO')[0] == 200
 
-    # VIROU_VIDEO exige projeto do próprio admin
-    assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'VIROU_VIDEO'}, cookie=admin)[0] == 400
-    assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'VIROU_VIDEO', 'projetoId': str(uuid.uuid4())}, cookie=admin)[0] == 404
+    # VIROU_VIDEO exige projeto do próprio usuário
+    assert dec(admin, 'VIROU_VIDEO')[0] == 400 and dec(admin, 'VIROU_VIDEO', projetoId=str(uuid.uuid4()))[0] == 404
     brief = {'produto': 'Organizador de cabos', 'uso': 'prender os cabos atrás da mesa do escritório', 'ideia': 'os cabos fazem greve', 'tom': 'caotico',
              'formato': '9:16', 'duracao': 30, 'preset': 'padrao'}
     st, proj, _ = http('/api/v1/dashboard/projects', brief, cookie=admin); assert st == 201
-    assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'VIROU_VIDEO', 'projetoId': proj['id']}, cookie=comum)[0] == 403
-    assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'VIROU_VIDEO', 'projetoId': proj['id']}, cookie=admin)[0] == 200
-    assert http(f"/api/v1/dashboard/radar/products/{item['id']}/decisao", {'status': 'DESCARTADO'}, cookie=admin)[0] == 200
-    assert http('/api/v1/dashboard/radar/products', cookie=comum)[1]['items'] == [], 'descartado some da lista padrão'
-    assert len(http('/api/v1/dashboard/radar/products?status=DESCARTADO', cookie=comum)[1]['items']) == 1
-    assert http(f"/api/v1/dashboard/radar/niches/{n2['id']}/ativo", {'ativo': True}, cookie=admin)[0] == 200
-    assert http('/api/v1/dashboard/radar/suggestions', cookie=comum)[1]['items'] == [], 'nicho ligado deixa de ser sugestão'
-    st, _, _ = http('/api/v1/radar/niches', {'slug': 'pets-pequenos', 'nome': 'Pets pequenos', 'origem': 'SUGERIDO', 'score': 74}, bearer=True, method='PUT')
-    assert sql("select ativo from radar_niche where slug='pets-pequenos'") == 't', 'reenvio do worker não religa nem desliga o que o operador decidiu'
+    assert dec(comum, 'VIROU_VIDEO', projetoId=proj['id'])[0] == 404, 'projeto de outro usuário'
+    assert dec(admin, 'VIROU_VIDEO', projetoId=proj['id'])[0] == 200 and http('/api/v1/dashboard/radar/products?status=ATIVOS', cookie=admin)[1]['total'] == 1
+    assert dec(admin, 'DESCARTADO')[0] == 200
+    assert http('/api/v1/dashboard/radar/products', cookie=admin)[1]['items'] == [], 'descartado some da lista padrão do próprio usuário'
+    assert len(http('/api/v1/dashboard/radar/products', cookie=comum)[1]['items']) == 1, 'mas não some para os outros'
+    assert len(http('/api/v1/dashboard/radar/products?status=DESCARTADO', cookie=admin)[1]['items']) == 1
+    assert dec(admin, 'APROVADO')[0] == 200
+
+    # acompanhar nicho sugerido (por usuário) e produtos ligados ao grupo
+    assert http('/api/v1/radar/niches', {'slug': 'pets-pequenos', 'nome': 'Pets pequenos', 'origem': 'SUGERIDO', 'score': 74, 'produtosIds': [item['id']]}, bearer=True, method='PUT')[0] == 200
+    assert sql("select ativo from radar_niche where slug='pets-pequenos'") == 'f', 'reenvio do worker não mexe na curadoria'
+    assert http('/api/v1/radar/niches', {'slug': 'pets-pequenos', 'nome': 'Pets pequenos', 'origem': 'SUGERIDO', 'produtosIds': ['x'] }, bearer=True, method='PUT')[0] == 400
+    assert [s['slug'] for s in http('/api/v1/dashboard/radar/suggestions', cookie=admin)[1]['items']] == ['pets-pequenos']
+    assert not any(n['slug'] == 'pets-pequenos' for n in http('/api/v1/dashboard/radar/niches', cookie=admin)[1]['items']), 'só aparece como nicho depois de acompanhar'
+    assert http(f"/api/v1/dashboard/radar/niches/{n2['id']}/seguir", {'seguir': True}, cookie=admin, csrf=False)[0] == 403
+    st, seg, _ = http(f"/api/v1/dashboard/radar/niches/{n2['id']}/seguir", {'seguir': True}, cookie=admin); assert st == 200 and seg['produtos'] == 1 and seg['seguindo'], seg
+    assert http(f"/api/v1/dashboard/radar/niches/{n2['id']}/seguir", {'seguir': True}, cookie=admin)[0] == 200, 'repetir é inofensivo'
+    assert http('/api/v1/dashboard/radar/suggestions', cookie=admin)[1]['items'] == [] and len(http('/api/v1/dashboard/radar/suggestions', cookie=comum)[1]['items']) == 1, 'acompanhar é por usuário'
+    mine = next(n for n in http('/api/v1/dashboard/radar/niches', cookie=admin)[1]['items'] if n['slug'] == 'pets-pequenos'); assert mine['produtos'] == 1 and mine['seguindo']
+    assert http('/api/v1/dashboard/radar/products?subnicho=pets-pequenos', cookie=admin)[1]['total'] == 1 and http('/api/v1/dashboard/radar/products?subnicho=outro-nicho', cookie=admin)[1]['total'] == 0
+    assert http(f"/api/v1/dashboard/radar/niches/{uuid.uuid4()}/seguir", {'seguir': True}, cookie=admin)[0] == 404
+    assert http(f"/api/v1/dashboard/radar/niches/{n2['id']}/seguir", {'seguir': False}, cookie=admin)[1]['seguindo'] is False
+    http(f"/api/v1/dashboard/radar/niches/{n2['id']}/seguir", {'seguir': True}, cookie=admin)
     for i in range(1, 6):
         http('/api/v1/radar/products', {**prod, 'marketplace': 'AMAZON', 'url': f'https://www.amazon.com.br/dp/B0TESTE{i:04d}', 'nome': f'Escorredor modelo {i}', 'sinaisIds': None}, bearer=True, method='PUT')
     # limpeza (só serviço): o velho sai, o novo, o aprovado e o ligado a vídeo ficam; a última coleta de cada fonte também
     assert http('/api/v1/radar/limpeza', cookie=comum, method='POST')[0] == 403 and http('/api/v1/radar/limpeza?dias=3', bearer=True, method='POST')[0] == 400
     sql("update radar_product set ultimo_visto=now()-interval '40 days' where url like '%B0TESTE000_'")   # 5 produtos antigos
-    sql("update radar_product set status='APROVADO' where url like '%B0TESTE0001'")
+    sql("update radar_product set subnicho_id=null")
+    sql("insert into radar_decision(user_id,product_id,status) select (select id from app_user where email='admin@exemplo.com'), id, 'APROVADO' from radar_product where url like '%B0TESTE0001'")
     sql("update radar_signal set coletado_em=now()-interval '40 days'")
     sql("insert into radar_run(fonte,status,iniciado_em,terminou_em) values('fonte-velha','OK',now()-interval '40 days',now()-interval '40 days'),('fonte-velha','OK',now()-interval '50 days',now()-interval '50 days')")
     antes = int(sql("select count(*) from radar_product"))

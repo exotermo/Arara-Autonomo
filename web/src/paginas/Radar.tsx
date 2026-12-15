@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type RadarColeta, type RadarProduto, type Usuario } from '../api'
+import { api, type RadarColeta, type RadarProduto } from '../api'
 import { quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
 
@@ -8,11 +8,12 @@ const MARKET: Record<string, string> = { AMAZON: 'Amazon', SHOPEE: 'Shopee', MER
 const FONTE: Record<string, string> = { amazon_br: 'Amazon · listas públicas', google_trends: 'Google Trends', youtube: 'YouTube', shopee_br: 'Shopee', mercado_livre_br: 'Mercado Livre' }
 const PARTES: [string, string, number][] = [['demanda', 'Demanda', 30], ['prova_social', 'Prova social', 25], ['preco', 'Preço', 15], ['comissao', 'Comissão', 10], ['video', 'Cabe em vídeo 3D', 20]]
 
-export function Radar({ usuario }: { usuario: Usuario }) {
+export function Radar() {
   const [nicho, setNicho] = useState<string | null>(null)
   const [ver, setVer] = useState<'NOVO' | 'APROVADO' | 'DESCARTADO'>('NOVO')
   const [rodada, setRodada] = useState(0)
   const [erro, setErro] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
   const { dados: nichos } = useSondagem(api.radarNichos, 60000, [rodada])
   const { dados: sugestoes } = useSondagem(api.radarSugestoes, 60000, [rodada])
   const { dados: coletas } = useSondagem(api.radarColetas, 30000, [rodada])
@@ -22,13 +23,14 @@ export function Radar({ usuario }: { usuario: Usuario }) {
   const [extra, setExtra] = useState<RadarProduto[]>([])
   const [carregando, setCarregando] = useState(false)
   useEffect(() => { const t = setTimeout(() => setBuscaAplicada(busca), 350); return () => clearTimeout(t) }, [busca])
-  const filtro = { nicho, status: ver === 'NOVO' ? undefined : ver, lista: listaFiltro || undefined, q: buscaAplicada }
+  const escolhido = (nichos ?? []).find((n) => n.slug === nicho)
+  const sub = escolhido?.origem === 'SUGERIDO'
+  const filtro = { nicho: sub ? null : nicho, subnicho: sub ? nicho : null, status: ver === 'NOVO' ? 'NOVO' : ver === 'APROVADO' ? 'ATIVOS' : 'DESCARTADO', lista: listaFiltro || undefined, q: buscaAplicada }
   const { dados: pagina } = useSondagem(() => api.radarProdutos(filtro), 60000, [nicho, ver, rodada, listaFiltro, buscaAplicada])
   useEffect(() => { setExtra([]) }, [nicho, ver, rodada, listaFiltro, buscaAplicada])
-  const admin = usuario.role === 'ADMIN'
   const produtos = pagina ? [...pagina.items, ...extra] : null
   const total = pagina?.total ?? 0
-  const lista = (produtos ?? []).filter((p) => ver !== 'NOVO' || p.status === 'NOVO' || p.status === 'APROVADO')
+  const lista = produtos ?? []
   const maisProdutos = () => {
     setCarregando(true)
     api.radarProdutos({ ...filtro, offset: (produtos ?? []).length }).then((r) => setExtra((e) => [...e, ...r.items])).catch((e: Error) => setErro(e.message)).finally(() => setCarregando(false))
@@ -37,7 +39,15 @@ export function Radar({ usuario }: { usuario: Usuario }) {
   const totalProdutos = ativos.reduce((a, n) => a + (n.produtos ?? 0), 0)
 
   const decidir = (p: RadarProduto, status: RadarProduto['status']) =>
-    api.radarDecidir(p.id, status).then(() => { setErro(null); setRodada((r) => r + 1) }).catch((e: Error) => setErro(e.message))
+    api.radarDecidir(p.id, status).then(() => {
+      setErro(null); setRodada((r) => r + 1)
+      if (status === 'APROVADO') setAviso(`“${p.nome.slice(0, 50)}” aprovado. Ele está em Aprovados.`)
+    }).catch((e: Error) => setErro(e.message))
+  const acompanhar = (id: string, nome: string) =>
+    api.radarSeguir(id, true).then((r) => {
+      setErro(null); setRodada((n) => n + 1)
+      setAviso(r.produtos > 0 ? `Acompanhando “${nome}”: ${r.produtos} produtos. Ele já aparece no filtro Nicho.` : `Acompanhando “${nome}”, mas ainda sem produtos ligados. Rode a sugestão de novo (radar sugerir) para ligar os produtos.`)
+    }).catch((e: Error) => setErro(e.message))
 
   return (
     <section>
@@ -77,9 +87,10 @@ export function Radar({ usuario }: { usuario: Usuario }) {
         ))}
       </div>
       {erro && <p className="erro" role="alert">{erro}</p>}
+      {aviso && <p className="aviso-ok" role="status">{aviso} <button className="botao pequeno" onClick={() => setAviso(null)}>Fechar</button></p>}
 
       <div className="radar-grade">
-        {lista.map((p) => <Cartao key={p.id} p={p} admin={admin} aoDecidir={decidir} />)}
+        {lista.map((p) => <Cartao key={p.id} p={p} aoDecidir={decidir} />)}
       </div>
       {produtos && lista.length === 0 && <p className="nota">Nada aqui ainda. Rode uma coleta ou troque o filtro.</p>}
       {produtos && <p className="nota radar-contagem">Mostrando {lista.length.toLocaleString('pt-BR')} de {total.toLocaleString('pt-BR')}</p>}
@@ -91,8 +102,8 @@ export function Radar({ usuario }: { usuario: Usuario }) {
           <ul className="sugestoes">
             {sugestoes!.map((n) => (
               <li key={n.id}>
-                <div><strong>{n.nome}</strong>{n.score != null && <span className="score-mini">{n.score}</span>}<p className="nota">{(n.motivos ?? []).join(' · ')}</p></div>
-                {admin && <button className="botao pequeno" onClick={() => api.radarNichoAtivo(n.id, true).then(() => setRodada((r) => r + 1))}>Acompanhar</button>}
+                <div><strong>{n.nome}</strong>{n.produtos != null && <span className="score-mini">{n.produtos} produtos</span>}{n.score != null && <span className="score-mini">{n.score}</span>}<p className="nota">{(n.motivos ?? []).join(' · ')}</p></div>
+                <button className="botao pequeno" onClick={() => acompanhar(n.id, n.nome)}>Acompanhar</button>
               </li>
             ))}
           </ul>
@@ -112,7 +123,7 @@ function Coleta({ c }: { c: RadarColeta }) {
   )
 }
 
-function Cartao({ p, admin, aoDecidir }: { p: RadarProduto; admin: boolean; aoDecidir: (p: RadarProduto, s: RadarProduto['status']) => void }) {
+function Cartao({ p, aoDecidir }: { p: RadarProduto; aoDecidir: (p: RadarProduto, s: RadarProduto['status']) => void }) {
   const d = p.scoreDetalhe as Record<string, number | string | null>
   const href = `#/novo?produto=${encodeURIComponent(p.nome.slice(0, 120))}&radar=${p.id}`
   return (
@@ -131,10 +142,12 @@ function Cartao({ p, admin, aoDecidir }: { p: RadarProduto; admin: boolean; aoDe
         </details>
         <div className="produto-acoes">
           {p.status === 'VIROU_VIDEO' && p.projetoId ? <a className="botao pequeno" href={`#/projeto/${p.projetoId}`}>Ver projeto</a>
-            : <a className="botao primario pequeno" href={href}>Criar vídeo</a>}
+            : <a className={`botao pequeno ${p.status === 'APROVADO' ? 'primario' : ''}`} href={href}>Criar vídeo</a>}
           <a className="botao pequeno" href={p.url} target="_blank" rel="noopener noreferrer">Abrir página</a>
-          {admin && p.status !== 'DESCARTADO' && p.status !== 'VIROU_VIDEO' && <button className="botao pequeno" onClick={() => aoDecidir(p, 'DESCARTADO')}>Descartar</button>}
-          {admin && p.status === 'DESCARTADO' && <button className="botao pequeno" onClick={() => aoDecidir(p, 'NOVO')}>Reavaliar</button>}
+          {p.status === 'NOVO' && <button className="botao primario pequeno" onClick={() => aoDecidir(p, 'APROVADO')}>Aprovar</button>}
+          {p.status === 'APROVADO' && <button className="botao pequeno" onClick={() => aoDecidir(p, 'NOVO')}>Tirar dos aprovados</button>}
+          {p.status !== 'DESCARTADO' && p.status !== 'VIROU_VIDEO' && <button className="botao pequeno" onClick={() => aoDecidir(p, 'DESCARTADO')}>Descartar</button>}
+          {p.status === 'DESCARTADO' && <button className="botao pequeno" onClick={() => aoDecidir(p, 'NOVO')}>Reavaliar</button>}
         </div>
       </div>
     </article>

@@ -35,13 +35,15 @@ class RadarLimpeza {
         r.put("dias", dias);
         r.put("sinais", db.update("DELETE FROM radar_signal WHERE coletado_em < now() - ?::interval", corte));
         r.put("produtos", db.update("""
-            DELETE FROM radar_product WHERE ultimo_visto < now() - ?::interval AND status IN ('NOVO','DESCARTADO') AND projeto_id IS NULL""", corte));
+            DELETE FROM radar_product p WHERE p.ultimo_visto < now() - ?::interval AND p.status IN ('NOVO','DESCARTADO') AND p.projeto_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.product_id=p.id AND d.status IN ('APROVADO','VIROU_VIDEO'))""", corte));
         r.put("coletas", db.update("""
             DELETE FROM radar_run r WHERE r.iniciado_em < now() - ?::interval AND r.status <> 'RODANDO'
               AND r.id <> (SELECT x.id FROM radar_run x WHERE x.fonte=r.fonte ORDER BY x.iniciado_em DESC LIMIT 1)""", corte));
         r.put("nichosSugeridos", db.update("""
             DELETE FROM radar_niche n WHERE n.origem='SUGERIDO' AND NOT n.ativo AND n.updated_at < now() - ?::interval
-              AND NOT EXISTS (SELECT 1 FROM radar_product p WHERE p.nicho_id=n.id) AND NOT EXISTS (SELECT 1 FROM radar_run u WHERE u.nicho_id=n.id)""", corte));
+              AND NOT EXISTS (SELECT 1 FROM radar_product p WHERE p.nicho_id=n.id OR p.subnicho_id=n.id) AND NOT EXISTS (SELECT 1 FROM radar_run u WHERE u.nicho_id=n.id)
+              AND NOT EXISTS (SELECT 1 FROM radar_follow f WHERE f.niche_id=n.id)""", corte));
         return r;
     }
 }

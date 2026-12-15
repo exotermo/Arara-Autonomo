@@ -201,3 +201,11 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - 077: importador do Feed de produto da Shopee (`feed_shopee.py`, `rodar --fonte shopee_br --feed`, links em SHOPEE_FEED_URLS): CSV oficial de ~200 MB por feed lido em streaming, filtros (novo, nacional, nota ≥ 4,6, loja ≥ 4,5, R$ 15–300, sem risco), top 100 por nicho por curtidas. Real: 3.489 produtos Shopee. O feed não traz vendas nem comissão (curtidas são proxy).
 - 078: importador de páginas salvas à mão da Central de afiliados do Mercado Livre (`ml_afiliados.py`, `radar importar-ml ARQUIVO...`): lê os cartões embutidos (título, preço, avaliação, vendas e % de ganho reais), sem automação. Real: 18 produtos de uma página.
 - 079: bookmarklet do Mercado Livre (`scripts/bookmarklet-ml.*`) + `importar-ml --pasta [--observar]`. Não é automação do site (o ML barrou); roda no navegador do usuário a cada clique. Seletores não testados na página viva.
+
+## Marco 080 — Radar por usuário: aprovar, acompanhar e produtos ligados ao nicho sugerido
+
+- V21: `radar_decision` (decisão por usuário, substitui `radar_product.status` global), `radar_follow` (nichos acompanhados por usuário) e `radar_product.subnicho_id`. Quem já tinha clicado em Acompanhar virou seguidor; os sugeridos voltam a `ativo=false` (curadoria do admin).
+- Causa do "cliquei em Acompanhar e nada aconteceu": o nicho sugerido era só um grupo, sem produtos ligados, e a tela não mostrava retorno. Agora `sugerir` envia os ids dos produtos do grupo (`produtosIds`), `POST /dashboard/radar/niches/{id}/seguir` devolve a contagem e a tela avisa o resultado.
+- Botão **Aprovar** no cartão (qualquer usuário); abas Para avaliar, Aprovados (aprovados + com vídeo) e Descartados são do próprio usuário. O serviço não decide.
+- Limpeza dos 30 dias preserva produtos aprovados por alguém, nichos acompanhados e subnichos com produtos.
+- Teste: `api/tests/radar_lifecycle.py` ampliado (decisão e seguir isolados por usuário, 403 sem sessão/CSRF, 404, subnicho).
