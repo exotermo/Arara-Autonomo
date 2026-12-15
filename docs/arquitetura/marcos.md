@@ -171,3 +171,9 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
   sessões por cookie HttpOnly revogáveis, limite de tentativas e CSRF; `content_project.owner_id` e isolamento entre usuários (V17).
 - Painel: Login, Convite (QR do autenticador e códigos), Minha conta (senha, códigos, sessões). O proxy do Vite deixou de injetar o token.
 - Detalhes e variáveis em `docs/arquitetura/autenticacao.md`; `scripts/criar-convite.sh`; teste `api/tests/auth_lifecycle.py`.
+
+## marco-060-radar-api (15/12/2026)
+- V18 (`radar_niche`, `radar_run`, `radar_signal`, `radar_product`) e `RadarController`: o worker grava só com o token de serviço
+  (`/api/v1/radar/**`, sessão de usuário recebe 403); o painel lê em `/api/v1/dashboard/radar/**` e só administrador decide.
+- Sinais idempotentes por dia, produtos com upsert por marketplace+URL que preserva a decisão do operador, nichos sugeridos que o worker não religa.
+- Teste: `api/tests/radar_lifecycle.py`. Próximos: 061 coletores públicos e score, 062 funil Lumi, 063 Playwright, 064 nichos e painel.
