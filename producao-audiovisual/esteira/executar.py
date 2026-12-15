@@ -220,6 +220,12 @@ def main():
                 raise m_pacote.ErroPacote("COTOVELO_INVERTIDO", "; ".join(cot[:6]) + (
                     " (o cotovelo aponta para o meio do corpo e o braço parece quebrado: tire o alvo da mão de trás do "
                     "corpo ou do outro lado do peito, ou mova p.polo para fora e para trás)"))
+            duro, _ = m_verificar.conferir_bracos(dados_tel, v["fps"])
+            det["bracos_problemas"] = (duro or [])[:20]
+            if duro:
+                raise m_pacote.ErroPacote("BRACO_DURO", "; ".join(duro[:6]) + (
+                    " (braço esticado: traga p.alvo() para mais perto do ombro, até ~0,55 m; braço congelado: depois de "
+                    "mostrar, chame H.baixar_produto e dê um gesto ou balanço com p.alvo() a cada 2-3 s)"))
             prod, det_prod = m_verificar.conferir_produto(
                 dados_tel, pk["roteiro"].get("beats", []), json.loads(palavras_json.read_text())["palavras"],
                 v["atraso"], v["fps"], v["resolucao"][0], v["resolucao"][1])

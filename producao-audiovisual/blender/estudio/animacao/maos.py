@@ -199,6 +199,7 @@ def fcurves_de(action):
 
 POLO_APRESENTAR = {"d": (0.75, 0.25, 0.0), "e": (-0.75, 0.25, 0.0)}   # espaço do quadril
 ALCANCE = 0.62   # m do ombro até onde a mão chega sem esticar o braço de forma estranha
+ALCANCE_APRESENTAR = 0.40   # m do ombro até o produto apresentado (o braço inteiro tem ~0,49 m): cotovelo ~110°
 
 
 @acao("mostrar_produto", "maos", "Pega o produto (se ainda não estiver na mão) e o apresenta diante do peito, preso à "
@@ -238,8 +239,21 @@ def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.42, altura=1.12, 
     pos = peito + para_cam * distancia
     s = 1 if lado == "d" else -1
     if lateral:
-        de_lado = Vector((-para_cam.y, para_cam.x, 0)).normalized()     # direita do personagem, vista da câmera
-        pos = pos + de_lado * (lateral * s)          # positivo: para o lado da mão que segura
+        # para o lado da mão NA IMAGEM: ao longo da direita da câmera, no sentido em que fica o lado da mão do
+        # personagem (+X da raiz é o lado "d"). Assim o produto sai de cima do rosto em qualquer ângulo de câmera e
+        # nunca cruza o corpo; com a câmera de lado (lado da mão para a frente/trás) vale o lado do personagem.
+        lado_mao = p.raiz.matrix_world.to_3x3() @ Vector((s, 0, 0))
+        lado_mao.z = 0
+        lado_mao.normalize()
+        direita_cam = Vector((-para_cam.y, para_cam.x, 0)).normalized()
+        k = direita_cam.dot(lado_mao)
+        de_lado = direita_cam * (1 if k >= 0 else -1) if abs(k) > 0.35 else lado_mao
+        pos = pos + de_lado * lateral          # positivo: para o lado da mão que segura
+    # dentro do alcance com o cotovelo dobrado: distância + lateral + altura somadas (câmera em diagonal) passavam do
+    # comprimento do braço e ele ficava reto (BRACO_DURO)
+    ombro = p.rig.matrix_world @ p.rig.pose.bones[f"braco_{lado}"].head
+    if (pos - ombro).length > ALCANCE_APRESENTAR:
+        pos = ombro + (pos - ombro).normalized() * ALCANCE_APRESENTAR
     y = -(Vector(camera) - pos).normalized()
     z = Vector((0, 0, 1))
     z = (z - y * z.dot(y)).normalized()
@@ -269,10 +283,12 @@ def mostrar_produto(p, obj, seg, camera, lado="d", distancia=0.42, altura=1.12, 
 
 @acao("baixar_produto", "maos", "Depois de mostrar_produto, desce o produto (ainda preso na mão) para o lado do peito: "
       "o braço não fica erguido o vídeo todo e o rosto fica livre.", None,
-      {"seg": "s (início da descida)", "lado": "d", "altura": 1.0, "lateral": 0.26, "frente": 0.3, "dur": 0.45})
-def baixar_produto(p, seg, lado="d", altura=1.0, lateral=0.26, frente=0.3, dur=0.45):
-    """altura/lateral/frente no espaço da raiz (lateral positivo = lado da mão). Chame ~2,5 a 3 s depois de
-    mostrar_produto. Para mostrar de novo, anime p.alvo() (o produto acompanha); não chame mostrar_produto de novo."""
+      {"seg": "s (início da descida)", "lado": "d", "altura": 0.98, "lateral": 0.22, "frente": 0.32, "dur": 0.45})
+def baixar_produto(p, seg, lado="d", altura=0.98, lateral=0.22, frente=0.32, dur=0.45):
+    """altura/lateral/frente no espaço da raiz (lateral positivo = lado da mão). Chame ~2 s depois de
+    mostrar_produto. Os padrões deixam o cotovelo dobrado (mão perto do quadril, à frente): lateral acima de ~0,35
+    estica o braço para o lado e a esteira reprova com BRACO_DURO. Depois, use segurar_vivo para a mão não
+    congelar. Para mostrar de novo, anime p.alvo() (o produto acompanha); não chame mostrar_produto de novo."""
     s = 1 if lado == "d" else -1
     _avaliar(p, seg)
     atual = p.alvos[lado].location.copy()
@@ -285,3 +301,34 @@ def baixar_produto(p, seg, lado="d", altura=1.0, lateral=0.26, frente=0.3, dur=0
     p.polo(lado, fim, *POLO_APRESENTAR[lado])
     p.mira(lado, fim, 1.0, (lateral * s, -frente - 0.15, altura + 0.45))
     return fim
+
+
+@acao("usar_produto", "maos", "Mostra o produto EM USO (ex.: o pedaço de fita fechado no feixe de cabos) em close, "
+      "preso à mão, ao lado da cabeça: acima da faixa da legenda e longe da boca. Use com cam.close_produto().", None,
+      {"obj": "objeto do uso (raiz)", "seg": "s", "camera": "posição (mundo)", "lado": "d", "altura": 1.25,
+       "lateral": 0.4, "distancia": 0.22})
+def usar_produto(p, obj, seg, camera, lado="d", altura=1.25, lateral=0.4, distancia=0.22, antecedencia=0.5):
+    """mostrar_produto com a pose do close de uso: na altura do ombro (altura ~1,25 m na raiz, logo abaixo do queixo:
+    mais alto, com a câmera em diagonal, ele cobre o rosto) e para o lado da mão
+    (lateral positivo), para caber no terço de cima do quadro junto com o rosto. Baixe com baixar_produto ~2 s
+    depois. Devolve a posição (mundo) do objeto."""
+    return mostrar_produto(p, obj, seg, camera, lado=lado, distancia=distancia, altura=altura,
+                           antecedencia=antecedencia, lateral=lateral)
+
+
+@acao("segurar_vivo", "maos", "Mão que segura algo (produto baixado) balança de leve até o fim do trecho: sem isso o "
+      "braço fica congelado no ar e a esteira reprova com BRACO_DURO.", None,
+      {"lado": "d", "ini": "s", "fim": "s", "amplitude": 0.025, "periodo": 1.6})
+def segurar_vivo(p, lado, ini, fim, amplitude=0.025, periodo=1.6):
+    """Balanço suave do alvo da mão em torno de onde ela está em `ini` (sobe e desce + leve vai e vem)."""
+    import math
+    _avaliar(p, ini)
+    a = p.alvos[lado].location.copy()
+    t, k = ini, 0
+    while t <= fim:
+        fase = k * math.pi / 2
+        p.alvo(lado, t, a.x + amplitude * 0.5 * math.sin(fase), a.y + amplitude * 0.3 * math.cos(fase),
+               a.z + amplitude * math.sin(fase))
+        t += periodo / 4
+        k += 1
+    return t

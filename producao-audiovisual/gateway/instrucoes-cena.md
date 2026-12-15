@@ -31,19 +31,28 @@ pelo operador pelo WhatsApp. O texto da narração, o apelido e o cenário **nã
    existem no catálogo; objeto novo de verdade, faça com primitivas em `cena.py`.
 3. Em `cena.py`, troque as reações genéricas por ações que contem o trecho de cada beat, usando a biblioteca:
    `reacoes` (susto, facepalm, sei_la, comemorar, raiva, cochilar, desmaiar, olhar_camera), `maos`
-   (mostrar_produto, apontar_para, pegar, soltar, segurar), `locomocao` (andar, virar, sentar, levantar, deitar).
+   (mostrar_produto, usar_produto, baixar_produto, segurar_vivo, apontar_para, pegar, soltar, segurar), `locomocao` (andar, virar, sentar, levantar, deitar).
    Tempos sempre por palavra: `T.W("palavra")` (use a função `instante` do modelo, que tolera palavra não encontrada).
 4. Modele o produto **exatamente** como `produto.visual` descreve (forma, cor, tamanho, material e como se usa), sem
    marca nem logotipo. Não invente outro formato: se o texto diz "rolo de fita de velcro", é um rolo achatado e largo
    de fita com textura de velcro (não um carretel, não um disco com furo preto, não braçadeiras de plástico); se diz
    que um pedaço cortado envolve um feixe de fios, mostre também esse uso (um pedaço da fita abraçando cabos na mesa).
-   Ele precisa ser reconhecível no tamanho em que aparece.
+   Ele precisa ser reconhecível no tamanho em que aparece. Fita, rolo de fita ou velcro: **use os prontos**
+   `objetos.rolo_fita(raio, largura, cor)` (espiral de fita estreita com textura de velcro, núcleo e ponta solta) e
+   `objetos.tira_fita(raio, largura, cor)` (pedaço fechado em volta de um feixe; o feixe corre em X), com
+   `materiais.velcro(nome, cor, lado)` para qualquer outra peça de velcro. Não modele de novo.
 4b. Continuidade: **um cenário por episódio**; cortes só entre planos desse cenário (`cam.plano`). O produto aparece
    na fala com `mostra_produto` via `H.mostrar_produto` (ele pega o produto 0,5 s antes e o produto fica **preso na
    mão**) e não sai de quadro depois. Para tremer ou balançar, anime só `p.alvo()`; nunca mova o produto sozinho.
    Ele precisa estar ao alcance da mão (até 0,6 m do ombro) nesse instante. Erga o produto **ao lado do ombro**
-   (`lateral` positivo = para o lado da mão que segura), nunca diante do rosto, e depois de ~2,5 a 3 s desça-o com
-   `H.baixar_produto(p, t)` (continua na mão, ao lado do peito): o braço não fica erguido e parado até o fim.
+   (`lateral` positivo = para o lado da mão que segura), nunca diante do rosto, e depois de ~2 s desça-o com
+   `H.baixar_produto(p, t)` (continua na mão, cotovelo dobrado, perto do quadril) e chame
+   `H.segurar_vivo(p, lado, fim_da_descida, t_fim)`: o braço nunca fica esticado nem congelado no ar (BRACO_DURO).
+4d. **O uso é a cena que vende**: na fala em que o produto resolve o problema, mostre o uso (ex.: o feixe de cabos já
+   abraçado pela tira) **em close**, preso na mão ao lado do rosto: `pos = H.usar_produto(p, feixe, t, cam_pos)` e
+   `cam.close_produto(t - 0.1, [cabeça, pos])` (rosto e uso no terço de cima do quadro, acima da legenda). Exporte o
+   objeto do uso na telemetria como zona `"uso"` (`{"rosto": ..., "produto": [produto], "uso": [feixe, *tiras]}`):
+   assim a esteira confere que ele aparece grande, fora da legenda. Nunca deixe o uso só na borda da mesa, embaixo.
 4a. Câmera: só a abertura (primeiro beat) no plano `geral`. As gags (tentativa desastrada, susto, enrosco) e o
    produto vão no `medio`, senão no celular a ação fica minúscula.
 4c. Corpo: a mão nunca entra no tronco nem na cabeça (`p.alvo` já empurra o alvo para fora; não use `livre=True`).
@@ -63,7 +72,11 @@ pelo operador pelo WhatsApp. O texto da narração, o apelido e o cenário **nã
   alvos, abra o cotovelo (`p.polo`) ou troque a ação.
 - `COTOVELO_INVERTIDO`: o cotovelo aponta para o meio do corpo (braço "quebrado"). Tire o alvo da mão de trás do
   corpo ou do outro lado do peito; o polo do cotovelo (`p.polo`) vai para fora e para trás.
-- `PRODUTO_ILEGIVEL`: na fala com `mostra_produto` o produto ficou pequeno (menos de 2,5% do quadro por 1,5 s), tapou
+- `BRACO_DURO`: braço esticado no limite (cotovelo reto por 1 s: a mão foi pedida longe demais do ombro; traga
+  `p.alvo` para até ~0,55 m) ou congelado no ar por 4 s (mão erguida sem nenhum movimento: `H.baixar_produto` e
+  `H.segurar_vivo`, ou um gesto).
+- `PRODUTO_ILEGIVEL`: na fala com `mostra_produto` o produto (ou o uso) ficou pequeno (menos de 2,5% do quadro por
+  1,5 s), ficou na faixa da legenda (centro abaixo de 58% da altura: suba com `H.usar_produto` + `cam.close_produto`), tapou
   a boca enquanto o personagem fala, ficou colado no rosto (cobrindo olho ou bochecha por mais de 1 s) ou saiu de
   quadro depois de mostrado. Use o plano `medio` nesse trecho e
   `H.mostrar_produto`.

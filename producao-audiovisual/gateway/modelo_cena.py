@@ -20,7 +20,7 @@ sys.path.insert(0, str(RAIZ_REPO / "producao-audiovisual/blender"))
 from mathutils import Vector  # noqa: E402
 
 from acervo import montar_cenario  # noqa: E402
-from estudio import base, render, telemetria  # noqa: E402
+from estudio import base, objetos, render, telemetria  # noqa: E402
 from estudio.animacao import base as vida  # noqa: E402
 from estudio.animacao import maos as H  # noqa: E402
 from estudio.animacao import reacoes as R  # noqa: E402
@@ -68,13 +68,21 @@ p.raiz.keyframe_insert("location", frame=1)
 parado(p, 0)
 p.expressao(0, "sorriso", (0.015, 4), p.ABERTO, 1.0, peso=0.5)
 
-# Produto genérico (caixa com a cor do episódio), escondido ao lado do protagonista até o destaque.
+# Produto ao lado do protagonista até o destaque. Fita/velcro usa o rolo pronto; o resto, uma caixa genérica
+# (o Claude modela o produto de verdade a partir de produto.visual).
 r = marca.get("rumo", (0, -1))
 frente = Vector((r[0], r[1], 0)).normalized()
 lado = Vector((-frente.y, frente.x, 0))
 PRODUTO0 = Vector((*marca["pos"], 0.0)) + lado * 0.45 + frente * 0.1 + Vector((0, 0, 0.9))
-produto = base.prim("cube", "produto", principled("produto", (0.1, 0.55, 0.9), 0.35), tuple(PRODUTO0),
-                    (0.07, 0.035, 0.1))
+VISUAL = (PACOTE.get("produto") or {}).get("visual", "").lower()
+if any(k in VISUAL for k in ("velcro", "fita", "rolo")):
+    produto = objetos.rolo_fita(raio=0.1, largura=0.032, nome="produto")
+    produto.location = tuple(PRODUTO0)
+    produto.keyframe_insert("location", frame=1)
+    produto.keyframe_insert("rotation_euler", frame=1)
+else:
+    produto = base.prim("cube", "produto", principled("produto", (0.1, 0.55, 0.9), 0.35), tuple(PRODUTO0),
+                        (0.07, 0.035, 0.1))
 
 cam = Camera(T, planos=SPEC["planos"], fstop=5.6)
 cam_pos = Vector(SPEC["planos"]["medio"]["posicao"])
@@ -85,35 +93,53 @@ fim_fala = T.fim - args.cauda
 n = max(1, len(beats))
 reacoes = [R.susto, R.sei_la, R.facepalm, R.comemorar]
 livre = 0.15                                   # instante a partir do qual o boneco está livre
-planos = ["geral", "medio"]                     # o "close" dos presets fica colado no rosto: só para gag
 cam.plano(0, "geral", corte=False)
-# Contrato 0.3: a fala com mostra_produto é onde o produto aparece (só a primeira; depois ele fica na mão).
-# Pacotes antigos (sem o campo) mostram no penúltimo beat.
-i_produto = next((i for i, b in enumerate(beats) if b.get("mostra_produto")), max(0, len(beats) - 2))
+# Contrato 0.3: as falas com mostra_produto são onde o produto aparece (em close, ao lado do rosto); entre elas ele
+# fica na mão, baixado. Pacotes antigos (sem o campo) mostram no penúltimo beat.
+i_produtos = [i for i, b in enumerate(beats) if b.get("mostra_produto")] or [max(0, len(beats) - 2)]
 mostrado = False
+
+
+def enquadrar_personagem(seg):
+    """Depois de baixar o produto: plano que pega cabeça e produto (o produto não sai de quadro)."""
+    sc.frame_set(T.F(seg))
+    bpy.context.view_layer.update()
+    cabeca = p.cranio.matrix_world.translation.copy()
+    cam.close_produto(seg, [cabeca, produto.matrix_world.translation.copy()], direcao=cam_pos - cabeca,
+                      ocupacao=0.36, centro_v=0.24, lente=30)
+
+
+spot = None
 for i, beat in enumerate(beats):
     t = max(livre, instante(beat.get("ancora", ""), fim_fala * i / n))
-    if i > 0 or i == i_produto:
-        # o produto é mostrado no "medio" (no "geral" ele fica minúsculo: PRODUTO_ILEGIVEL) e o plano segue
-        # "medio" até o fim, para o produto não sair de quadro
-        # Só a abertura fica no "geral": as gags e o produto vão no "medio" (no celular o geral fica minúsculo)
-        nome_plano = "medio"
-        if nome_plano in SPEC["planos"]:
-            cam.plano(max(0.05, t - 0.1), nome_plano)
-    if i == i_produto and not mostrado:        # produto em destaque, preso na mão e com luz própria
-        # pega o produto 0,5 s antes; ao lado do rosto (fora da legenda e longe da boca); devolve a posição
-        H.mostrar_produto(p, produto, t, cam_pos, altura=1.3, lateral=0.2)
+    if i > 0 and not mostrado:
+        # Só a abertura fica no "geral": as gags vão no "medio" (no celular o geral fica minúsculo)
+        if "medio" in SPEC["planos"]:
+            cam.plano(max(0.05, t - 0.1), "medio")
+    if i in i_produtos:                         # produto em destaque, preso na mão e com luz própria
+        # pega o produto 0,5 s antes (a 1ª vez); close com rosto e produto no terço de cima, acima da legenda
+        pos = H.usar_produto(p, produto, t, cam_pos)
+        sc.frame_set(T.F(t))
+        cabeca = p.cranio.matrix_world.translation.copy()
+        # mesma direção que usar_produto usou (do personagem para cam_pos): o produto fica ao lado do rosto na imagem
+        cam.close_produto(max(0.05, t - 0.1), [cabeca, pos], direcao=cam_pos - cabeca)
         mostrado = True
         livre = t + 1.2
-        # depois de ~2,8 s erguido, desce o produto para o lado do peito (ainda na mão): o braço não fica
-        # parado no ar o vídeo todo e o rosto fica livre
-        t_baixa = min(t + 2.8, max(t + 1.6, fim_fala - 0.6))
-        H.baixar_produto(p, t_baixa)
-        spot = luz("luz_produto", "SPOT", 0, (1.0, 0.95, 0.85), PRODUTO0 + Vector((0.3, -0.5, 0.7)), PRODUTO0, 0.05)
-        spot.data.spot_size = math.radians(35)
-        for s, e in ((0, 0), (t - 0.04, 0), (t, 80), (livre, 80), (livre + 0.04, 0)):
+        # depois de ~2 s erguido, desce para perto do quadril (cotovelo dobrado), reenquadra e a mão segue viva:
+        # sem braço esticado nem congelado (BRACO_DURO) e sem o produto sair de quadro
+        proximo = next((instante(b.get("ancora", ""), fim_fala) for b in beats[i + 1:]), fim_fala)
+        t_baixa = min(t + 2.0, max(t + 1.4, proximo - 0.6))
+        fim_baixa = H.baixar_produto(p, t_baixa)
+        enquadrar_personagem(fim_baixa)
+        prox_prod = next((instante(beats[j].get("ancora", ""), fim_fala) for j in i_produtos if j > i), T.fim)
+        H.segurar_vivo(p, "d", fim_baixa + 0.1, min(T.fim, prox_prod - 0.6) - 0.3)
+        if spot is None:
+            spot = luz("luz_produto", "SPOT", 0, (1.0, 0.95, 0.85), pos + Vector((0.3, -0.5, 0.7)), pos, 0.05)
+            spot.data.spot_size = math.radians(35)
+            spot.data.keyframe_insert("energy", frame=1)
+        for s_, e in ((t - 0.04, 0), (t, 80), (t_baixa, 80), (t_baixa + 0.04, 0)):
             spot.data.energy = e
-            spot.data.keyframe_insert("energy", frame=T.F(max(0, s)))
+            spot.data.keyframe_insert("energy", frame=T.F(max(0, s_)))
         base.interpolacao(spot.data, "CONSTANT")
     elif i == len(beats) - 1:                  # fim: quebra da quarta parede (o produto continua na mão)
         livre = R.olhar_camera(p, t, cam_pos) + 0.1

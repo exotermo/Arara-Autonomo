@@ -78,6 +78,32 @@ class Camera:
         for k, d in enumerate(deslocamentos):
             loc(self.tremor_obj, self.F(seg) + k, 0, 0, d)
 
+    def close_produto(self, seg, pontos, direcao=None, ocupacao=0.42, centro_v=0.33, corte=True, lente=35):
+        """Close que enquadra rosto e produto juntos no terço de cima do quadro (a legenda fica embaixo, na faixa
+        de 58% a 88% da altura). pontos: posições (mundo) a caber, ex. [cabeça, produto]. direcao: de onde a câmera
+        olha (padrão: a direção atual, para o corte não pular de lado). ocupacao: fração da altura do quadro que
+        os pontos ocupam; centro_v: altura do centro deles no quadro (0 = topo). Devolve o plano (dict).
+        Com H.usar_produto/mostrar_produto, passe direcao = camera - cabeça (a mesma `camera` dada a eles): o produto
+        foi posto ao lado do rosto visto DAQUELA direção; outra direção pode pôr o produto na frente do rosto."""
+        import math
+        pts = [Vector(q) for q in pontos]
+        centro = sum(pts, Vector()) / len(pts)
+        if direcao is None:
+            bpy.context.scene.frame_set(self.F(seg))
+            direcao = self.obj.matrix_world.translation - self.alvo_cam.matrix_world.translation
+        d = Vector(direcao)
+        d.z *= 0.4
+        d.normalize()
+        vfov = 2 * math.atan(18.0 / lente)           # sensor 36 mm, encaixe automático: 9:16 usa a altura
+        alcance = max(0.35, max((q - centro).length for q in pts) * 2 + 0.22)   # + cabeça e produto inteiros
+        dist = alcance / (ocupacao * 2 * math.tan(vfov / 2))
+        altura_quadro = 2 * dist * math.tan(vfov / 2)
+        alvo = centro - Vector((0, 0, (0.5 - centro_v) * altura_quadro))   # mira abaixo: os pontos sobem no quadro
+        plano = {"posicao": tuple(alvo + d * dist + Vector((0, 0, (0.5 - centro_v) * altura_quadro))),
+                 "alvo": tuple(alvo), "foco": tuple(centro), "lente": lente}
+        self.plano(seg, plano, corte=corte)
+        return plano
+
     def plano(self, seg, plano, corte=True):
         """Aplica um plano com nome (de `self.planos`, vindo do preset do cenário) ou um dict
         {"posicao", "alvo", "lente", "foco"?}. corte=True faz corte seco (a partir do 2º plano)."""

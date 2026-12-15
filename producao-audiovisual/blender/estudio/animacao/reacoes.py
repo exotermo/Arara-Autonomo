@@ -99,7 +99,7 @@ def facepalm(p, seg, lado="d", volta=True, partida=True, segurar=None):
     _partida(p, t0 - q(2), partida)
     maos(p, lado, t0, 0.3, 0.06, 0.82)                       # recua antes de bater
     sx = 1 if lado == "d" else -1
-    maos(p, lado, seg, 0.03, -0.27, 1.43, polo=(0.45, 0.0, -0.2))
+    maos(p, lado, seg, 0.03, -0.45, 1.38, polo=(0.45, 0.0, -0.2))     # à frente: a cabeça baixa e vem até a mão
     p.mira(lado, seg, 1.0, (-0.08 * sx, -0.3, 1.9))
     p.gesto(lado, seg, "aberta")
     _pescoco(p, seg, 20, 0, 0)
@@ -155,7 +155,7 @@ def comemorar(p, seg, lado="d", volta=True, partida=True):
     p.gesto(lado, t0, "punho")
     p.coluna(t0, 12, 0, 0)
     _raiz_dz(p, seg, 0.06, r0)
-    maos(p, lado, seg, 0.16, -0.08, 1.8, polo=(0.5, 0.1, 0.3))
+    maos(p, lado, seg, 0.24, -0.08, 1.8, polo=(0.5, 0.1, 0.3))   # punho fora da cabeça (corpo inclina para trás)
     maos(p, outro, seg, 0.3, -0.22, 1.0, polo=(0.55, 0.3, 0.0))
     p.gesto(outro, seg, "punho")
     p.coluna(seg, -10, 0, 0)
@@ -164,8 +164,8 @@ def comemorar(p, seg, lado="d", volta=True, partida=True):
     t = seg + q(TM["acao"])
     _raiz_dz(p, t, 0.0, r0)
     for k in range(2):                                        # bomba: desce e sobe
-        maos(p, lado, t + q(3), 0.2, -0.1, 1.5)
-        maos(p, lado, t + q(6), 0.16, -0.08, 1.8)
+        maos(p, lado, t + q(3), 0.24, -0.1, 1.5)
+        maos(p, lado, t + q(6), 0.24, -0.08, 1.8)
         t += q(6)
     p.expressao(t, "sorriso", (0.03, 6), p.ABERTO, 1.0)
     t2 = t + q(TM["hold"])

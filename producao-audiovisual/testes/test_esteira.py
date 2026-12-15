@@ -391,3 +391,43 @@ class ProdutoNoRosto(unittest.TestCase):
         quadros = {str(q): {"rosto": [235, 320, 485, 572], "produto": [60, 354, 220, 706]} for q in range(1, 120)}
         prob, _ = verificar.conferir_produto({"quadros": quadros}, beats, pal, 0.0)
         self.assertFalse(any("colado no rosto" in x for x in prob))
+
+
+class BracoDuroEFaixaDaLegenda(unittest.TestCase):
+    @staticmethod
+    def _amostras(lado, quadros, angulo=100.0, fora=0.05, pulso=(0.05, -0.3, -0.3), mexe=0.0):
+        return [{"quadro": q, "lado": lado, "angulo": angulo, "fora_m": fora,
+                 "pulso": [pulso[0] + mexe * (k % 2), pulso[1], pulso[2]]} for k, q in enumerate(quadros)]
+
+    def test_esticado_no_limite_por_mais_de_1s(self):
+        qs = list(range(1, 241, 2))
+        tel = {"passo_corpo": 2, "bracos": self._amostras("d", qs[:40]) +
+               self._amostras("d", qs[40:80], angulo=179.7, fora=0.25, mexe=0.05) + self._amostras("d", qs[80:])}
+        prob, quadros = verificar.conferir_bracos(tel, 24)
+        self.assertEqual(len(prob), 1)
+        self.assertIn("esticado no limite", prob[0])
+        self.assertTrue(quadros)
+
+    def test_congelado_no_ar_mas_nao_em_repouso(self):
+        qs = list(range(1, 289, 2))                  # 12 s
+        no_ar = self._amostras("d", qs, fora=0.25, pulso=(0.25, -0.28, -0.13))
+        prob, _ = verificar.conferir_bracos({"passo_corpo": 2, "bracos": no_ar}, 24)
+        self.assertTrue(any("congelado" in x for x in prob))
+        repouso = self._amostras("d", qs, fora=0.01, pulso=(0.01, -0.34, -0.26))
+        self.assertEqual(verificar.conferir_bracos({"passo_corpo": 2, "bracos": repouso}, 24), ([], []))
+        balanca = self._amostras("d", qs, fora=0.25, pulso=(0.25, -0.28, -0.13), mexe=0.03)
+        self.assertEqual(verificar.conferir_bracos({"passo_corpo": 2, "bracos": balanca}, 24)[0], [])
+        self.assertEqual(verificar.conferir_bracos({"quadros": {}}, 24), (None, []))
+
+    def test_produto_grande_mas_na_faixa_da_legenda(self):
+        beats = [{"ancora": "olha", "mostra_produto": True}]
+        pal = [{"palavra": "olha", "inicio": 1.0, "fim": 1.3, "quem": "narrador"}]
+        embaixo = {str(f): {"rosto": [260, 100, 460, 300], "produto": [250, 800, 470, 1100]} for f in range(1, 140)}
+        prob, _ = verificar.conferir_produto({"quadros": embaixo}, beats, pal, 0.0, 24)
+        self.assertTrue(any("faixa da legenda" in x for x in prob))
+        # o uso (zona "uso") acima da legenda resolve, mesmo com o rolo embaixo
+        for z in embaixo.values():
+            z["uso"] = [480, 300, 700, 520]
+        prob, det = verificar.conferir_produto({"quadros": embaixo}, beats, pal, 0.0, 24)
+        self.assertFalse(any("faixa da legenda" in x for x in prob))
+        self.assertGreaterEqual(det["segundos_legivel"][0], 1.5)

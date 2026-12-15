@@ -330,3 +330,40 @@ def mat_ruido_cor(nome, cor_a, cor_b, escala=6.0, rough=0.8, relevo=0.2):
         l.new(rz.outputs["Fac"], bp.inputs["Height"])
         l.new(bp.outputs["Normal"], b.inputs["Normal"])
     return m
+
+
+def velcro(nome="velcro", cor=(0.92, 0.92, 0.9), lado="felpa"):
+    """Fita de velcro fosca. lado="felpa": fibras macias (ruído fino, sheen alto); lado="gancho": ganchinhos
+    (células de Voronoi bem pequenas, um pouco mais brilhantes). Em 720p a textura aparece como trama fosca e
+    pontilhada, o que tira o ar de "papel toalha" de um rolo branco liso."""
+    gancho = lado == "gancho"
+    m = principled(nome, cor, 0.7 if gancho else 0.95, sheen=0.2 if gancho else 0.8)
+    n, l, b = nos(m)
+    tc = n.new("ShaderNodeTexCoord")
+    if gancho:
+        tx = n.new("ShaderNodeTexVoronoi")
+        tx.inputs["Scale"].default_value = 420.0
+        saida = tx.outputs["Distance"]
+    else:
+        tx = n.new("ShaderNodeTexNoise")
+        tx.inputs["Scale"].default_value = 320.0
+        tx.inputs["Detail"].default_value = 8.0
+        saida = tx.outputs["Fac"]
+    l.new(tc.outputs["Object"], tx.inputs["Vector"])
+    # leve variação de tom (a trama escurece nas fendas): cor * (0.82..1)
+    rampa = n.new("ShaderNodeMapRange")
+    rampa.inputs["To Min"].default_value = 0.82
+    l.new(saida, rampa.inputs["Value"])
+    mix = n.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    mix.inputs["Factor"].default_value = 1.0
+    mix.inputs["A"].default_value = (*cor[:3], 1)
+    l.new(rampa.outputs["Result"], mix.inputs["B"])
+    l.new(mix.outputs["Result"], b.inputs["Base Color"])
+    bp = n.new("ShaderNodeBump")
+    bp.inputs["Strength"].default_value = 0.55
+    bp.inputs["Distance"].default_value = 0.002
+    l.new(saida, bp.inputs["Height"])
+    l.new(bp.outputs["Normal"], b.inputs["Normal"])
+    return m

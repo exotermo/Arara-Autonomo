@@ -103,3 +103,17 @@ Marco `marco-052-animacao-3d`: animação sem atravessar o corpo e produto preso
 - Testado com cena real (banheiro, figurino moletom, pacote 0.3 de duas vozes): `--teste` aprovado e folha
   conferida quadro a quadro.
 
+Marco `marco-053-produto-em-uso`: os pontos fracos do v11 aprovado (14/12/2026).
+- `objetos.rolo_fita` (espiral de fita estreita, textura de velcro em `materiais.velcro`, núcleo colorido e ponta
+  solta) e `objetos.tira_fita` (pedaço fechado em volta do feixe): o rolo deixa de parecer papel toalha.
+- `H.usar_produto` + `cam.close_produto`: o produto (ou o uso) em close, ao lado do rosto e no terço de cima do quadro.
+  `mostrar_produto` põe o lateral para o lado da mão **na imagem** e limita a 0,40 m do ombro (cotovelo dobrado).
+- `H.baixar_produto` desce para perto do quadril com o cotovelo dobrado; `H.segurar_vivo` mantém a mão em movimento.
+- Telemetria dos braços e `BRACO_DURO` no `--teste`: braço esticado no limite por 1 s ou congelado no ar por 4 s
+  (no v11: 19,9–22,7 s esticado e 23,1–31,1 s congelado).
+- `PRODUTO_ILEGIVEL` também quando o produto fica na faixa da legenda; a zona `"uso"` da telemetria conta como produto
+  e entra nas zonas protegidas da legenda.
+- `facepalm` e `comemorar` atravessavam a cabeça (todo episódio novo começava reprovado): corrigidos, e um teste roda
+  cada reação da biblioteca sem contato.
+- Modelo de cena testado com o pacote do v11: `--teste` aprovado e close conferido na folha.
+

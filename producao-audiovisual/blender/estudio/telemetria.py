@@ -167,6 +167,31 @@ def cotovelos(personagens, total, passo=2):
     return achados
 
 
+def bracos(personagens, total, passo=2):
+    """Pose dos braços por quadro, no espaço da raiz: ângulo do cotovelo (graus), afastamento lateral do pulso em
+    relação ao ombro (m, positivo = para fora) e posição do pulso relativa ao ombro. A esteira tira daqui o BRACO_DURO (braço
+    esticado no limite ou congelado no ar)."""
+    import math
+    sc = bpy.context.scene
+    out = []
+    for p in personagens:
+        for f in range(1, total + 1, passo):
+            sc.frame_set(f)
+            inv = p.raiz.matrix_world.inverted()
+            mw = p.rig.matrix_world
+            pb = p.rig.pose.bones
+            for lado, s in (("e", -1), ("d", 1)):
+                o = inv @ (mw @ pb[f"braco_{lado}"].head)
+                c = inv @ (mw @ pb[f"ante_{lado}"].head)
+                w = inv @ (mw @ pb[f"ante_{lado}"].tail)
+                a, b = o - c, w - c
+                if a.length < 1e-6 or b.length < 1e-6:
+                    continue
+                out.append({"quadro": f, "lado": lado, "angulo": round(math.degrees(a.angle(b)), 1),
+                            "fora_m": round((w.x - o.x) * s, 3), "pulso": [round(v, 3) for v in w - o]})
+    return out
+
+
 def exportar_com_corpo(caminho, zonas, total, personagens, passo=1, passo_corpo=2):
     """exportar() + "interpenetracao" no mesmo JSON (a esteira reprova com INTERPENETRACAO)."""
     exportar(caminho, zonas, total, passo)
@@ -174,6 +199,7 @@ def exportar_com_corpo(caminho, zonas, total, personagens, passo=1, passo_corpo=
         dados = json.load(fh)
     dados["interpenetracao"] = interpenetracao(personagens, total, passo_corpo)
     dados["cotovelos"] = cotovelos(personagens, total, passo_corpo)
+    dados["bracos"] = bracos(personagens, total, passo_corpo)
     dados["passo_corpo"] = passo_corpo
     with open(caminho, "w") as fh:
         json.dump(dados, fh)

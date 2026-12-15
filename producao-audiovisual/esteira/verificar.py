@@ -86,6 +86,7 @@ JANELA_PRODUTO = 4.0      # s depois da fala que mostra o produto
 SUMICO_PRODUTO = 0.5      # s seguidos fora de quadro depois de mostrado = saiu de cena
 ROSTO_PRODUTO = 0.08      # fração da caixa do rosto que o produto pode cobrir (mais que isso = colado no rosto/olho)
 TEMPO_NO_ROSTO = 1.0      # s somados com o produto colado no rosto
+ZONAS_PRODUTO = ("produto", "uso")   # "uso": o produto em uso (ex.: a fita fechada no feixe), se a cena exportar
 
 
 def conferir_corpo(tel, fps=24):
@@ -128,6 +129,53 @@ def conferir_cotovelos(tel, fps=24):
     return problemas, sorted(set(quadros))
 
 
+BRACO_ESTICADO = 170.0    # graus no cotovelo: braço no limite do alcance (a mão "puxa" o braço reto)
+TEMPO_ESTICADO = 1.0      # s seguidos com o braço no limite
+PARADO_M = 0.015          # m: o pulso que não sai de uma bola desse raio está parado
+TEMPO_CONGELADO = 4.0     # s seguidos com o braço parado fora do descanso = congelado no ar
+
+
+def _no_ar(b):
+    """Mão erguida ou aberta para o lado (segurando algo à mostra), não na pose de repouso (caída ou com as mãos
+    juntas na frente da barriga). Pulso relativo ao ombro."""
+    return b["fora_m"] > 0.15 or b["pulso"][2] > -0.15
+
+
+def conferir_bracos(tel, fps=24):
+    """BRACO_DURO: braço esticado no limite (cotovelo >= BRACO_ESTICADO) por TEMPO_ESTICADO s, ou parado fora do
+    descanso por TEMPO_CONGELADO s (segurando algo no ar sem nenhum movimento). O último segundo do vídeo não conta
+    (pose final). (None, []) sem dados."""
+    if not tel or "bracos" not in tel:
+        return None, []
+    passo = tel.get("passo_corpo", 2)
+    fim = max((b["quadro"] for b in tel["bracos"]), default=0) - fps
+    problemas, quadros = [], []
+    for lado in ("e", "d"):
+        amostras = sorted((b for b in tel["bracos"] if b["lado"] == lado), key=lambda b: b["quadro"])
+        esticados = [b["quadro"] for b in amostras if b["angulo"] >= BRACO_ESTICADO and b["quadro"] <= fim]
+        for a, z in _trechos(esticados, passo):
+            if (z - a + passo) / fps >= TEMPO_ESTICADO:
+                problemas.append(f"{(a - 1) / fps:.2f}s a {(z - 1) / fps:.2f}s: braço {lado} esticado no limite "
+                                 f"(a mão está longe demais do ombro)")
+                quadros += list(range(a, z + 1, passo))
+        parados, ancora = [], None
+        for b in amostras:                          # trechos em que o pulso não sai de uma bolinha de PARADO_M
+            if b["quadro"] > fim or not _no_ar(b):
+                ancora = None
+                continue
+            if ancora is None or sum((x - y) ** 2 for x, y in zip(ancora["pulso"], b["pulso"])) ** 0.5 > PARADO_M:
+                ancora = b
+                continue
+            parados += [ancora["quadro"], b["quadro"]]
+        parados = sorted(set(parados))
+        for a, z in _trechos(parados, passo):
+            if (z - a + passo) / fps >= TEMPO_CONGELADO:
+                problemas.append(f"{(a - 1) / fps:.2f}s a {(z - 1) / fps:.2f}s: braço {lado} congelado no ar "
+                                 f"({(z - a + passo) / fps:.1f}s sem mexer)")
+                quadros += list(range(a, z + 1, passo))
+    return problemas, sorted(set(quadros))
+
+
 def _norm(w):
     return w.strip(".,!?…;:\"'()").lower()
 
@@ -152,7 +200,7 @@ def _boca(rosto):
     return [x0 + 0.3 * w, y0 + 0.6 * h, x1 - 0.3 * w, y0 + 0.92 * h]
 
 
-def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1280):
+def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1280, faixa_legenda=0.58):
     """PRODUTO_ILEGIVEL: nas falas com mostra_produto o produto precisa aparecer grande o bastante por
     TEMPO_PRODUTO s, não pode tapar a boca enquanto o personagem fala, não fica colado no rosto por mais de
     TEMPO_NO_ROSTO s e não sai de quadro depois de mostrado.
@@ -165,6 +213,7 @@ def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1
     quadros = tel["quadros"]
     total = max(int(q) for q in quadros)
     area_min = AREA_PRODUTO * largura * altura
+    topo_legenda = faixa_legenda * altura
     problemas, det = [], {"mostra_em": [round(t, 2) for t in ts if t is not None]}
 
     def caixa(q, zona):
@@ -175,12 +224,19 @@ def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1
             problemas.append("âncora da fala que mostra o produto não está na narração")
             continue
         q0, q1 = int(t * fps) + 1, min(total, int((t + JANELA_PRODUTO) * fps) + 1)
-        bons = sum(1 for q in range(q0, q1 + 1)
-                   if (c := caixa(q, "produto")) and (c[2] - c[0]) * (c[3] - c[1]) >= area_min)
+        grandes = [q for q in range(q0, q1 + 1) if any(
+            (c := caixa(q, z)) and (c[2] - c[0]) * (c[3] - c[1]) >= area_min for z in ZONAS_PRODUTO)]
+        bons = sum(1 for q in grandes if any(
+            (c := caixa(q, z)) and (c[2] - c[0]) * (c[3] - c[1]) >= area_min and (c[1] + c[3]) / 2 < topo_legenda
+            for z in ZONAS_PRODUTO))
         det.setdefault("segundos_legivel", []).append(round(bons / fps, 2))
-        if bons < TEMPO_PRODUTO * fps:
-            problemas.append(f"{t:.2f}s: produto visível e grande por só {bons / fps:.1f}s "
+        if len(grandes) < TEMPO_PRODUTO * fps:
+            problemas.append(f"{t:.2f}s: produto visível e grande por só {len(grandes) / fps:.1f}s "
                              f"(mínimo {TEMPO_PRODUTO}s ocupando {AREA_PRODUTO:.0%} do quadro)")
+        elif bons < TEMPO_PRODUTO * fps:
+            problemas.append(f"{t:.2f}s: produto grande, mas na faixa da legenda (centro abaixo de "
+                             f"{faixa_legenda:.0%} da altura) quase o tempo todo: só {bons / fps:.1f}s acima dela; "
+                             f"suba o produto ou o uso para a altura do rosto (H.usar_produto + cam.close_produto)")
     falando = [(w["inicio"] + atraso, w["fim"] + atraso) for w in palavras if w.get("quem", "personagem") != "narrador"]
     tapadas = set()
     for a, b in falando:
@@ -345,10 +401,11 @@ def verificar(video, palavras, ass, atraso=0.35, telemetria=None, recursos=None,
     it["legendas"] = {"ok": not unicos, "eventos": len(evs), "blocos_medidos": len(caixas), "problemas": unicos[:30],
                       "faixa_segura": faixa_segura, "zonas_protegidas": bool(tel), "caixas": caixas}
     prob_corpo, q_corpo = conferir_corpo(tel, fps)
-    prob_cot, q_cot = conferir_cotovelos(tel, fps)
-    if prob_cot is not None:
-        prob_corpo = (prob_corpo or []) + prob_cot
-        q_corpo = sorted(set(q_corpo) | set(q_cot))
+    for extra in (conferir_cotovelos, conferir_bracos):
+        prob_x, q_x = extra(tel, fps)
+        if prob_x is not None:
+            prob_corpo = (prob_corpo or []) + prob_x
+            q_corpo = sorted(set(q_corpo) | set(q_x))
     it["corpo"] = {"ok": None if prob_corpo is None else not prob_corpo, "problemas": (prob_corpo or [])[:30],
                    "quadros": q_corpo[:200]}
     if beats is not None:
