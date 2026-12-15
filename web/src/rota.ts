@@ -7,12 +7,12 @@ import { useEffect, useState } from 'react'
 //   #/radar       frente 3: produtos em alta
 //   #/presets     biblioteca de presets · #/integracoes redes sociais · #/conta perfil e segurança
 //   #/entrar      login com 2FA · #/convite/<código> primeiro acesso
-export type Pagina = 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'conta' | 'entrar' | 'convite'
+export type Pagina = 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'conta' | 'entrar' | 'convite'
 export type Rota = { pagina: Exclude<Pagina, 'projeto' | 'convite'> } | { pagina: 'projeto'; id: string } | { pagina: 'convite'; codigo: string }
 export type Frente = 'roteiro' | 'link' | 'radar' | 'neutra'
 
 const SIMPLES: Record<string, Exclude<Pagina, 'projeto' | 'convite'>> = {
-  '#/estudio': 'estudio', '#/novo': 'novo', '#/link': 'link', '#/radar': 'radar', '#/presets': 'presets', '#/integracoes': 'integracoes', '#/conta': 'conta', '#/entrar': 'entrar',
+  '#/estudio': 'estudio', '#/novo': 'novo', '#/link': 'link', '#/radar': 'radar', '#/presets': 'presets', '#/integracoes': 'integracoes', '#/arquivos': 'arquivos', '#/conta': 'conta', '#/entrar': 'entrar',
 }
 
 export function lerRota(completo: string): Rota {

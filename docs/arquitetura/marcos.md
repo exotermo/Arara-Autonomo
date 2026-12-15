@@ -183,3 +183,10 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
   062 funil do Lumi com avaliação em 60 títulos (híbrido: 76,7 % de nicho); 064 sugestão de nichos específicos e página Radar do painel com "Criar vídeo".
 - Primeira coleta real: 30 produtos de Cozinha pontuados. Detalhes e números em `docs/arquitetura/radar.md`.
 - Pendente: credenciais das APIs de afiliados (Shopee, Mercado Livre) e `YOUTUBE_API_KEY`.
+
+## Marcos 068 e 069 — uso e custos da conta e Arquivos (15/12/2026)
+
+- **068 (V19 `usage_event`)**: o gateway registra o custo do Claude de cada tentativa de cena (`total_cost_usd` do CLI, equivalente em API, só estimativa) e o worker registra os segundos de render (`ARARA_GPU_USD_HORA`, padrão 0 na GPU local). `POST /production-packages/{id}/usage` (serviço) é idempotente por `fonte+chave` e herda o dono do projeto; `GET /me/uso?mes=YYYY-MM` devolve total em USD e BRL (`ARARA_USD_BRL`, câmbio manual), por tipo, por dia, por vídeo e armazenamento. Painel: aba "Uso e custos" em Minha conta. Nada é cobrado ainda.
+- **069 (V20 `user_file`)**: o vídeo final aprovado vai do worker para o volume `arara_files` em streaming (`PUT /production-packages/{id}/final-file`, até 1 GiB, SHA-256 e tamanho conferidos contra o `package_final`, arquivo temporário e renome atômico). Cota de 10 GiB por usuário (`app_user.quota_bytes`): estourou, 413 e o worker tenta de novo no ciclo seguinte; o original continua na máquina que renderizou. Página **Arquivos**: lista, barra de cota (alerta a 80%), Baixar (com Range) e Excluir irreversível com confirmação digitada; vídeo com publicação pendente não se exclui. Arquivos de projeto sem dono só o administrador vê e não contam na cota. Prévias (≤ 14 MB no banco) ficam fora da cota.
+- Testes: `api/tests/arquivos_lifecycle.py` (envio, adulteração, cota, isolamento, Range, exclusão, publicação em andamento, uso idempotente), `producao-audiovisual/testes/test_arquivos_uso.py`, suítes anteriores intactas.
+- Pendente: importar o vídeo v11 aprovado para a conta (só por ordem do usuário) e uso retroativo dos `claude-N.json` antigos.

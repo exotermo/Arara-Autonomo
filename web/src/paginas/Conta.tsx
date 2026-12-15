@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { api, type SessaoInfo, type Usuario } from '../api'
+import { api, type SessaoInfo, type Uso, type Usuario } from '../api'
+import { BarraCota } from './Arquivos'
 import { quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
 
@@ -7,6 +8,7 @@ const GB = 1024 ** 3
 export const formatarBytes = (n: number) => n >= GB ? `${(n / GB).toFixed(n % GB ? 1 : 0)} GB` : `${Math.round(n / 1024 ** 2)} MB`
 
 export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) {
+  const [aba, setAba] = useState<'conta' | 'uso'>('conta')
   const [rodada, setRodada] = useState(0)
   const { dados: sessoes } = useSondagem(api.sessoes, 15000, [rodada])
   return (
@@ -20,7 +22,12 @@ export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => voi
         <button className="botao" onClick={aoSair}>Sair</button>
       </header>
 
-      <div className="blocos-2">
+      <div className="chips" role="tablist" aria-label="Seções da conta">
+        <button role="tab" aria-selected={aba === 'conta'} className={`chip ${aba === 'conta' ? 'ativo' : ''}`} onClick={() => setAba('conta')}>Perfil e segurança</button>
+        <button role="tab" aria-selected={aba === 'uso'} className={`chip ${aba === 'uso' ? 'ativo' : ''}`} onClick={() => setAba('uso')}>Uso e custos</button>
+      </div>
+      {aba === 'uso' && <UsoECustos />}
+      {aba === 'conta' && <><div className="blocos-2">
         <div className="bloco">
           <h2>Perfil</h2>
           <dl className="resumo">
@@ -42,8 +49,76 @@ export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => voi
             {(sessoes ?? []).map((s) => <LinhaSessao key={s.id} s={s} aoEncerrar={() => setRodada((r) => r + 1)} />)}
           </ul>
         </div>
-      </div>
+      </div></>}
     </section>
+  )
+}
+
+const mesAtual = () => new Date().toISOString().slice(0, 7)
+const USD = (n: number) => `US$ ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 4 : 2 })}`
+const BRL = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const ROTULO_TIPO: Record<string, string> = { CLAUDE: 'Claude (cenas e roteiros)', GPU: 'Render (GPU)', API_CHAMADA: 'Chamadas de API' }
+
+function UsoECustos() {
+  const [mes, setMes] = useState(mesAtual())
+  const { dados, erro } = useSondagem<Uso>(() => api.uso(mes), 60000, [mes])
+  const maxDia = Math.max(0.0001, ...(dados?.porDia ?? []).map((d) => Number(d.custoUsd)))
+  const gpuSeg = dados?.porTipo.find((t) => t.kind === 'GPU')?.quantidade ?? 0
+  return (
+    <>
+      <div className="uso-topo">
+        <label>Mês<input type="month" value={mes} max={mesAtual()} onChange={(e) => e.target.value && setMes(e.target.value)} /></label>
+      </div>
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      {dados && (
+        <>
+          <div className="metricas">
+            <div className="metrica"><strong>{BRL(Number(dados.totalBrl))}</strong><span>{USD(Number(dados.totalUsd))} no mês (estimativa)</span></div>
+            <div className="metrica"><strong>{dados.porVideo.length}</strong><span>vídeos com custo</span></div>
+            <div className="metrica"><strong>{(Number(gpuSeg) / 3600).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} h</strong><span>de render na GPU</span></div>
+          </div>
+          <div className="blocos-2">
+            <div className="bloco">
+              <h2>Por tipo</h2>
+              {dados.porTipo.length === 0 && <p className="nota">Sem uso neste mês.</p>}
+              <ul className="uso-barras">
+                {dados.porTipo.map((t) => (
+                  <li key={t.kind}><span>{ROTULO_TIPO[t.kind] ?? t.kind}</span>
+                    <i><b style={{ width: `${Number(dados.totalUsd) ? (Number(t.custoUsd) / Number(dados.totalUsd)) * 100 : 0}%` }} /></i>
+                    <em>{USD(Number(t.custoUsd))}</em></li>
+                ))}
+              </ul>
+            </div>
+            <div className="bloco">
+              <h2>Armazenamento</h2>
+              <BarraCota usados={dados.armazenamento.usadosBytes} cota={dados.armazenamento.cotaBytes} />
+              <p className="nota"><a href="#/arquivos">Gerenciar arquivos</a></p>
+            </div>
+          </div>
+          {dados.porDia.length > 0 && (
+            <div className="bloco">
+              <h2>Custo por dia</h2>
+              <div className="uso-dias" role="img" aria-label="Custo estimado por dia no mês">
+                {dados.porDia.map((d) => <span key={d.dia} title={`${d.dia}: ${USD(Number(d.custoUsd))}`} style={{ height: `${Math.max(4, (Number(d.custoUsd) / maxDia) * 100)}%` }} />)}
+              </div>
+            </div>
+          )}
+          <div className="bloco">
+            <h2>Por vídeo</h2>
+            {dados.porVideo.length === 0 ? <p className="nota">Nenhum vídeo com custo registrado neste mês.</p> : (
+              <table className="tabela-uso">
+                <thead><tr><th>Projeto</th><th>Claude</th><th>Render</th><th>Custo</th></tr></thead>
+                <tbody>{dados.porVideo.map((v) => (
+                  <tr key={v.projectId}><td><a href={`#/projeto/${v.projectId}`}>{v.topic}</a></td><td>{v.chamadasClaude}×</td>
+                    <td>{(Number(v.segundosGpu) / 60).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} min</td><td>{USD(Number(v.custoUsd))}</td></tr>
+                ))}</tbody>
+              </table>
+            )}
+          </div>
+          <p className="nota">{dados.nota} Câmbio usado: R$ {Number(dados.usdBrl).toLocaleString('pt-BR')} por dólar.</p>
+        </>
+      )}
+    </>
   )
 }
 

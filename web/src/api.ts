@@ -89,6 +89,16 @@ async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE'): Pr
 export interface Usuario { id: string; email: string; nome: string; role: 'ADMIN' | 'USER'; quotaBytes: number; recuperacaoRestantes: number; criadoEm?: string }
 export interface SessaoInfo { id: string; criadaEm: string; ultimoUso: string; ip: string | null; agent: string | null; atual: boolean }
 
+export interface UsoTipo { kind: 'CLAUDE' | 'GPU' | 'API_CHAMADA'; eventos: number; quantidade: number; unidade: string; custoUsd: number }
+export interface Uso {
+  mes: string; totalUsd: number; usdBrl: number; totalBrl: number; porTipo: UsoTipo[]; nota: string
+  porVideo: { projectId: string; topic: string; custoUsd: number; chamadasClaude: number; segundosGpu: number }[]
+  porDia: { dia: string; custoUsd: number }[]
+  armazenamento: { usadosBytes: number; arquivos: number; cotaBytes: number }
+}
+export interface Arquivo { id: string; tipo: string; bytes: number; sha256: string; criadoEm: string; projectId: string; packageId: string; topic: string; titulo: string | null; emPublicacao: boolean }
+export interface Arquivos { items: Arquivo[]; usadosBytes: number; cotaBytes: number | null }
+
 export interface RadarNicho { id: string; slug: string; nome: string; origem: 'SEED' | 'MANUAL' | 'SUGERIDO'; ativo: boolean; score: number | null; motivos: string[]; produtos?: number }
 export interface RadarProduto {
   id: string; nome: string; marketplace: string; url: string; preco: number | null; avaliacao: number | null; vendas: number | null
@@ -98,6 +108,9 @@ export interface RadarProduto {
 export interface RadarColeta { fonte: string; status: 'RODANDO' | 'OK' | 'PARCIAL' | 'BLOQUEADO' | 'ERRO'; itens: number; erro: string | null; iniciadoEm: string; terminouEm: string | null; nicho: string | null }
 
 export const api = {
+  uso: (mes?: string) => pedir<Uso>(`/api/v1/me/uso${mes ? `?mes=${mes}` : ''}`),
+  arquivos: () => pedir<Arquivos>('/api/v1/dashboard/files'),
+  excluirArquivo: (id: string) => pedir<{ id: string; bytesLiberados: number }>(`/api/v1/dashboard/files/${id}?confirmar=true`, undefined, 'DELETE'),
   radarNichos: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/niches').then((d) => d.items),
   radarSugestoes: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/suggestions').then((d) => d.items),
   radarColetas: () => pedir<{ items: RadarColeta[] }>('/api/v1/dashboard/radar/runs').then((d) => d.items),

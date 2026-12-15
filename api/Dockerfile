@@ -6,6 +6,7 @@ RUN mvn -B -q package
 
 FROM eclipse-temurin:21-jre-alpine@sha256:1a29e1fe337eb28b5bec30f0ee8ed29f0ff80ab6f75dcf9313efe82911065a52
 RUN addgroup -S -g 10001 arara && adduser -S -u 10001 -G arara arara
+RUN mkdir -p /data/files && chown arara:arara /data/files
 WORKDIR /app
 COPY --from=build --chown=arara:arara /workspace/target/arara-api-*.jar app.jar
 COPY --chown=arara:arara entrypoint.sh /app/entrypoint.sh

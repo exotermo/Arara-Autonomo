@@ -82,7 +82,14 @@ class ProductionController {
                   AND EXISTS(SELECT 1 FROM package_final f WHERE f.package_id=k.id)
                   AND NOT EXISTS(SELECT 1 FROM publication_kit t WHERE t.package_id=k.id)
                 ORDER BY p.updated_at,k.id LIMIT ?""",limit));
-            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"status deve ser APPROVED, NEEDS_SCENE, DELIVERY ou KIT");
+            // ARQUIVO: vídeo final entregue que ainda não foi guardado na conta do dono (nunca se o usuário já excluiu: a linha fica marcada).
+            case "ARQUIVO" -> Map.of("items",db.queryForList("""
+                SELECT k.id,k.version,'ARQUIVO' AS status FROM production_package k JOIN content_project p ON p.id=k.project_id
+                WHERE p.status='VIDEO_APPROVED' AND p.version=k.version AND k.state='PRODUCED'
+                  AND EXISTS(SELECT 1 FROM package_final f WHERE f.package_id=k.id)
+                  AND NOT EXISTS(SELECT 1 FROM user_file u WHERE u.package_id=k.id AND u.tipo='VIDEO_FINAL')
+                ORDER BY p.updated_at,k.id LIMIT ?""",limit));
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"status deve ser APPROVED, NEEDS_SCENE, DELIVERY, KIT ou ARQUIVO");
         };
     }
 

@@ -10,6 +10,7 @@ import { Radar } from './paginas/Radar'
 import { Presets } from './paginas/Presets'
 import { Integracoes } from './paginas/Integracoes'
 import { Conta } from './paginas/Conta'
+import { Arquivos } from './paginas/Arquivos'
 import { Login } from './paginas/Login'
 import { Convite } from './paginas/Convite'
 import { Icone, type NomeIcone } from './componentes/Icones'
@@ -21,6 +22,7 @@ const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) =>
   { href: '#/link', rotulo: 'Vídeo + link + postagem', icone: 'link', frente: 'link', grupo: 'Frentes', ativa: (r) => r.pagina === 'link' },
   { href: '#/radar', rotulo: 'Radar de produtos', icone: 'radar', frente: 'radar', grupo: 'Frentes', ativa: (r) => r.pagina === 'radar' },
   { href: '#/presets', rotulo: 'Presets', icone: 'presets', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'presets' },
+  { href: '#/arquivos', rotulo: 'Arquivos', icone: 'pasta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'arquivos' },
   { href: '#/integracoes', rotulo: 'Integrações', icone: 'conta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'integracoes' },
   { href: '#/conta', rotulo: 'Minha conta', icone: 'usuario', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'conta' },
 ]
@@ -82,6 +84,7 @@ export function App() {
         {rota.pagina === 'link' && <Link />}
         {rota.pagina === 'radar' && <Radar usuario={sessao.usuario} />}
         {rota.pagina === 'presets' && <Presets />}
+        {rota.pagina === 'arquivos' && <Arquivos />}
         {rota.pagina === 'integracoes' && <Integracoes />}
         {(rota.pagina === 'conta' || rota.pagina === 'entrar') && <Conta usuario={sessao.usuario} aoSair={sair} />}
       </main>

@@ -28,6 +28,8 @@ services:
       ARARA_VAULT_KEY: ${ARARA_VAULT_KEY:?Defina ARARA_VAULT_KEY (openssl rand -base64 32)}
       ARARA_ALLOWED_ORIGINS: ${ARARA_ALLOWED_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
       ARARA_COOKIE_SECURE: ${ARARA_COOKIE_SECURE:-false}
+      ARARA_FILES_DIR: /data/files
+      ARARA_USD_BRL: ${ARARA_USD_BRL:-5.50}
       ARARA_POMBO_OUTBOUND_ENABLED: ${ARARA_POMBO_OUTBOUND_ENABLED:-false}
       POMBO_WEBHOOK_SECRET: ${POMBO_WEBHOOK_SECRET:-}
       POMBO_TENANT_ID: ${POMBO_TENANT_ID:-}
@@ -54,6 +56,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+    volumes:
+      - arara_files:/data/files
     cap_drop:
       - ALL
     security_opt:
@@ -80,3 +84,4 @@ services:
     restart: unless-stopped
 volumes:
   arara_postgres:
+  arara_files:

@@ -114,6 +114,26 @@ class Api:
         return self._req("POST", f"/api/v1/production-packages/{pid}/final-local",
                          {"path": caminho, "sha256": sha, "bytes": tamanho})
 
+    def para_guardar(self, limite=10):
+        r = self._req("GET", f"/api/v1/production-packages?status=ARQUIVO&limit={limite}")
+        return r.get("items", []) if isinstance(r, dict) else []
+
+    def enviar_arquivo(self, pid, caminho, sha, tamanho):
+        """Vídeo final inteiro para a conta do dono, em streaming (não carrega o arquivo na memória)."""
+        with open(caminho, "rb") as f:
+            req = urllib.request.Request(self.base + f"/api/v1/production-packages/{pid}/final-file?sha256={sha}", data=f, method="PUT",
+                                         headers={"Authorization": "Bearer " + self.token, "Content-Type": "video/mp4",
+                                                  "Content-Length": str(tamanho), "Accept": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=600) as r:
+                    return json.loads(r.read().decode() or "null")
+            except urllib.error.HTTPError as e:
+                raise ErroApi(e.code, e.read().decode(errors="replace")) from None
+
+    def uso(self, pid, evento):
+        """Custo/uso por pacote; nunca derruba o trabalho (quem chama ignora falha)."""
+        return self._req("POST", f"/api/v1/production-packages/{pid}/usage", evento, tempo_limite=5)
+
 
 FINAL_MAX_BYTES = 14_000_000   # limite da API e do anexo no Pombo
 
@@ -224,6 +244,7 @@ def processar(api, item, args, log=print):
             log(f"{pid}: já reservado por outro worker")
             return "ocupado"
         raise
+    inicio_render = time.time()
     lease_id = reserva["leaseId"]
     pacote = reserva["package"]
     versao = int(reserva.get("version") or pacote.get("versao") or 1)
@@ -278,6 +299,7 @@ def processar(api, item, args, log=print):
         return "lease_perdido"
     com_tentativas(lambda: api.entregar(pid, lease_id, resultado, chave), log=log)
     log(f"{pid}: resultado entregue ({resultado['status']}, {batimento.batidas} heartbeats)")
+    registrar_render(api, pid, lease_id, time.time() - inicio_render, resultado["status"], log)
     if resultado["status"] == "concluido":
         enviar_previa(api, pid, pasta, resultado, log)
     return resultado["status"]
@@ -324,6 +346,37 @@ def pendentes_previa(api, trabalho, log=print):
             enviar_previa(api, pasta.name.rsplit("-v", 1)[0], pasta, resultado, log)   # pasta = <id na API>-v<versão>
 
 
+def registrar_render(api, pid, lease_id, segundos, status, log=print):
+    """Tempo de render para o painel de uso. Custo = segundos × ARARA_GPU_USD_HORA (0 na GPU local)."""
+    try:
+        usd_hora = float(os.environ.get("ARARA_GPU_USD_HORA", "0") or 0)
+        api.uso(pid, {"fonte": "render", "chave": f"render-{lease_id}", "kind": "GPU", "quantidade": round(segundos, 1), "unidade": "segundos",
+                      "custoUsd": round(segundos / 3600 * usd_hora, 6), "meta": {"status": status}})
+    except Exception as e:  # noqa: BLE001
+        log(f"{pid}: uso do render não registrado ({e})")
+
+
+def guardar_arquivos(api, trabalho, log=print):
+    """Guarda na conta do dono o vídeo final aprovado e entregue (streaming). Sem espaço na cota (413), tenta de novo no
+    próximo ciclo, depois que o usuário liberar espaço em Arquivos; o original segue no disco desta máquina."""
+    for item in com_tentativas(lambda: api.para_guardar(), log=log):
+        pid, versao = item["id"], item["version"]
+        res = Path(trabalho).expanduser() / f"{pid}-v{versao}" / "resultado_enviado.json"
+        if not res.exists():
+            continue
+        art = (json.loads(res.read_text(encoding="utf-8")).get("artefatos") or {}).get("video")
+        caminho = Path(art["caminho"]) if art else None
+        if not caminho or not caminho.is_file() or caminho.stat().st_size > 1 << 30:
+            continue
+        try:
+            r = api.enviar_arquivo(pid, caminho, art["sha256"], caminho.stat().st_size)
+            log(f"{pid}: vídeo final guardado na conta ({'já estava' if r.get('replayed') else str(r.get('bytes')) + ' bytes'})")
+        except ErroApi as e:
+            log(f"{pid}: vídeo não guardado na conta (HTTP {e.status})" + (": sem espaço na cota; libere espaço em Arquivos" if e.status == 413 else ""))
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            log(f"{pid}: guardar na conta adiado ({e})")
+
+
 def entregar_finais(api, trabalho, log=print):
     """Vídeo aprovado pelo operador: envia o arquivo final (mesmo SHA-256 do resultado) para a API mandar
     pelo WhatsApp. Acima do limite, só o caminho vai no aviso. A API ignora repetição do mesmo arquivo."""
@@ -360,6 +413,7 @@ def entregar_finais(api, trabalho, log=print):
 def ciclo(api, args, log=print):
     pendentes_previa(api, args.trabalho, log)
     entregar_finais(api, args.trabalho, log)
+    guardar_arquivos(api, args.trabalho, log)
     itens = com_tentativas(lambda: api.aprovados(1), log=log)
     if not itens:
         log("nenhum pacote aprovado")

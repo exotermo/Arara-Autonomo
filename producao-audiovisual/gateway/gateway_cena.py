@@ -85,6 +85,20 @@ def avisar(api, pid, etapa, detalhe, pacote, log=print, faixa=0):
         log(f"{pid}: progresso não enviado ({e})")
 
 
+def registrar_uso_claude(api, pid, resumo, tentativa, log=print):
+    """Custo do Claude desta tentativa no painel de uso (equivalente em API; nunca derruba a geração)."""
+    try:
+        modelos = sorted((resumo.get("modelUsage") or {}))
+        api._req("POST", f"/api/v1/production-packages/{pid}/usage", {
+            "fonte": "claude-cena", "chave": f"{pid}-t{tentativa}-{int(time.time())}", "kind": "CLAUDE",
+            "quantidade": resumo.get("num_turns") or 0, "unidade": "turnos", "custoUsd": round(float(resumo.get("total_cost_usd") or 0), 6),
+            "meta": {"modelos": modelos[:3], "segundos": resumo.get("segundos"), "tentativa": tentativa,
+                     "tokens_entrada": (resumo.get("usage") or {}).get("input_tokens"), "tokens_saida": (resumo.get("usage") or {}).get("output_tokens")}},
+            tempo_limite=5)
+    except Exception as e:  # noqa: BLE001
+        log(f"{pid}: uso do Claude não registrado ({e})")
+
+
 def registrar_falha(api, pid, codigo, mensagem):
     return api._req("POST", f"/api/v1/production-packages/{pid}/scene-failure",
                     {"code": codigo, "message": mensagem[:1900]})
@@ -165,7 +179,7 @@ def pedido(rel, saida_teste):
             f"e confira a folha {saida_teste}/folha_teste.png. Responda com um resumo curto do que mudou.")
 
 
-def chamar_claude(pasta, rel, trabalho, turnos, tempo_limite, tentativa, log=print):
+def chamar_claude(pasta, rel, trabalho, turnos, tempo_limite, tentativa, log=print, uso=None):
     cmd = shlex.split(os.environ.get("ARARA_CLAUDE_CMD", "claude"))
     cmd += ["-p", pedido(rel, trabalho / "teste"), "--permission-mode", "dontAsk",
             "--settings", json.dumps(permissoes(pasta, rel)), "--append-system-prompt", INSTRUCOES.read_text(encoding="utf-8"),
@@ -191,6 +205,8 @@ def chamar_claude(pasta, rel, trabalho, turnos, tempo_limite, tentativa, log=pri
     resumo["segundos"] = round(time.time() - t0, 1)
     resumo["returncode"] = r.returncode
     (trabalho / f"claude-{tentativa}.json").write_text(json.dumps(resumo, ensure_ascii=False, indent=1), encoding="utf-8")
+    if uso:
+        uso(resumo)   # o custo conta mesmo quando a tentativa falha
     log(f"  claude terminou: {resumo['subtype']} em {resumo['num_turns']} turnos, {resumo['segundos']} s")
     if saida.get("subtype") == "error_max_turns":
         raise Falha("CLAUDE_LIMITE_TURNOS", f"{turnos} turnos sem terminar")
@@ -266,7 +282,8 @@ def processar(api, item, args, log=print):
             if modo == "nunca":
                 raise Falha("PRESET_SEM_CLAUDE", "o preset não permite chamar o Claude e a cena não está pronta")
             avisar(api, pid, "cena", f"tentativa {tentativa}", det["package"], log, faixa=tentativa - 1)
-            chamar_claude(pasta, rel, trabalho, args.turnos, args.tempo_claude, tentativa, log)
+            chamar_claude(pasta, rel, trabalho, args.turnos, args.tempo_claude, tentativa, log,
+                          uso=lambda r: registrar_uso_claude(api, pid, r, tentativa, log))
             usou_claude = True
             sha = conferir(pasta, rel, antes, trabalho)
         avisar(api, pid, "teste", "", det["package"], log)
