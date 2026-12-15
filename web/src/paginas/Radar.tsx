@@ -127,7 +127,7 @@ function Cartao({ p, admin, aoDecidir }: { p: RadarProduto; admin: boolean; aoDe
         <details className="porque"><summary>Por que essa nota?</summary>
           <ul>{PARTES.map(([k, nome, max]) => <li key={k}><span>{nome}</span><i><b style={{ width: `${Math.min(100, ((Number(d[k]) || 0) / max) * 100)}%` }} /></i><em>{Number(d[k]) || 0}/{max}</em></li>)}</ul>
           {typeof d.produto_generico === 'string' && <p className="nota">Lumi leu o título como: {d.produto_generico}</p>}
-          <p className="nota">Avaliações são proxy de popularidade, não vendas. Comissão ainda desconhecida.</p>
+          <p className="nota">{p.comissaoPct != null ? `Comissão ${p.comissaoPct.toLocaleString('pt-BR')}% e ${(p.vendas ?? 0).toLocaleString('pt-BR')} vendas, da API oficial de afiliados.` : 'Avaliações são proxy de popularidade, não vendas. Comissão ainda desconhecida.'}</p>
         </details>
         <div className="produto-acoes">
           {p.status === 'VIROU_VIDEO' && p.projetoId ? <a className="botao pequeno" href={`#/projeto/${p.projetoId}`}>Ver projeto</a>

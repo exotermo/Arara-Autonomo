@@ -2,8 +2,8 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-from arara_pesquisa.radar import sugerir, avaliar_funil, coletores, funil, marketplaces, nichos, pipeline, score
-from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, rodar_amazon_profundo, rodar_assistido, semear, sondar_fonte
+from arara_pesquisa.radar import sugerir, avaliar_funil, coletores, funil, marketplaces, nichos, pipeline, score, shopee_api
+from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, rodar_amazon_profundo, rodar_assistido, rodar_shopee_api, semear, sondar_fonte
 from arara_pesquisa.radar.cliente import ApiRadar, ErroApi
 
 RSS = b'''<?xml version="1.0"?><rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel>
@@ -181,6 +181,44 @@ class Assistido(unittest.TestCase):
         self.assertEqual(api.fim[0], 'BLOQUEADO')
         api = Falsa(); rodar_assistido(api, 'shopee_br', 'cozinha', ['https://shopee.com.br/search'], lambda u: (200, 'x', u, []), dormir=lambda s: None)
         self.assertEqual(api.fim[0], 'ERRO')
+
+
+class ShopeeApi(unittest.TestCase):
+    NO = {'itemId': '456', 'shopId': '123', 'productName': 'Organizador de cabos magnético', 'price': '19.90', 'sales': '1200', 'ratingStar': '4.8',
+          'commissionRate': '0.07', 'imageUrl': 'https://down-br.img.susercontent.com/a.jpg', 'productLink': 'https://evil.com/x'}
+
+    def test_assinatura_e_deterministica_e_sem_segredo_no_cabecalho(self):
+        h = shopee_api.assinar('app1', 'segredo-xyz', '{"q":1}', agora=1700000000)
+        import hashlib
+        esperado = hashlib.sha256(b'app11700000000{"q":1}segredo-xyz').hexdigest()
+        self.assertEqual(h, f'SHA256 Credential=app1, Timestamp=1700000000, Signature={esperado}'); self.assertNotIn('segredo-xyz', h)
+
+    def test_corpo_escapa_a_palavra(self):
+        corpo = shopee_api.montar_corpo('a"b\\c', 1, 50)
+        self.assertEqual(json.loads(corpo)['query'].count('productOfferV2'), 1); self.assertIn('\\"', json.loads(corpo)['query'])
+
+    def test_normaliza_url_no_host_da_shopee_e_comissao_em_percentual(self):
+        p = shopee_api.normalizar(self.NO, 1)
+        self.assertEqual((p['url'], p['preco'], p['vendas'], p['comissao_pct'], p['avaliacao']), ('https://shopee.com.br/product/123/456', 19.9, 1200, 7.0, 4.8))
+        self.assertIsNone(shopee_api.normalizar({**self.NO, 'itemId': 'abc'}, 1)); self.assertIsNone(shopee_api.normalizar({**self.NO, 'productName': 'x'}, 1))
+        self.assertIsNone(shopee_api.normalizar({**self.NO, 'imageUrl': 'http://x'}, 1)['imagem'])
+
+    def test_buscar_erro_da_api_nao_vaza_credencial(self):
+        post = lambda c, h: {'errors': [{'message': 'invalid signature app1 segredo-xyz'}]}
+        with self.assertRaises(shopee_api.ErroShopee) as e: shopee_api.buscar('app1', 'segredo-xyz', 'x', post=post)
+        self.assertNotIn('segredo-xyz', str(e.exception)); self.assertNotIn('app1', str(e.exception))
+
+    def test_rodar_grava_com_comissao_e_vendas_reais(self):
+        api = Falsa()
+        r = rodar_shopee_api(api, 'organizacao-casa', ['organizador'], lambda t, pg: shopee_api.buscar('a', 's', t, pg, post=lambda c, h: {'data': {'productOfferV2': {'nodes': [self.NO]}}}), paginas=1, dormir=lambda s: None)
+        self.assertEqual(r['gravados'], 1)
+        prod = next(c[1][0] for c in api.chamadas if c[0] == 'produto')
+        self.assertEqual((prod['marketplace'], prod['comissaoPct'], prod['vendas']), ('SHOPEE', 7.0, 1200)); self.assertGreater(prod['scoreDetalhe']['comissao'], 0)
+
+    def test_erro_da_api_fecha_a_coleta_como_erro(self):
+        api = Falsa()
+        def quebra(t, pg): raise shopee_api.ErroShopee('HTTP 401')
+        rodar_shopee_api(api, 'cozinha', ['panela'], quebra, dormir=lambda s: None); self.assertEqual(api.fim[0], 'ERRO')
 
 
 class Marketplaces(unittest.TestCase):

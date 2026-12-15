@@ -10,7 +10,7 @@ import re
 import sys
 import time
 
-from . import coletores, funil, marketplaces, pipeline, sugerir as sugestao
+from . import coletores, funil, marketplaces, pipeline, shopee_api, sugerir as sugestao
 from .cliente import ApiRadar, ErroApi
 from .nichos import NICHOS
 from ..tendencias.fontes import SourceError
@@ -124,6 +124,30 @@ def rodar_assistido(api, fonte, nicho_padrao, urls, obter, limite=60, classifica
     return {'run': run, 'lidos': len(brutos), 'gravados': gravados}
 
 
+def rodar_shopee_api(api, nicho, termos, buscar, classificar=None, paginas=2, pausa=2, dormir=time.sleep):
+    """Shopee pela API oficial de afiliados: mais vendidos por termo do nicho, com vendas e comissão reais no score."""
+    run = api.abrir_run('shopee_br', nicho)
+    achados = {}
+    try:
+        for termo in termos:
+            for pg in range(1, paginas + 1):
+                for p in buscar(termo, pg):
+                    achados.setdefault(p['url'], p)
+                dormir(pausa)
+    except shopee_api.ErroShopee as e:
+        api.fechar_run(run, 'ERRO', 0, str(e)); return {'run': run, 'erro': str(e)}
+    brutos = funil.sem_duplicados(list(achados.values()))
+    lumi = classificar([b['nome'] for b in brutos]) if classificar else [None] * len(brutos)
+    pares = [pipeline.montar_produto(b, nicho, marketplace='SHOPEE', fonte='shopee_br', lumi=l) for b, l in zip(brutos, lumi)]
+    _, ids = api.sinais(run, [s for _, s in pares]) if pares else (0, [])
+    gravados = 0
+    for corpo, _ in pares:
+        if corpo['score'] > 0 or 'motivo_zero' not in corpo['scoreDetalhe']:
+            api.produto(corpo); gravados += 1
+    api.fechar_run(run, 'OK', gravados)
+    return {'run': run, 'lidos': len(brutos), 'gravados': gravados}
+
+
 def sondar_fonte(api, fonte, obter):
     """Shopee e Mercado Livre bloqueiam navegador automatizado nas páginas públicas: registra o estado real no painel."""
     run = api.abrir_run(fonte)
@@ -150,7 +174,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('semear', help='cria os nichos semente')
     sub.add_parser('sugerir', help='sugere nichos específicos a partir dos produtos coletados')
-    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS)); r.add_argument('--lumi', action='store_true', help='usa o Lumi local (LUMI_API_TOKEN) para nicho e nota de vídeo'); r.add_argument('--profundo', action='store_true', help='Amazon: todos os departamentos, 2 páginas, novidades, em alta e subcategorias'); r.add_argument('--departamento', choices=sorted(marketplaces.DEPARTAMENTOS)); r.add_argument('--assistido', action='store_true', help='Shopee/Mercado Livre: usa o perfil em que você já entrou (janela visível)')
+    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS)); r.add_argument('--lumi', action='store_true', help='usa o Lumi local (LUMI_API_TOKEN) para nicho e nota de vídeo'); r.add_argument('--profundo', action='store_true', help='Amazon: todos os departamentos, 2 páginas, novidades, em alta e subcategorias'); r.add_argument('--departamento', choices=sorted(marketplaces.DEPARTAMENTOS)); r.add_argument('--api', action='store_true', help='Shopee: API oficial de afiliados (SHOPEE_APP_ID e SHOPEE_APP_SECRET no ambiente)'); r.add_argument('--assistido', action='store_true', help='Shopee/Mercado Livre: usa o perfil em que você já entrou (janela visível)')
     ab = sub.add_parser('abrir', help='abre a janela da fonte para você entrar na conta e resolver verificações'); ab.add_argument('--fonte', required=True, choices=sorted(marketplaces.ENTRADA))
     a = p.parse_args(argv)
     try:
@@ -175,6 +199,14 @@ def main(argv=None):
                 for slug in ([a.nicho] if a.nicho else list(marketplaces.CATEGORIAS_AMAZON)):
                     print(slug, rodar_amazon(api, slug, obter, classificar=funil.classificar if a.lumi else None)); time.sleep(6)   # ritmo lento: uma categoria a cada poucos segundos
             finally: fechar()
+        elif a.fonte == 'shopee_br' and a.api:
+            app, segredo = os.environ.get('SHOPEE_APP_ID', ''), os.environ.get('SHOPEE_APP_SECRET', '')
+            if not app or not segredo:
+                print('Faltam SHOPEE_APP_ID e SHOPEE_APP_SECRET no .env (portal de afiliados da Shopee, área de API).', file=sys.stderr); return 1
+            for slug in ([a.nicho] if a.nicho else list(NICHOS)):
+                r = rodar_shopee_api(api, slug, NICHOS[slug][1][:3], lambda t, pg: shopee_api.buscar(app, segredo, t, pg), classificar=funil.classificar if a.lumi else None)
+                print(slug, r, flush=True)
+                if 'erro' in r: break
         elif a.fonte in SONDAS and a.assistido:
             obter, fechar = marketplaces.abrir_navegador(perfil=a.fonte, js_cards=marketplaces.JS_ANCHORS)
             try:
