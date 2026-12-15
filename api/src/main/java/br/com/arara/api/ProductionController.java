@@ -180,8 +180,33 @@ class ProductionController {
         return Map.of("id",id,"sceneAttempts",0,"sceneStatus","NEEDS_SCENE");
     }
     /** Aviso de texto ao operador pelo Pombo, enfileirado na mesma transação (outbox). */
-    static void alert(JdbcTemplate db,String dedupe,UUID project,String text) {
-        db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_ALERT',?,jsonb_build_object('project_id',?::text,'text',?::text)) ON CONFLICT (dedupe_key) DO NOTHING",UUID.randomUUID(),dedupe,project,text);
+    static int alert(JdbcTemplate db,String dedupe,UUID project,String text) {
+        return db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_ALERT',?,jsonb_build_object('project_id',?::text,'text',?::text)) ON CONFLICT (dedupe_key) DO NOTHING",UUID.randomUUID(),dedupe,project,text);
+    }
+
+    /** Mensagens de progresso por pacote e versão (barra no WhatsApp): acima disso, ignora em silêncio. */
+    static final int PROGRESS_LIMIT=12;
+    static String progressKey(UUID id,int version,String stage,int band) {
+        return "progresso:"+id+":"+version+":"+stage+":"+band;
+    }
+    record Progress(@NotBlank @Pattern(regexp="[a-z_]{2,30}") String etapa,@Min(0) @Max(100) int pct,
+                    @Min(0) @Max(4) int faixa,@NotBlank @Size(max=400) String texto) {}
+    /** Progresso da cena (gateway) e da esteira (worker): vira NOTIFY_ALERT, uma vez por etapa e faixa, até
+     *  PROGRESS_LIMIT por versão. Só para pacote corrente com roteiro aprovado; nunca muda estado. */
+    @PostMapping("/production-packages/{id}/progress")
+    Map<String,Object> progress(@PathVariable UUID id,@Valid @RequestBody Progress request) {
+        var rows=db.queryForList("""
+            SELECT k.project_id,k.version FROM production_package k JOIN content_project p ON p.id=k.project_id
+            WHERE k.id=? AND p.version=k.version AND p.status='SCRIPT_APPROVED'
+              AND k.state IN ('AVAILABLE','IN_PRODUCTION')""",id);
+        if(rows.isEmpty()) return Map.of("enviado",false,"motivo","fora_de_producao");
+        var row=rows.getFirst();
+        int version=((Number)row.get("version")).intValue();
+        String prefix="progresso:"+id+":"+version+":";
+        Integer sent=db.queryForObject("SELECT count(*) FROM job WHERE kind='NOTIFY_ALERT' AND starts_with(dedupe_key,?)",Integer.class,prefix);
+        if(sent!=null && sent>=PROGRESS_LIMIT) return Map.of("enviado",false,"motivo","limite");
+        int n=alert(db,progressKey(id,version,request.etapa(),request.faixa()),(UUID)row.get("project_id"),request.texto());
+        return Map.of("enviado",n>0);
     }
 
     record Claim(@NotBlank @Size(max=200) String workerId,@Min(1) @Max(14400) int leaseSeconds) {}

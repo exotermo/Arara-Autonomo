@@ -28,6 +28,7 @@ import caminhos  # noqa: E402
 import legendas as m_legendas  # noqa: E402
 import montagem as m_montagem  # noqa: E402
 import pacote as m_pacote  # noqa: E402
+import progresso as m_progresso  # noqa: E402
 import verificar as m_verificar  # noqa: E402
 
 RAIZ = AQUI.parents[1]
@@ -80,9 +81,22 @@ class Execucao:
         Path(self.saida, "resultado.json").write_text(json.dumps(self.res, ensure_ascii=False, indent=1))
 
 
-def blender(cena, args_extra, env):
+def blender(cena, args_extra, env, ao_progredir=None, periodo=3.0):
+    """Roda a cena no Blender. ao_progredir() é chamada a cada `periodo` s enquanto ele roda (progresso do render)."""
+    import tempfile
     cmd = ["blender", "-b", "--factory-startup", "--python", str(cena), "--", *args_extra]
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=str(Path(cena).parent))
+    with tempfile.TemporaryFile("w+") as fo, tempfile.TemporaryFile("w+") as fe:
+        proc = subprocess.Popen(cmd, stdout=fo, stderr=fe, text=True, env=env, cwd=str(Path(cena).parent))
+        while True:
+            try:
+                proc.wait(timeout=periodo)
+                break
+            except subprocess.TimeoutExpired:
+                if ao_progredir:
+                    ao_progredir()
+        fo.seek(0)
+        fe.seek(0)
+        r = subprocess.CompletedProcess(cmd, proc.returncode, fo.read(), fe.read())
     erros = [ln for ln in (r.stdout + r.stderr).splitlines() if "Traceback" in ln or "Error" in ln and "OpenColorIO" not in ln]
     if r.returncode != 0 or any("Traceback" in e for e in erros):
         raise RuntimeError("Blender falhou:\n" + "\n".join((r.stdout + r.stderr).splitlines()[-40:]))
@@ -244,7 +258,11 @@ def main():
         blender(cena, extra + ["--no-render", "--blend", str(blend), "--telemetria", str(tel)], env)
         m_montagem.limpar_quadros(quadros)
         t = time.time()
-        blender(cena, extra + ["--out", str(quadros)], env)
+
+        def renderizados():
+            k = len(list(quadros.glob("*.png")))
+            m_progresso.gravar(saida, "render", k / max(1, total), f"quadro {k}/{total}")
+        blender(cena, extra + ["--out", str(quadros)], env, ao_progredir=renderizados)
         n_q = len(list(quadros.glob("*.png")))
         if n_q != total:
             raise RuntimeError(f"{n_q} quadros renderizados, esperado {total}")
@@ -298,6 +316,8 @@ def main():
            "montagem": e_montagem, "verificacao": e_verificacao}
     try:
         for e in escolhidas:
+            if not a.teste:
+                m_progresso.gravar(saida, e, 0.0)
             ex.etapa(e, fns[e])
         ex.res["status"] = "concluido" if "verificacao" in escolhidas else "parcial"
     except Exception:

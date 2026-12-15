@@ -117,3 +117,13 @@ Marco `marco-053-produto-em-uso`: os pontos fracos do v11 aprovado (14/12/2026).
   cada reação da biblioteca sem contato.
 - Modelo de cena testado com o pacote do v11: `--teste` aprovado e close conferido na folha.
 
+Marco `marco-054-progresso-whatsapp`: barra de progresso da produção no WhatsApp.
+- `POST /api/v1/production-packages/{id}/progress` (`etapa`, `pct`, `faixa`, `texto`) vira `NOTIFY_ALERT` com
+  dedupe `progresso:<pacote>:<versão>:<etapa>:<faixa>`, no máximo 12 por versão, só com o pacote em produção.
+- `esteira/progresso.py`: peso de cada etapa, barra `▓▓▓▓▓░░░░░ 66%` e `progresso.json` na saída. A esteira grava a
+  etapa atual e, no render, os quadros prontos; o worker lê a cada 1 s e repassa (render só em 25/50/75%).
+- O gateway avisa o início de cada tentativa da cena e o teste aprovado. Erro de rede no progresso nunca derruba a
+  produção.
+- `episode_lifecycle.py` confere as mensagens e a deduplicação. Os testes de integração voltaram a passar com o
+  formato v2 do roteiro (fixture antiga, de antes do marco 050) e o Lumi simulado como escritor e revisor.
+

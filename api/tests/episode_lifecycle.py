@@ -73,6 +73,10 @@ FAKE_ESTEIRA_COMPLETA = textwrap.dedent('''
         f = s / nome; f.write_bytes(dados)
         return {"caminho": str(f), "tipo": tipo, "bytes": len(dados), "sha256": hashlib.sha256(dados).hexdigest()}
     falhar = os.environ.get("FAKE_ESTEIRA_FALHA") == "1"
+    if not falhar:   # progresso do render (o worker lê progresso.json a cada 1 s e repassa à API)
+        import time
+        (s / "progresso.json").write_text(json.dumps({"etapa": "render", "fracao": 0.5, "detalhe": "quadro 50/100"}))
+        time.sleep(2.5)
     res = {"versao_contrato": "0.2", "pacote_id": pk["id"], "pacote_versao": pk["versao"],
            "status": "falhou" if falhar else "concluido", "etapas": [], "erros": [], "artefatos": {},
            "metadados": {"duracao_s": 15.7, "resolucao": [720, 1280]}}
@@ -146,7 +150,17 @@ def scenario_happy():
     view = S.api(route)[1]
     assert view['sceneStatus'] == 'READY' and view['sceneSha256'] == hashlib.sha256(cena.read_bytes()).hexdigest()
     assert G.ciclo(cliente(), args_gateway(), log.append) is None   # nada mais pendente
+    # Barra de progresso: o gateway avisa o início da cena e o teste aprovado (uma vez cada).
+    [inicio] = mensagem('Claude escrevendo a cena (tentativa 1)')
+    assert inicio['text'].startswith('🎬 ░░░░░░░░░░ 0%'), inicio['text']
+    mensagem('Cena aprovada no teste')
+    corpo = {'etapa': 'teste', 'pct': 30, 'faixa': 0, 'texto': 'repetido'}
+    assert cliente().progresso(kid, corpo) == {'enviado': False}
     produzir(kid)
+    [render] = mensagem('Render (quadro 50/100)')
+    assert '66%' in render['text'], render['text']
+    # Fora de produção (já produzido) não gera mensagem; o limite por versão existe.
+    assert cliente().progresso(kid, dict(corpo, etapa='montagem'))['enviado'] is False
     view = S.api(route)[1]
     assert view['state'] == 'PRODUCED' and view['projectStatus'] == 'WAITING_VIDEO_APPROVAL'
     assert view['previewSha256'] == hashlib.sha256(PREVIA).hexdigest() and view['videoApprovalStatus'] == 'PENDING'

@@ -431,3 +431,45 @@ class BracoDuroEFaixaDaLegenda(unittest.TestCase):
         prob, det = verificar.conferir_produto({"quadros": embaixo}, beats, pal, 0.0, 24)
         self.assertFalse(any("faixa da legenda" in x for x in prob))
         self.assertGreaterEqual(det["segundos_legivel"][0], 1.5)
+
+
+class Progresso(unittest.TestCase):
+    def test_barra_e_pesos(self):
+        import progresso as P
+        self.assertEqual(P.barra(0), "░" * 10)
+        self.assertEqual(P.barra(50), "▓" * 5 + "░" * 5)
+        self.assertEqual(P.pct("render", 0.5), 66)
+        self.assertEqual(P.pct("render", 2.0), 92)
+        self.assertEqual(P.faixa(0.26), 1)
+        t = P.texto("render", 0.5, "quadro 312/624", "Fios em greve")
+        self.assertIn("66%", t)
+        self.assertIn("Render (quadro 312/624)", t)
+        self.assertTrue(t.endswith("Fios em greve"))
+
+    def test_repassador_envia_uma_vez_por_faixa_e_ignora_etapas_rapidas(self):
+        import tempfile
+        import progresso as P
+        with tempfile.TemporaryDirectory() as d:
+            enviados = []
+            r = P.Repassador(d, enviados.append, "Ep")
+            self.assertIsNone(r.verificar())                       # sem arquivo
+            P.gravar(d, "trilha", 0.0)
+            self.assertIsNone(r.verificar())                       # etapa rápida não avisa
+            P.gravar(d, "narracao", 0.0)
+            r.verificar()
+            r.verificar()
+            for k in (0, 10, 160, 170, 330, 470, 624):
+                P.gravar(d, "render", k / 624, f"quadro {k}/624")
+                r.verificar()
+            self.assertEqual([(c["etapa"], c["faixa"]) for c in enviados],
+                             [("narracao", 0), ("render", 1), ("render", 2), ("render", 3)])
+
+    def test_api_fora_do_ar_nao_derruba(self):
+        import tempfile
+        import progresso as P
+
+        def quebra(_):
+            raise OSError("api fora")
+        with tempfile.TemporaryDirectory() as d:
+            P.gravar(d, "montagem", 0.0)
+            self.assertEqual(P.Repassador(d, quebra, log=lambda *_: None).verificar()["etapa"], "montagem")

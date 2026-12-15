@@ -31,6 +31,7 @@ RAIZ = AQUI.parents[1]
 sys.path.insert(0, str(AQUI.parent / "worker"))
 
 import worker as W  # noqa: E402  (Api, ErroApi, com_tentativas)
+import progresso as P  # noqa: E402  (esteira/progresso.py, no sys.path pelo worker)
 
 ESTEIRA = RAIZ / "producao-audiovisual/esteira/executar.py"
 MODELO = AQUI / "modelo_cena.py"
@@ -70,6 +71,16 @@ def detalhe(api, pid):
 
 def registrar_cena(api, pid, caminho, sha):
     return api._req("POST", f"/api/v1/production-packages/{pid}/scene", {"path": caminho, "sha256": sha})
+
+
+def avisar(api, pid, etapa, detalhe, pacote, log=print, faixa=0):
+    """Progresso no WhatsApp; nunca derruba a geração da cena. faixa separa as tentativas na deduplicação da API."""
+    try:
+        corpo = P.evento(etapa, 0.0, detalhe, W.titulo_curto(pacote))
+        corpo["faixa"] = min(4, faixa)
+        api.progresso(pid, corpo)
+    except Exception as e:  # noqa: BLE001
+        log(f"{pid}: progresso não enviado ({e})")
 
 
 def registrar_falha(api, pid, codigo, mensagem):
@@ -221,8 +232,10 @@ def processar(api, item, args, log=print):
                                 encoding="utf-8")
         else:
             anterior.unlink(missing_ok=True)
+        avisar(api, pid, "cena", f"tentativa {tentativa}", det["package"], log, faixa=tentativa - 1)
         chamar_claude(pasta, rel, trabalho, args.turnos, args.tempo_claude, tentativa, log)
         sha = conferir(pasta, rel, antes, trabalho)
+        avisar(api, pid, "teste", "", det["package"], log)
     except Falha as f:
         log(f"{pid}: falhou ({f.codigo}): {f.mensagem[:300]}")
         try:

@@ -32,6 +32,7 @@ AQUI = Path(__file__).resolve().parent
 PRODUCAO = AQUI.parent
 sys.path.insert(0, str(PRODUCAO / "esteira"))
 import caminhos  # noqa: E402
+import progresso as m_progresso  # noqa: E402
 
 RAIZ = caminhos.RAIZ
 EXECUTAR = PRODUCAO / "esteira" / "executar.py"
@@ -84,6 +85,10 @@ class Api:
 
     def renovar(self, pid, lease_id):
         return self._req("POST", f"/api/v1/production-packages/{pid}/heartbeat", {"leaseId": lease_id})
+
+    def progresso(self, pid, corpo):
+        """Barra de progresso no WhatsApp (a API deduplica e limita); curto: não pode segurar o render."""
+        return self._req("POST", f"/api/v1/production-packages/{pid}/progress", corpo, tempo_limite=5)
 
     def entregar(self, pid, lease_id, resultado, chave):
         return self._req("POST", f"/api/v1/production-packages/{pid}/result",
@@ -173,6 +178,13 @@ def preparar_pacote(pacote, pasta):
     return pasta / "pacote.json", Path(pk["saida"]["diretorio"])
 
 
+def titulo_curto(pacote):
+    """Título do episódio (ou o apelido) para as mensagens de progresso."""
+    r = pacote.get("roteiro") or {}
+    ap = r.get("apelido")
+    return str(r.get("titulo") or (ap.get("nome") if isinstance(ap, dict) else ap) or "")[:60]
+
+
 def resultado_falha(pid, versao, codigo, mensagem):
     agora = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return {"versao_contrato": "0.2", "pacote_id": pid, "pacote_versao": versao, "status": "falhou", "inicio": agora,
@@ -219,11 +231,14 @@ def processar(api, item, args, log=print):
     chave = f"result-{pid}-v{versao}-{lease_id}"
     log(f"{pid} v{versao}: reservado (lease {lease_id}); pasta {pasta}")
     pasta.mkdir(parents=True, exist_ok=True)
+    titulo = titulo_curto(pacote)
     batimento = Batimento(api, pid, lease_id, max(1.0, args.lease / 3), log)
     batimento.start()
     try:
         try:
             pacote_json, saida = preparar_pacote(pacote, pasta)
+            (saida / m_progresso.ARQUIVO).unlink(missing_ok=True)
+            repasse = m_progresso.Repassador(saida, lambda corpo: api.progresso(pid, corpo), titulo, log)
         except ValueError as e:
             resultado = resultado_falha(pid, versao, str(e).split(":")[0], str(e))
         else:
@@ -234,6 +249,7 @@ def processar(api, item, args, log=print):
                     proc = subprocess.Popen(cmd, stdout=lg, stderr=subprocess.STDOUT, cwd=str(RAIZ))
                     inicio = time.time()
                     while proc.poll() is None:
+                        repasse.verificar()
                         if batimento.perdido or time.time() - inicio > args.tempo_limite:
                             proc.kill()
                             proc.wait()

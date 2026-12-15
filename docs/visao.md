@@ -33,10 +33,8 @@ O Arara pesquisa tendências de compra, escolhe um produto afiliado e produz um 
 
 ## Ideias anotadas (ainda não planejadas)
 
-- **Progresso da produção no WhatsApp** (pedido do operador em 14/12/2026): mensagens curtas pelo Pombo
-  (`NOTIFY_ALERT`) enquanto o vídeo é feito. Exemplos: "cena em escrita pelo Claude (tentativa 1)", "teste da cena
-  aprovado", "render 40%", "verificação aprovada". Precisa de dedupe por etapa e de um limite de mensagens, para não
-  inundar o WhatsApp.
+- **Progresso da produção no WhatsApp**: feito no marco 054 (barra por etapa, render em quartos, até 12 mensagens
+  por versão).
 
 ## Quem faz o quê
 

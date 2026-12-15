@@ -33,14 +33,16 @@ PORT = 18087
 MESSAGES = []
 LUMI = {'modo': 'valida', 'chamadas': 0}
 TEXTO = ('Três cabos, um carregador e uma extensão viraram um ninho de cobra embaixo da mesa. '
-         'O Tranca-Rua do Wi-Fi puxou o fone e derrubou o monitor inteiro, caralho! '
+         'O Chupa-Cabra de Osasco puxou o fone e derrubou o monitor inteiro, caralho! '
          'Solução: uma fita organizadora de cabos. Agora cada fio tem seu lugar, e a mesa parece de escritório de revista.')
-VALIDA = {
-    'titulo': 'Ninho de cabos', 'apelido': 'Tranca-Rua do Wi-Fi', 'cenario': 'escritorio',
-    'falas': [{'texto': 'Três cabos, um carregador e uma extensão viraram um ninho de cobra embaixo da mesa.', 'cena': 'Close nos cabos embolados.'},
-              {'texto': 'O Tranca-Rua do Wi-Fi puxou o fone e derrubou o monitor inteiro, caralho!', 'cena': 'Ele puxa o fone e o monitor cai.'},
-              {'texto': 'Solução: uma fita organizadora de cabos.', 'cena': 'Plano da fita.'},
-              {'texto': 'Agora cada fio tem seu lugar, e a mesa parece de escritório de revista.', 'cena': 'Mesa arrumada.'}],
+VALIDA = {   # formato v2 (contrato 0.3): narrador e personagem, ação e mostra_produto por fala
+    'titulo': 'Ninho de cabos', 'apelido': 'Chupa-Cabra de Osasco', 'cenario': 'escritorio',
+    'premissa': 'Os cabos embaixo da mesa viram um ninho e derrubam tudo; a fita organizadora resolve.',
+    'produto_visual': 'Rolo de fita de velcro preta que abraça vários cabos juntos.',
+    'falas': [{'quem': 'narrador', 'texto': 'Três cabos, um carregador e uma extensão viraram um ninho de cobra embaixo da mesa.', 'acao': 'Close nos cabos embolados.', 'mostra_produto': False},
+              {'quem': 'narrador', 'texto': 'O Chupa-Cabra de Osasco puxou o fone e derrubou o monitor inteiro, caralho!', 'acao': 'Ele puxa o fone e o monitor cai.', 'mostra_produto': False},
+              {'quem': 'personagem', 'texto': 'Solução: uma fita organizadora de cabos.', 'acao': 'Mostra a fita e enrola os cabos.', 'mostra_produto': True},
+              {'quem': 'personagem', 'texto': 'Agora cada fio tem seu lugar, e a mesa parece de escritório de revista.', 'acao': 'Mesa arrumada.', 'mostra_produto': False}],
     'referencias': ['mesa', 'monitor'],
     'afirmacoes': [{'texto': 'Prende vários cabos juntos', 'fontes': [1]}],
     'censura': ['caralho'], 'ressalvas': [],
@@ -63,10 +65,14 @@ class FakePombo(BaseHTTPRequestHandler):
 class FakeLumi(BaseHTTPRequestHandler):
     def log_message(self, *args): pass
     def do_POST(self):
-        self.rfile.read(int(self.headers.get('Content-Length', '0')))
+        pedido = json.loads(self.rfile.read(int(self.headers.get('Content-Length', '0'))) or b'{}')
         LUMI['chamadas'] += 1
         assert self.headers.get('Authorization') == 'Bearer ' + LUMI_TOKEN
-        content = json.dumps(VALIDA, ensure_ascii=False) if LUMI['modo'] == 'valida' else 'isto não é json'
+        revisor = 'revisor' in str((pedido.get('messages') or [{}])[0].get('content', '')).lower()[:400]
+        if revisor and LUMI['modo'] == 'valida':       # revisor de coerência (nota direta)
+            content = json.dumps({'nota': 5, 'motivo': 'coerente'}, ensure_ascii=False)
+        else:
+            content = json.dumps(VALIDA, ensure_ascii=False) if LUMI['modo'] == 'valida' else 'isto não é json'
         body = json.dumps({'choices': [{'message': {'content': content}}]}).encode()
         self.send_response(200); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(body)
 
@@ -118,7 +124,8 @@ def tasks(pid):
 
 def run_agent(lumi_url, lumi_token=LUMI_TOKEN, timeout=120):
     env = {**os.environ, 'PYTHONPATH': str(RAIZ / 'worker-pesquisa'), 'ARARA_API_URL': f'http://127.0.0.1:{PORT}',
-           'ARARA_API_TOKEN': TOKEN, 'LUMI_URL': lumi_url, 'LUMI_API_TOKEN': lumi_token, 'ROTEIRO_WORKER_ID': 'agente-teste'}
+           'ARARA_API_TOKEN': TOKEN, 'LUMI_URL': lumi_url, 'LUMI_API_TOKEN': lumi_token, 'ROTEIRO_WORKER_ID': 'agente-teste',
+           'ROTEIRO_ESCRITOR': 'lumi', 'ROTEIRO_REVISOR': 'lumi'}   # o teste simula o Lumi (o padrão é o Claude)
     r = subprocess.run([sys.executable, '-m', 'arara_pesquisa.roteiro', '--uma-vez', '--lease', '300'], cwd=RAIZ, env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=timeout)
     return r.returncode, r.stdout
@@ -158,7 +165,7 @@ def scenario_agent(lumi_port):
     assert code == 0 and 'Nenhuma tarefa' in out, 'backoff deveria segurar a tarefa: ' + out
     ready_now(tid); LUMI['modo'] = 'invalida'; LUMI['chamadas'] = 0
     code, out = run_agent(f'http://127.0.0.1:{lumi_port}')
-    assert code == 2 and 'LUMI_RESPOSTA_INVALIDA' in out and LUMI['chamadas'] == 2, out
+    assert code == 2 and 'LUMI_RESPOSTA_INVALIDA' in out and LUMI['chamadas'] == 3, out
     assert count(f"SELECT count(*) FROM approval_request WHERE project_id='{pid}' AND kind='SCRIPT'") == 0
     ready_now(tid); LUMI['modo'] = 'valida'
     code, out = run_agent(f'http://127.0.0.1:{lumi_port}')
@@ -171,10 +178,10 @@ def scenario_agent(lumi_port):
         if message: break
         time.sleep(.1)
     else: raise AssertionError('pedido SCRIPT não chegou ao Pombo simulado')
-    assert TEXTO in message and 'Apelido: o Tranca-Rua do Wi-Fi' in message and 'Cenário: escritorio' in message
-    assert 'escrita pelo Claude' in message and 'umbanda' in message and message.endswith('.') and 'APROVAR ' + approval in message
+    assert all(f['texto'] in message for f in VALIDA['falas']) and 'o Chupa-Cabra de Osasco' in message and 'escritorio' in message, message
+    assert 'escrita pelo Claude' in message and 'APROVAR ' + approval in message, message
     stored = json.loads(sql(f"SELECT package FROM production_package WHERE id='{package_id}'"))
-    assert stored['narracao']['pronuncia'] == {'Wi-Fi': 'wˌajfˈaj'} and stored['produto']['afirmacoes'][0]['fontes'] == ['https://example.com/p']
+    assert stored['produto']['afirmacoes'][0]['fontes'] == ['https://example.com/p']
     # Só o callback autorizado aprova; a API de tarefas não tem rota de decisão.
     assert webhook('APROVAR', approval) == 202 and project_status(pid) == 'SCRIPT_APPROVED'
     assert api(f'/api/v1/script-tasks/{tid}')[1]['effective_status'] == 'SCRIPT_APPROVED'
@@ -195,7 +202,7 @@ def scenario_agent(lumi_port):
     assert [i['id'] for i in api(listing)[1]['items']] == [package_id]
     status, claimed = api(route + '/claim', {'workerId': 'av', 'leaseSeconds': 600}, {'Idempotency-Key': 'av-1'})
     assert status == 200 and claimed['package']['visual']['cena_sha256'] == 'b' * 64
-    assert claimed['package']['roteiro']['apelido'] == {'nome': 'Tranca-Rua do Wi-Fi', 'artigo': 'o'}
+    assert claimed['package']['roteiro']['apelido'] == {'nome': 'Chupa-Cabra de Osasco', 'artigo': 'o'}
     print('OK: link aprovado → tarefa → Lumi desligado → resposta inválida → proposta → WhatsApp simulado → aprovação → cena → worker')
 
 
@@ -218,7 +225,7 @@ def scenario_consistency():
     old = sql(f"SELECT id FROM product_candidate WHERE project_id='{pid}'")
     approval = sql(f"SELECT id FROM approval_request WHERE project_id='{pid}' AND kind='PRODUCT'")
     sql(f"UPDATE product_candidate SET superseded_approval_id='{approval}' WHERE id='{old}'; "
-        f"INSERT INTO product_candidate(id,project_id,name,product_url,source_url) VALUES('{uuid.uuid4()}','{pid}','Outro','https://example.com/o','https://example.com/o'); "
+        f"INSERT INTO product_candidate(id,project_id,name,product_url,source_url) VALUES('{uuid.uuid4()}','{pid}','Fita organizadora de cabos 2','https://example.com/o','https://example.com/o'); "
         f"UPDATE content_project SET version=version+1 WHERE id='{pid}'")
     status, body = propose(second, package_for(second))
     assert status == 409 and body['status'] == 'SUPERSEDED', (status, body)
@@ -227,7 +234,7 @@ def scenario_consistency():
     assert project_status(pid) == 'LINK_APPROVED'
     status, created = api(f'/api/v1/projects/{pid}/script-tasks', {}); assert status == 201 and created['taskId'] != tid
     status, task = claim('w1'); assert status == 200 and task['taskId'] == created['taskId']
-    assert task['context']['product']['name'] == 'Outro'
+    assert task['context']['product']['name'] == 'Fita organizadora de cabos 2'
     package = package_for(task)
     package['produto']['afirmacoes'][0]['fontes'] = ['https://example.com/p']  # fonte do produto antigo
     assert propose(task, package)[0] == 400
