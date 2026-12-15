@@ -41,7 +41,13 @@ class Acesso {
     /** Frentes que a conta contratou. Administrador e serviço têm todas. */
     java.util.List<String> frentesDe(Principal p) {
         if (p.isService() || p.isAdmin()) return java.util.List.of("VIDEO3D", "LINK", "RADAR");
-        var rows = db.queryForList("SELECT array_to_string(frentes,',') FROM app_user WHERE id=? AND disabled_at IS NULL", String.class, p.userId());
+        // Frentes da conta (definidas pelo administrador) somadas às dos planos comprados que ainda não venceram.
+        var rows = db.queryForList("""
+            SELECT string_agg(DISTINCT f, ',') FROM (
+              SELECT unnest(frentes) AS f FROM app_user WHERE id=? AND disabled_at IS NULL
+              UNION ALL
+              SELECT unnest(e.frentes) FROM entitlement e JOIN app_user u ON lower(u.email)=lower(e.email)
+              WHERE u.id=? AND u.disabled_at IS NULL AND e.expira_em>now()) t""", String.class, p.userId(), p.userId());
         if (rows.isEmpty() || rows.getFirst() == null || rows.getFirst().isBlank()) return java.util.List.of();
         return java.util.List.of(rows.getFirst().split(","));
     }
@@ -51,5 +57,28 @@ class Acesso {
     /** 403 com o nome da frente, para o painel explicar. */
     void exigirFrente(Principal p, String frente) {
         if (!temFrente(p, frente)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sua conta não inclui a frente " + NOME_FRENTE.get(frente));
+    }
+
+    /** Créditos de vídeo dos planos comprados (null para quem não depende de crédito: administrador e serviço). */
+    Integer creditosVideo(Principal p) {
+        if (p.isService() || p.isAdmin()) return null;
+        return db.queryForObject("""
+            SELECT coalesce(sum(e.creditos_restantes),0) FROM entitlement e JOIN app_user u ON lower(u.email)=lower(e.email)
+            WHERE u.id=? AND e.expira_em>now() AND 'VIDEO3D'=ANY(e.frentes)""", Integer.class, p.userId());
+    }
+
+    /**
+     * Criar um vídeo gasta 1 crédito de plano comprado. Quem tem a frente VIDEO3D concedida pelo administrador não gasta.
+     * Chamar dentro da transação que cria o projeto: se a criação falhar, o crédito volta.
+     */
+    void consumirCreditoDeVideo(Principal p) {
+        if (p.isService() || p.isAdmin()) return;
+        if (Boolean.TRUE.equals(db.queryForObject("SELECT 'VIDEO3D'=ANY(frentes) FROM app_user WHERE id=?", Boolean.class, p.userId()))) return;
+        int n = db.update("""
+            UPDATE entitlement SET creditos_restantes=creditos_restantes-1 WHERE id=(
+              SELECT e.id FROM entitlement e JOIN app_user u ON lower(u.email)=lower(e.email)
+              WHERE u.id=? AND e.expira_em>now() AND e.creditos_restantes>0 AND 'VIDEO3D'=ANY(e.frentes)
+              ORDER BY e.expira_em LIMIT 1 FOR UPDATE)""", p.userId());
+        if (n != 1) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sem créditos de vídeo. Compre um novo vídeo para continuar");
     }
 }

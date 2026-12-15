@@ -8,6 +8,7 @@ const CHAVE = 'arara_pedido'
 export function Comprar() {
   const [planos, setPlanos] = useState<PlanoPublico[] | null>(null)
   const [disponivel, setDisponivel] = useState(true)
+  const [vagas, setVagas] = useState<{ restantes: number; dia: number } | null>(null)
   const [plano, setPlano] = useState('')
   const [email, setEmail] = useState('')
   const [aceite, setAceite] = useState(false)
@@ -17,7 +18,7 @@ export function Comprar() {
   const [copiado, setCopiado] = useState(false)
 
   useEffect(() => {
-    api.planosPublicos().then((r) => { setPlanos(r.items); setDisponivel(r.pagamentoDisponivel); setPlano((p) => p || r.items[0]?.code || '') }).catch((e: Error) => setErro(e.message))
+    api.planosPublicos().then((r) => { setPlanos(r.items); setDisponivel(r.pagamentoDisponivel); setVagas({ restantes: r.vagasRestantes, dia: r.vagasDia }); setPlano((p) => p || r.items[0]?.code || '') }).catch((e: Error) => setErro(e.message))
     const guardado = sessionStorage.getItem(CHAVE)
     if (guardado) api.statusPedido(guardado).then(setPedido).catch(() => sessionStorage.removeItem(CHAVE))
   }, [])
@@ -44,6 +45,7 @@ export function Comprar() {
       {!pedido && (
         <form onSubmit={gerar} className="bloco">
           <h2>Escolha o plano</h2>
+          {vagas && <p className={vagas.restantes === 0 ? 'erro' : 'nota'} role="status">{vagas.restantes === 0 ? 'As vagas de hoje acabaram. Você pode entrar na lista de espera e voltar amanhã.' : `Vagas hoje: ${vagas.restantes} de ${vagas.dia}`}</p>}
           {!planos && !erro && <p className="nota">Carregando…</p>}
           <div className="planos" role="radiogroup" aria-label="Planos">
             {(planos ?? []).map((p) => (
@@ -59,7 +61,7 @@ export function Comprar() {
           <label className="aceite"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /> Li e aceito os termos, a política de privacidade e a política de reembolso.</label>
           {!disponivel && <p className="erro" role="alert">O pagamento ainda não está disponível. Volte em breve.</p>}
           {erro && <p className="erro" role="alert">{erro}</p>}
-          <button className="botao primario" type="submit" disabled={ocupado || !disponivel || !aceite || !plano}>{ocupado ? 'Gerando…' : 'Gerar Pix'}</button>
+          <button className="botao primario" type="submit" disabled={ocupado || !disponivel || !aceite || !plano}>{ocupado ? 'Gerando…' : vagas?.restantes === 0 ? 'Entrar na lista de espera' : 'Gerar Pix'}</button>
           <p className="nota">Depois do pagamento você recebe um convite para criar a sua conta, com senha e verificação em duas etapas.</p>
         </form>
       )}
@@ -76,12 +78,13 @@ export function Comprar() {
       {pedido?.status === 'PAGO' && (
         <div className="bloco" role="status">
           <h2>Pagamento confirmado</h2>
-          <p>Obrigado! O convite para criar a sua conta chega no e-mail informado. Guarde esta página até receber.</p>
+          <p>Obrigado! Enviamos para o e-mail informado o convite para criar a sua conta (ou o aviso de que o plano já está na sua conta). Se não chegar em alguns minutos, olhe o spam.</p>
         </div>
       )}
       {(pedido?.status === 'CANCELADO' || pedido?.status === 'ESGOTADO' || pedido?.status === 'REEMBOLSADO') && (
         <div className="bloco" role="status">
-          <h2>{pedido.status === 'REEMBOLSADO' ? 'Pedido reembolsado' : pedido.status === 'ESGOTADO' ? 'Vagas esgotadas hoje' : 'Pix expirado ou cancelado'}</h2>
+          <h2>{pedido.status === 'REEMBOLSADO' ? 'Pedido reembolsado' : pedido.status === 'ESGOTADO' ? 'Você está na lista de espera' : 'Pix expirado ou cancelado'}</h2>
+          {pedido.status === 'ESGOTADO' && <p>As vagas de hoje acabaram e nada foi cobrado. Guardamos o seu e-mail: volte amanhã para garantir a sua.</p>}
           <button className="botao primario" onClick={novo}>Fazer um novo pedido</button>
         </div>
       )}

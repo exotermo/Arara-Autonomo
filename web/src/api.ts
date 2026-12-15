@@ -86,7 +86,7 @@ async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE' | 'P
   return dados as T
 }
 
-export interface Usuario { id: string; email: string; nome: string; role: 'ADMIN' | 'USER'; quotaBytes: number; recuperacaoRestantes: number; criadoEm?: string; frentes: Frente[] }
+export interface Usuario { id: string; email: string; nome: string; role: 'ADMIN' | 'USER'; quotaBytes: number; recuperacaoRestantes: number; criadoEm?: string; frentes: Frente[]; creditosVideo?: number | null }
 export type Frente = 'VIDEO3D' | 'LINK' | 'RADAR'
 export const NOME_FRENTE: Record<Frente, string> = { VIDEO3D: 'Roteiro → Vídeo 3D', LINK: 'Vídeo + link + postagem', RADAR: 'Radar de produtos' }
 export interface ContaAdmin { id: string; email: string; nome: string; role: 'ADMIN' | 'USER'; criadoEm: string; desativadoEm: string | null; frentes: Frente[] }
@@ -113,8 +113,12 @@ export interface RadarColeta { fonte: string; status: 'RODANDO' | 'OK' | 'PARCIA
 export interface PlanoPublico { code: string; nome: string; descricao: string; precoCentavos: number; unidade: 'VIDEO' | 'MES'; frentes: string }
 export interface PedidoPublico { status: 'PENDENTE' | 'PAGO' | 'CANCELADO' | 'REEMBOLSADO' | 'ESGOTADO'; plano: string; valorCentavos: number; expiraEm: string | null; copiaECola?: string; qrCodeBase64?: string | null; token?: string }
 
+export interface PedidoAdmin { id: string; email: string; plano: string; status: PedidoPublico['status']; valorCentavos: number; criadoEm: string; pagoEm: string | null; convitePendente: string | null }
 export const api = {
-  planosPublicos: () => pedir<{ pagamentoDisponivel: boolean; items: PlanoPublico[] }>('/api/v1/public/planos'),
+  pedidosAdmin: () => pedir<{ vagasDia: number; vagasOcupadas: number; emailAtivo: boolean; items: PedidoAdmin[] }>('/api/v1/dashboard/admin/orders'),
+  reembolsar: (id: string) => pedir<{ id: string; status: string }>(`/api/v1/dashboard/admin/orders/${id}/refund`, {}),
+  novoConvitePedido: (id: string) => pedir<{ contaExistente: boolean; link?: string }>(`/api/v1/dashboard/admin/orders/${id}/invite`, {}),
+  planosPublicos: () => pedir<{ pagamentoDisponivel: boolean; vagasRestantes: number; vagasDia: number; items: PlanoPublico[] }>('/api/v1/public/planos'),
   criarPedido: (email: string, plano: string, aceiteTermos: boolean) => pedir<PedidoPublico>('/api/v1/public/pedidos', { email, plano, aceiteTermos }),
   statusPedido: (token: string) => pedir<PedidoPublico>(`/api/v1/public/pedidos/${encodeURIComponent(token)}`),
   uso: (mes?: string) => pedir<Uso>(`/api/v1/me/uso${mes ? `?mes=${mes}` : ''}`),

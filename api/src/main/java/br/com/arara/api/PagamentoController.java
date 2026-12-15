@@ -31,7 +31,7 @@ class PagamentoController {
 
     @GetMapping("/planos")
     Map<String, Object> planos() {
-        return Map.of("pagamentoDisponivel", mp.configurado(), "items", db.queryForList("""
+        return Map.of("pagamentoDisponivel", mp.configurado(), "vagasRestantes", pagamentos.vagasRestantes(), "vagasDia", pagamentos.vagasDia(), "items", db.queryForList("""
             SELECT code,nome,descricao,preco_centavos AS "precoCentavos",unidade,
                    array_to_string(frentes,',') AS frentes FROM plan WHERE ativo ORDER BY ordem"""));
     }
@@ -53,8 +53,11 @@ class PagamentoController {
         UUID id = UUID.randomUUID(), idem = UUID.randomUUID();
         String token = Sessoes.novoToken();
         long centavos = ((Number) plano.getFirst().get("preco_centavos")).longValue();
-        db.update("INSERT INTO purchase_order(id,token_hash,plan_code,email,valor_centavos,idem_key,aceite_termos_em,ip) VALUES(?,?,?,?,?,?,now(),?)",
-            id, Sessoes.sha256(token), in.plano(), email, centavos, idem, Autenticacao.ip(req));
+        if (!pagamentos.reservar(id, Sessoes.sha256(token), in.plano(), email, centavos, idem, Autenticacao.ip(req))) {   // acabaram as vagas de hoje: fica na lista de espera
+            var r = new LinkedHashMap<String, Object>(visao(id));
+            r.put("token", token); r.put("vagasRestantes", 0);
+            return r;
+        }
         JsonNode pg;
         try { pg = mp.criarPix(id, idem, centavos, email, (String) plano.getFirst().get("nome"), 30); }
         catch (RuntimeException e) { db.update("UPDATE purchase_order SET status='CANCELADO' WHERE id=?", id); throw e; }

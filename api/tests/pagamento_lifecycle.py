@@ -2,7 +2,7 @@
 
 Na raiz do repositório: python3 api/tests/pagamento_lifecycle.py   (Docker, Java 21 e portas 18092 e 18099 livres)
 """
-import hashlib, hmac, json, sys, threading, uuid
+import email as emaillib, hashlib, hmac, json, re, socketserver, sys, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -15,7 +15,9 @@ A.PORT = 18092
 A.BASE = f'http://127.0.0.1:{A.PORT}'
 MP_PORT = 18099
 TOKEN_MP, SEGREDO = 'TESTE-TOKEN-MP', 'segredo-teste-webhook'
-A.EXTRA_ENV = {'ARARA_MP_ACCESS_TOKEN': TOKEN_MP, 'ARARA_MP_BASE_URL': f'http://127.0.0.1:{MP_PORT}',
+SMTP_PORT = 18098
+A.EXTRA_ENV = {'ARARA_SMTP_HOST': '127.0.0.1', 'ARARA_SMTP_PORT': str(SMTP_PORT), 'ARARA_SMTP_FROM': 'Arara <nao-responda@exemplo.test>', 'ARARA_SMTP_TLS': 'false',
+               'ARARA_EMAIL_POLL_MS': '1000', 'ARARA_VAGAS_DIA': '5', 'ARARA_MP_ACCESS_TOKEN': TOKEN_MP, 'ARARA_MP_BASE_URL': f'http://127.0.0.1:{MP_PORT}',
                'ARARA_MP_WEBHOOK_SECRET': SEGREDO, 'ARARA_PUBLIC_URL': 'https://exemplo.test'}
 http, sql = A.http, A.sql
 
@@ -63,6 +65,39 @@ class MP(BaseHTTPRequestHandler):
         self._enviar(404, {'code': 2000})
 
 
+BRIEF = {'produto': 'Organizador de cabos', 'uso': 'prender os cabos atrás da mesa do escritório', 'ideia': 'os cabos fazem greve', 'tom': 'caotico',
+         'formato': '9:16', 'duracao': 30, 'preset': 'padrao'}
+emails = []
+
+
+class SMTP(socketserver.StreamRequestHandler):
+    def handle(self):
+        w = lambda t: self.wfile.write((t + '\r\n').encode())
+        w('220 fake'); para = None
+        while True:
+            linha = self.rfile.readline().decode(errors='replace').rstrip('\r\n')
+            if not linha: break
+            u = linha.upper()
+            if u.startswith('RCPT'): para = linha.split('<')[1].split('>')[0]; w('250 ok')
+            elif u == 'DATA':
+                w('354 go'); buf = []
+                while True:
+                    ln = self.rfile.readline().decode(errors='replace')
+                    if ln == '.\r\n': break
+                    buf.append(ln)
+                m = emaillib.message_from_string(''.join(buf))
+                emails.append({'to': para, 'assunto': str(emaillib.header.make_header(emaillib.header.decode_header(m['Subject']))), 'texto': m.get_payload(decode=True).decode('utf-8')}); w('250 ok')
+            elif u.startswith('QUIT'): w('221 bye'); break
+            else: w('250 ok')
+
+
+def esperar(cond, seg=20):
+    for _ in range(seg * 5):
+        if cond(): return True
+        time.sleep(.2)
+    return False
+
+
 def assinar(data_id, req_id='req-1', ts='1704908010', segredo=SEGREDO):
     manifesto = f'id:{data_id.lower()};request-id:{req_id};ts:{ts};'
     return f'ts={ts},v1=' + hmac.new(segredo.encode(), manifesto.encode(), hashlib.sha256).hexdigest(), req_id
@@ -70,8 +105,10 @@ def assinar(data_id, req_id='req-1', ts='1704908010', segredo=SEGREDO):
 
 def cenario():
     srv = ThreadingHTTPServer(('127.0.0.1', MP_PORT), MP); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    smtp = socketserver.ThreadingTCPServer(('127.0.0.1', SMTP_PORT), SMTP); threading.Thread(target=smtp.serve_forever, daemon=True).start()
     try: corpo()
-    finally: srv.shutdown()
+    finally: srv.shutdown(); smtp.shutdown()
 
 
 def corpo():
@@ -120,6 +157,33 @@ def corpo():
     reset(); http(f'/api/v1/public/pedidos/{token}')
     assert sql(f"select pago_em from purchase_order where id='{oid}'") == pago_em, 'PAGO acontece uma vez'
     assert 'copiaECola' not in http(f'/api/v1/public/pedidos/{token}')[1], 'depois de pago não mostra mais o Pix'
+    # pago libera o plano (30 dias, 1 crédito de vídeo) e manda o convite por e-mail; o texto sai do banco depois do envio
+    assert sql(f"select creditos_restantes||'/'||array_to_string(frentes,',') from entitlement where order_id='{oid}'") == '1/VIDEO3D,LINK,RADAR'
+    assert esperar(lambda: len(emails) == 1), 'convite não saiu pelo SMTP'
+    msg = emails[0]; assert msg['to'] == 'cliente@exemplo.com' and msg['assunto'] == 'Crie sua conta no Arara', msg
+    codigo = re.search(r'https://exemplo\.test/#/convite/([A-Za-z0-9_-]+)', msg['texto']).group(1)
+    assert esperar(lambda: sql(f"select status||coalesce(link,'-')||corpo from email_outbox where order_id='{oid}'") == 'ENVIADO-[enviado]'), 'texto e link apagados depois do envio'
+    assert sql(f"select count(*) from user_invite where code_hash<>'{codigo}' and order_id='{oid}'") == '1' and sql(f"select expires_at>now()+interval '6 days' from user_invite where order_id='{oid}'") == 't'
+    # o comprador cria a conta pelo convite e já entra com o que comprou (sem frentes fixas: só o plano)
+    st, c, _ = http(f'/api/v1/auth/convite/{codigo}/senha', {'nome': 'Cliente', 'senha': A.SENHA}); assert st == 200, (st, c)
+    st, c, h = http(f'/api/v1/auth/convite/{codigo}/ativar', {'codigo': A.codigo_totp(c['segredo'])}); assert st == 200, (st, c)
+    cliente = A.cookie_de(h)[0]; assert cliente
+    assert sql("select frentes from app_user where email='cliente@exemplo.com'") == '{}'
+    eu = http('/api/v1/me', cookie=cliente)[1]; assert sorted(eu['frentes']) == ['LINK', 'RADAR', 'VIDEO3D'] and eu['creditosVideo'] == 1, eu
+    st, pj, _ = http('/api/v1/dashboard/projects', BRIEF, cookie=cliente); assert st == 201 and pj['origin'] == 'AFILIADO', (st, pj)
+    assert http('/api/v1/me', cookie=cliente)[1]['creditosVideo'] == 0
+    st, e, _ = http('/api/v1/dashboard/projects', BRIEF, cookie=cliente); assert st == 403, (st, e)
+    assert sql("select count(*) from content_project where owner_id=(select id from app_user where email='cliente@exemplo.com')") == '1', 'sem crédito não cria projeto'
+    assert http('/api/v1/dashboard/radar/products', cookie=cliente)[0] == 200, 'o plano de vídeo + produto inclui a busca'
+    sql(f"update entitlement set expira_em=now()-interval '1 minute' where order_id='{oid}'")
+    assert http('/api/v1/me', cookie=cliente)[1]['frentes'] == [] and http('/api/v1/dashboard/radar/products', cookie=cliente)[0] == 403, 'plano vencido fecha o acesso'
+    sql(f"update entitlement set expira_em=now()+interval '30 days' where order_id='{oid}'")
+    # administração: convite novo para pedido pago (conta já existe: só aviso)
+    assert http(f'/api/v1/dashboard/admin/orders/{oid}/invite', {}, cookie=comum)[0] == 403
+    st, inv, _ = http(f'/api/v1/dashboard/admin/orders/{oid}/invite', {}, cookie=admin); assert st == 200 and inv['contaExistente'] is True, (st, inv)
+    assert esperar(lambda: len(emails) == 2) and emails[1]['assunto'] == 'Seu plano do Arara está ativo'
+    st, lista, _ = http('/api/v1/dashboard/admin/orders', cookie=admin); assert lista['vagasDia'] == 5 and lista['vagasOcupadas'] == 1 and lista['emailAtivo'] is True, lista
+
     # assinatura: registrada como sinal, válida ou não; nunca confirma sozinha
     sig, rid = assinar(pid)
     assert http(f'/api/v1/public/mercadopago/webhook?data.id={pid}', {}, headers={'x-signature': sig, 'x-request-id': rid})[0] == 200
@@ -143,6 +207,20 @@ def corpo():
     # limite de pedidos em aberto por e-mail
     for i in range(3): assert http('/api/v1/public/pedidos', {**pedido, 'email': 'abusa@exemplo.com'})[0] == 201
     assert http('/api/v1/public/pedidos', {**pedido, 'email': 'abusa@exemplo.com'})[0] == 429
+    # vagas do dia: 5 pedidos (pagos ou Pix em aberto); o resto vai para a lista de espera
+    sql("update purchase_order set status='CANCELADO' where status='PENDENTE'"); sql("update purchase_order set ip='203.0.113.1'")
+    assert http('/api/v1/public/planos')[1]['vagasRestantes'] == 5
+    status = []
+    def comprar(i):
+        status.append(http('/api/v1/public/pedidos', {**pedido, 'email': f'fila{i}@exemplo.com'})[1]['status'])
+    ts = [threading.Thread(target=comprar, args=(i,)) for i in range(8)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert sorted(status) == ['ESGOTADO'] * 3 + ['PENDENTE'] * 5, status
+    assert http('/api/v1/public/planos')[1]['vagasRestantes'] == 0
+    st, e, _ = http('/api/v1/public/pedidos', {**pedido, 'email': 'tarde@exemplo.com'}); assert st == 201 and e['status'] == 'ESGOTADO' and 'copiaECola' not in e, e
+    assert sql("select count(*) from purchase_order where status='ESGOTADO'") == '4', 'lista de espera guardada'
+    sql("update purchase_order set status='CANCELADO' where email='fila0@exemplo.com' or email='fila1@exemplo.com'")
+    assert http('/api/v1/public/planos')[1]['vagasRestantes'] >= 1, 'Pix cancelado libera a vaga'
     # pedidos têm rota pública, mas o resto da API continua fechado sem sessão
     assert http('/api/v1/admin/invites', {'email': 'a@b.co'}, cookie=None)[0] == 401
     print('OK: planos públicos, Pix com valor e referência, confirmação só pela consulta na fonte, uma vez, reembolso do admin e limites')

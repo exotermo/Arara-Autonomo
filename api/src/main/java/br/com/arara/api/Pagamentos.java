@@ -1,8 +1,12 @@
 package br.com.arara.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.util.UUID;
 
@@ -11,7 +15,37 @@ import java.util.UUID;
 class Pagamentos {
     private final JdbcTemplate db;
     private final MercadoPago mp;
-    Pagamentos(JdbcTemplate db, MercadoPago mp) { this.db = db; this.mp = mp; }
+    private final int vagasDia;
+    private final String urlPublica;
+    private final TransactionTemplate tx;
+    Pagamentos(JdbcTemplate db, MercadoPago mp, PlatformTransactionManager tm, @Value("${ARARA_VAGAS_DIA:5}") int vagasDia, @Value("${ARARA_PUBLIC_URL:}") String urlPublica) {
+        this.db = db; this.mp = mp; this.tx = new TransactionTemplate(tm); this.vagasDia = Math.max(0, vagasDia); this.urlPublica = urlPublica.replaceAll("/+$", "");
+    }
+
+    static final String DIA = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
+
+    /** Vagas já ocupadas hoje (fuso de São Paulo): pedidos pagos hoje e Pix em aberto, que seguram a vaga enquanto valem. */
+    int vagasOcupadas() {
+        return db.queryForObject("""
+            SELECT (SELECT count(*) FROM purchase_order WHERE status='PAGO' AND (pago_em AT TIME ZONE 'America/Sao_Paulo')::date=""" + DIA + """
+            ) + (SELECT count(*) FROM purchase_order WHERE status='PENDENTE' AND created_at>now()-interval '35 minutes')""", Integer.class);
+    }
+    int vagasDia() { return vagasDia; }
+    int vagasRestantes() { return Math.max(0, vagasDia - vagasOcupadas()); }
+
+    /**
+     * Cria o pedido ocupando uma vaga do dia, ou como ESGOTADO (lista de espera) se acabaram. A contagem e a inserção ficam sob um
+     * bloqueio da transação, para duas compras ao mesmo tempo não passarem do limite.
+     * @return true se reservou a vaga (PENDENTE); false se esgotou
+     */
+    @Transactional
+    boolean reservar(UUID id, String tokenHash, String plano, String email, long centavos, UUID idem, String ip) {
+        db.queryForObject("SELECT pg_advisory_xact_lock(8301)", Object.class);
+        boolean tem = vagasOcupadas() < vagasDia;
+        db.update("INSERT INTO purchase_order(id,token_hash,plan_code,email,status,valor_centavos,idem_key,aceite_termos_em,ip) VALUES(?,?,?,?,?,?,?,now(),?)",
+            id, tokenHash, plano, email, tem ? "PENDENTE" : "ESGOTADO", centavos, idem, ip);
+        return tem;
+    }
 
     /**
      * Consulta o pagamento do pedido e aplica o resultado. Idempotente: PAGO só acontece uma vez (UPDATE condicionado ao estado),
@@ -33,12 +67,49 @@ class Pagamentos {
         switch (status) {
             case "approved" -> {
                 if (!valor) return false;   // valor divergente nunca libera acesso
-                return db.update("UPDATE purchase_order SET status='PAGO',pago_em=now() WHERE id=? AND status='PENDENTE'", pedido) == 1;
+                // Marcar como pago e liberar o acesso são uma coisa só: se a liberação falhar, o pedido continua pendente e a próxima conferência repete.
+                return Boolean.TRUE.equals(tx.execute(st -> {
+                    boolean marcou = db.update("UPDATE purchase_order SET status='PAGO',pago_em=now() WHERE id=? AND status='PENDENTE'", pedido) == 1;
+                    if (marcou) aoPagar(pedido);
+                    return marcou;
+                }));
             }
             case "cancelled", "rejected" -> db.update("UPDATE purchase_order SET status='CANCELADO' WHERE id=? AND status='PENDENTE'", pedido);
             case "refunded", "charged_back" -> db.update("UPDATE purchase_order SET status='REEMBOLSADO',reembolsado_em=now() WHERE id=? AND status IN ('PAGO','PENDENTE')", pedido);
             default -> { }
         }
         return false;
+    }
+
+    /** Pedido pago: libera o plano por 30 dias e avisa por e-mail (convite se ainda não há conta com esse e-mail). Só roda uma vez por pedido. */
+    @Transactional
+    void aoPagar(UUID pedido) {
+        var o = db.queryForMap("""
+            SELECT o.email,p.nome,p.frentes,p.unidade,p.code FROM purchase_order o JOIN plan p ON p.code=o.plan_code WHERE o.id=?""", pedido);
+        String email = (String) o.get("email");
+        db.update("""
+            INSERT INTO entitlement(id,order_id,email,plan_code,frentes,creditos_restantes,expira_em)
+            SELECT ?,o.id,o.email,p.code,p.frentes,CASE WHEN p.unidade='VIDEO' THEN 1 ELSE 0 END,now()+interval '30 days'
+            FROM purchase_order o JOIN plan p ON p.code=o.plan_code WHERE o.id=? ON CONFLICT (order_id) DO NOTHING""", UUID.randomUUID(), pedido);
+        boolean temConta = Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app_user WHERE lower(email)=? AND disabled_at IS NULL)", Boolean.class, email));
+        enviarAcesso(pedido, email, (String) o.get("nome"), temConta);
+    }
+
+    /** Enfileira o e-mail de acesso. Conta nova: convite de uso único (7 dias); conta existente: aviso de que o plano já está lá. */
+    @Transactional
+    String enviarAcesso(UUID pedido, String email, String plano, boolean temConta) {
+        if (temConta) {
+            String painel = urlPublica.isEmpty() ? "o painel do Arara" : urlPublica;
+            db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo) VALUES(?,?,?,?)", pedido, email, "Seu plano do Arara está ativo",
+                "Pagamento confirmado. O plano \"" + plano + "\" já está na sua conta (vale por 30 dias). Entre em " + painel + ".");
+            return null;
+        }
+        String codigo = Sessoes.novoToken();
+        db.update("INSERT INTO user_invite(code_hash,email,role,frentes,expires_at,order_id) VALUES(?,?,'USER','{}',now()+interval '7 days',?)", Sessoes.sha256(codigo), email, pedido);
+        String link = (urlPublica.isEmpty() ? "" : urlPublica + "/") + "#/convite/" + codigo;
+        db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo,link) VALUES(?,?,?,?,?)", pedido, email, "Crie sua conta no Arara",
+            "Pagamento confirmado: " + plano + ".\n\nCrie sua conta pelo link abaixo (vale 7 dias e só funciona uma vez). Você vai escolher uma senha e cadastrar a verificação em duas etapas:\n\n" + link
+            + "\n\nSe não foi você, ignore esta mensagem.", link);
+        return link;
     }
 }

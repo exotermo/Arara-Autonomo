@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, NOME_FRENTE, type ContaAdmin, type Frente, type SessaoInfo, type Uso, type Usuario } from '../api'
+import { api, NOME_FRENTE, type ContaAdmin, type PedidoAdmin, type Frente, type SessaoInfo, type Uso, type Usuario } from '../api'
 import { BarraCota } from './Arquivos'
 import { quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
@@ -8,7 +8,7 @@ const GB = 1024 ** 3
 export const formatarBytes = (n: number) => n >= GB ? `${(n / GB).toFixed(n % GB ? 1 : 0)} GB` : `${Math.round(n / 1024 ** 2)} MB`
 
 export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) {
-  const [aba, setAba] = useState<'conta' | 'uso' | 'contas'>('conta')
+  const [aba, setAba] = useState<'conta' | 'uso' | 'contas' | 'pedidos'>('conta')
   const [rodada, setRodada] = useState(0)
   const { dados: sessoes } = useSondagem(api.sessoes, 15000, [rodada])
   return (
@@ -26,9 +26,11 @@ export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => voi
         <button role="tab" aria-selected={aba === 'conta'} className={`chip ${aba === 'conta' ? 'ativo' : ''}`} onClick={() => setAba('conta')}>Perfil e segurança</button>
         <button role="tab" aria-selected={aba === 'uso'} className={`chip ${aba === 'uso' ? 'ativo' : ''}`} onClick={() => setAba('uso')}>Uso e custos</button>
         {usuario.role === 'ADMIN' && <button role="tab" aria-selected={aba === 'contas'} className={`chip ${aba === 'contas' ? 'ativo' : ''}`} onClick={() => setAba('contas')}>Usuários e frentes</button>}
+        {usuario.role === 'ADMIN' && <button role="tab" aria-selected={aba === 'pedidos'} className={`chip ${aba === 'pedidos' ? 'ativo' : ''}`} onClick={() => setAba('pedidos')}>Pedidos</button>}
       </div>
       {aba === 'uso' && <UsoECustos />}
       {aba === 'contas' && <UsuariosEFrentes />}
+      {aba === 'pedidos' && <Pedidos />}
       {aba === 'conta' && <><div className="blocos-2">
         <div className="bloco">
           <h2>Perfil</h2>
@@ -36,6 +38,7 @@ export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => voi
             <dt>Nome</dt><dd>{usuario.nome}</dd>
             <dt>E-mail</dt><dd>{usuario.email}</dd>
             <dt>Papel</dt><dd>{usuario.role === 'ADMIN' ? 'Administrador' : 'Usuário'}</dd>
+            {usuario.creditosVideo != null && <><dt>Créditos de vídeo</dt><dd>{usuario.creditosVideo}</dd></>}
             <dt>Frentes</dt><dd>{usuario.frentes.length ? usuario.frentes.map((f) => NOME_FRENTE[f]).join(' · ') : 'Nenhuma contratada'}</dd>
             <dt>Armazenamento</dt><dd>{formatarBytes(usuario.quotaBytes)} de cota</dd>
           </dl>
@@ -238,6 +241,37 @@ function UsuariosEFrentes() {
         <button className="botao primario" type="submit">Gerar convite</button>
         {convite && <p className="nota">Envie este link (vale 48 h, uso único): <code>{convite}</code></p>}
       </form>
+    </div>
+  )
+}
+
+const ROTULO_PEDIDO: Record<string, string> = { PENDENTE: 'Aguardando Pix', PAGO: 'Pago', CANCELADO: 'Cancelado', REEMBOLSADO: 'Reembolsado', ESGOTADO: 'Lista de espera' }
+
+function Pedidos() {
+  const [rodada, setRodada] = useState(0)
+  const { dados, erro } = useSondagem(api.pedidosAdmin, 15000, [rodada])
+  const [problema, setProblema] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const acao = (f: () => Promise<string | void>) => { setProblema(null); setAviso(null); f().then((m) => { if (m) setAviso(m); setRodada((r) => r + 1) }).catch((e: Error) => setProblema(e.message)) }
+  const reembolsar = (p: PedidoAdmin) => { if (confirm(`Reembolsar ${BRL(p.valorCentavos / 100)} para ${p.email}? O valor volta pelo mesmo meio de pagamento.`)) acao(() => api.reembolsar(p.id).then(() => 'Reembolso feito.')) }
+  const convidar = (p: PedidoAdmin) => acao(() => api.novoConvitePedido(p.id).then((r) => r.contaExistente ? 'A conta já existe: enviei o aviso de plano ativo.' : `Novo convite criado${dados?.emailAtivo ? ' e enviado por e-mail' : ''}: ${r.link}`))
+  return (
+    <div className="bloco">
+      <h2>Pedidos</h2>
+      {dados && <p className="nota">Hoje: <b>{dados.vagasOcupadas}</b> de {dados.vagasDia} vagas ocupadas (pagos e Pix em aberto). E-mail de convite: {dados.emailAtivo ? 'ativo' : 'sem SMTP configurado: copie o convite abaixo e envie você mesmo'}.</p>}
+      {(erro || problema) && <p className="erro" role="alert">{problema ?? erro}</p>}
+      {aviso && <p className="aviso-ok" role="status">{aviso}</p>}
+      <ul className="aprovacoes">
+        {(dados?.items ?? []).map((p) => (
+          <li key={p.id}>
+            <div><strong>{p.plano}</strong> · {BRL(p.valorCentavos / 100)} <span className="selo">{ROTULO_PEDIDO[p.status] ?? p.status}</span>
+              <p className="nota">{p.email} · {quando(p.pagoEm ?? p.criadoEm)}</p>
+              {p.convitePendente && <p className="nota">Convite ainda não enviado: <code>{p.convitePendente}</code></p>}</div>
+            {p.status === 'PAGO' && <div><button className="botao pequeno" onClick={() => convidar(p)}>Novo convite</button> <button className="botao pequeno" onClick={() => reembolsar(p)}>Reembolsar</button></div>}
+          </li>
+        ))}
+      </ul>
+      {dados && dados.items.length === 0 && <p className="nota">Nenhum pedido ainda.</p>}
     </div>
   )
 }

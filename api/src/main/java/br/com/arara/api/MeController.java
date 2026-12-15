@@ -28,6 +28,7 @@ class MeController {
         var r = db.queryForMap("SELECT id,email,nome,role,quota_bytes AS \"quotaBytes\",cardinality(recovery_hashes) AS \"recuperacaoRestantes\",created_at AS \"criadoEm\" FROM app_user WHERE id=?", p.exigirUsuario());
         var m = new java.util.LinkedHashMap<String, Object>(r);
         m.put("frentes", acesso.frentesDe(p));
+        m.put("creditosVideo", acesso.creditosVideo(p));
         return m;
     }
 
