@@ -19,13 +19,16 @@ class MeController {
     private final JdbcTemplate db;
     private final Sessoes sessoes;
     private final Autenticacao auth;
+    private final Acesso acesso;
 
-    MeController(JdbcTemplate db, Sessoes sessoes, Autenticacao auth) { this.db = db; this.sessoes = sessoes; this.auth = auth; }
+    MeController(JdbcTemplate db, Sessoes sessoes, Autenticacao auth, Acesso acesso) { this.db = db; this.sessoes = sessoes; this.auth = auth; this.acesso = acesso; }
 
     @GetMapping
     Map<String, Object> eu(@RequestAttribute(Principal.ATRIBUTO) Principal p) {
         var r = db.queryForMap("SELECT id,email,nome,role,quota_bytes AS \"quotaBytes\",cardinality(recovery_hashes) AS \"recuperacaoRestantes\",created_at AS \"criadoEm\" FROM app_user WHERE id=?", p.exigirUsuario());
-        return r;
+        var m = new java.util.LinkedHashMap<String, Object>(r);
+        m.put("frentes", acesso.frentesDe(p));
+        return m;
     }
 
     record Troca(@NotBlank @Size(max = 200) String atual, @NotBlank @Size(max = 200) String nova, @NotBlank @Size(max = 20) String codigo) {}

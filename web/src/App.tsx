@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
-import { api, EVENTO_SEM_SESSAO, type Usuario } from './api'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { api, EVENTO_SEM_SESSAO, NOME_FRENTE, type Frente, type Usuario } from './api'
+import { Vazio } from './componentes/Basicos'
 import { frenteDa, useRota, type Rota } from './rota'
 import { Inicio } from './paginas/Inicio'
 import { Estudio } from './paginas/Estudio'
@@ -15,17 +16,22 @@ import { Login } from './paginas/Login'
 import { Convite } from './paginas/Convite'
 import { Icone, type NomeIcone } from './componentes/Icones'
 
-const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) => boolean; frente?: string; grupo: string }[] = [
+const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) => boolean; frente?: string; grupo: string; contrato?: Frente }[] = [
   { href: '#/', rotulo: 'Início', icone: 'inicio', ativa: (r) => r.pagina === 'inicio', grupo: '' },
-  { href: '#/estudio', rotulo: 'Roteiro → Vídeo 3D', icone: 'roteiro', frente: 'roteiro', grupo: 'Frentes',
+  { href: '#/estudio', rotulo: 'Roteiro → Vídeo 3D', icone: 'roteiro', frente: 'roteiro', grupo: 'Frentes', contrato: 'VIDEO3D',
     ativa: (r) => ['estudio', 'novo', 'projeto'].includes(r.pagina) },
-  { href: '#/link', rotulo: 'Vídeo + link + postagem', icone: 'link', frente: 'link', grupo: 'Frentes', ativa: (r) => r.pagina === 'link' },
-  { href: '#/radar', rotulo: 'Radar de produtos', icone: 'radar', frente: 'radar', grupo: 'Frentes', ativa: (r) => r.pagina === 'radar' },
+  { href: '#/link', rotulo: 'Vídeo + link + postagem', icone: 'link', frente: 'link', grupo: 'Frentes', contrato: 'LINK', ativa: (r) => r.pagina === 'link' },
+  { href: '#/radar', rotulo: 'Radar de produtos', icone: 'radar', frente: 'radar', grupo: 'Frentes', contrato: 'RADAR', ativa: (r) => r.pagina === 'radar' },
   { href: '#/presets', rotulo: 'Presets', icone: 'presets', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'presets' },
   { href: '#/arquivos', rotulo: 'Arquivos', icone: 'pasta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'arquivos' },
   { href: '#/integracoes', rotulo: 'Integrações', icone: 'conta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'integracoes' },
   { href: '#/conta', rotulo: 'Minha conta', icone: 'usuario', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'conta' },
 ]
+
+function Contratada({ u, f, children }: { u: Usuario; f: Frente; children: ReactNode }) {
+  if (u.frentes.includes(f)) return <>{children}</>
+  return <section><Vazio icone="usuario" titulo={`Sua conta não inclui “${NOME_FRENTE[f]}”`} texto="Essa frente não está contratada para o seu acesso. Peça ao administrador para liberar." /></section>
+}
 
 type Sessao = { fase: 'carregando' } | { fase: 'anonimo' } | { fase: 'logado'; usuario: Usuario }
 
@@ -65,6 +71,7 @@ export function App() {
                 {cabeca && <p className="nav-grupo">{cabeca}</p>}
                 <a href={n.href} data-frente={n.frente} className={n.ativa(rota) ? 'ativo' : ''} aria-current={n.ativa(rota) ? 'page' : undefined}>
                   <span className="nav-ico"><Icone nome={n.icone} /></span>{n.rotulo}
+                  {n.contrato && !sessao.usuario.frentes.includes(n.contrato) && <small className="nav-trava">não contratada</small>}
                 </a>
               </div>
             )
@@ -78,11 +85,11 @@ export function App() {
       </aside>
       <main id="conteudo" tabIndex={-1}>
         {rota.pagina === 'inicio' && <Inicio />}
-        {rota.pagina === 'estudio' && <Estudio />}
-        {rota.pagina === 'novo' && <NovoVideo />}
+        {rota.pagina === 'estudio' && <Contratada u={sessao.usuario} f="VIDEO3D"><Estudio /></Contratada>}
+        {rota.pagina === 'novo' && <Contratada u={sessao.usuario} f="VIDEO3D"><NovoVideo /></Contratada>}
         {rota.pagina === 'projeto' && <Projeto id={rota.id} />}
-        {rota.pagina === 'link' && <Link />}
-        {rota.pagina === 'radar' && <Radar />}
+        {rota.pagina === 'link' && <Contratada u={sessao.usuario} f="LINK"><Link /></Contratada>}
+        {rota.pagina === 'radar' && <Contratada u={sessao.usuario} f="RADAR"><Radar /></Contratada>}
         {rota.pagina === 'presets' && <Presets />}
         {rota.pagina === 'arquivos' && <Arquivos />}
         {rota.pagina === 'integracoes' && <Integracoes />}

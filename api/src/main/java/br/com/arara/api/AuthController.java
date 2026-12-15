@@ -118,7 +118,7 @@ class AuthController {
     Map<String, Object> ativar(@PathVariable @Size(max = 100) String codigo, @Valid @RequestBody Ativar in, HttpServletRequest req, HttpServletResponse res) {
         auth.exigirCsrf(req);
         var rows = db.queryForList("""
-            SELECT email,role,pending_nome,pending_password_hash,pending_totp_enc FROM user_invite
+            SELECT email,role,array_to_string(frentes,',') AS frentes,pending_nome,pending_password_hash,pending_totp_enc FROM user_invite
             WHERE code_hash=? AND used_at IS NULL AND expires_at>now() FOR UPDATE""", Sessoes.sha256(codigo));
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Convite inválido ou expirado");
         var c = rows.getFirst();
@@ -132,8 +132,8 @@ class AuthController {
         String role = (String) c.get("role");
         boolean primeiroAdmin = "ADMIN".equals(role) && db.queryForObject("SELECT count(*) FROM app_user WHERE role='ADMIN'", Integer.class) == 0;
         try {
-            db.update("INSERT INTO app_user(id,email,nome,role,password_hash,totp_secret_enc,totp_last_step) VALUES(?,?,?,?,?,?,?)",
-                user, Autenticacao.normalizarEmail(email), c.get("pending_nome"), role, c.get("pending_password_hash"), c.get("pending_totp_enc"), passo);
+            db.update("INSERT INTO app_user(id,email,nome,role,password_hash,totp_secret_enc,totp_last_step,frentes) VALUES(?,?,?,?,?,?,?,string_to_array(?,','))",
+                user, Autenticacao.normalizarEmail(email), c.get("pending_nome"), role, c.get("pending_password_hash"), c.get("pending_totp_enc"), passo, c.get("frentes"));
         } catch (org.springframework.dao.DuplicateKeyException e) { throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe uma conta com esse e-mail"); }
         db.update("UPDATE user_invite SET used_at=now(),pending_password_hash=NULL,pending_totp_enc=NULL WHERE code_hash=?", Sessoes.sha256(codigo));
         // O primeiro administrador herda os projetos que existiam antes das contas (todos eram do operador).

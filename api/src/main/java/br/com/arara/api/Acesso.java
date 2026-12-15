@@ -34,4 +34,22 @@ class Acesso {
     }
 
     Object[] parametroDono(Principal p) { return p.isService() ? new Object[0] : new Object[]{p.userId()}; }
+
+    static final java.util.Set<String> FRENTES = java.util.Set.of("VIDEO3D", "LINK", "RADAR");
+    static final java.util.Map<String, String> NOME_FRENTE = java.util.Map.of("VIDEO3D", "Roteiro → Vídeo 3D", "LINK", "Vídeo + link + postagem", "RADAR", "Radar de produtos");
+
+    /** Frentes que a conta contratou. Administrador e serviço têm todas. */
+    java.util.List<String> frentesDe(Principal p) {
+        if (p.isService() || p.isAdmin()) return java.util.List.of("VIDEO3D", "LINK", "RADAR");
+        var rows = db.queryForList("SELECT array_to_string(frentes,',') FROM app_user WHERE id=? AND disabled_at IS NULL", String.class, p.userId());
+        if (rows.isEmpty() || rows.getFirst() == null || rows.getFirst().isBlank()) return java.util.List.of();
+        return java.util.List.of(rows.getFirst().split(","));
+    }
+
+    boolean temFrente(Principal p, String frente) { return frentesDe(p).contains(frente); }
+
+    /** 403 com o nome da frente, para o painel explicar. */
+    void exigirFrente(Principal p, String frente) {
+        if (!temFrente(p, frente)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sua conta não inclui a frente " + NOME_FRENTE.get(frente));
+    }
 }

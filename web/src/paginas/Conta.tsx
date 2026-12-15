@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type SessaoInfo, type Uso, type Usuario } from '../api'
+import { api, NOME_FRENTE, type ContaAdmin, type Frente, type SessaoInfo, type Uso, type Usuario } from '../api'
 import { BarraCota } from './Arquivos'
 import { quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
@@ -8,7 +8,7 @@ const GB = 1024 ** 3
 export const formatarBytes = (n: number) => n >= GB ? `${(n / GB).toFixed(n % GB ? 1 : 0)} GB` : `${Math.round(n / 1024 ** 2)} MB`
 
 export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) {
-  const [aba, setAba] = useState<'conta' | 'uso'>('conta')
+  const [aba, setAba] = useState<'conta' | 'uso' | 'contas'>('conta')
   const [rodada, setRodada] = useState(0)
   const { dados: sessoes } = useSondagem(api.sessoes, 15000, [rodada])
   return (
@@ -25,8 +25,10 @@ export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => voi
       <div className="chips" role="tablist" aria-label="Seções da conta">
         <button role="tab" aria-selected={aba === 'conta'} className={`chip ${aba === 'conta' ? 'ativo' : ''}`} onClick={() => setAba('conta')}>Perfil e segurança</button>
         <button role="tab" aria-selected={aba === 'uso'} className={`chip ${aba === 'uso' ? 'ativo' : ''}`} onClick={() => setAba('uso')}>Uso e custos</button>
+        {usuario.role === 'ADMIN' && <button role="tab" aria-selected={aba === 'contas'} className={`chip ${aba === 'contas' ? 'ativo' : ''}`} onClick={() => setAba('contas')}>Usuários e frentes</button>}
       </div>
       {aba === 'uso' && <UsoECustos />}
+      {aba === 'contas' && <UsuariosEFrentes />}
       {aba === 'conta' && <><div className="blocos-2">
         <div className="bloco">
           <h2>Perfil</h2>
@@ -34,6 +36,7 @@ export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => voi
             <dt>Nome</dt><dd>{usuario.nome}</dd>
             <dt>E-mail</dt><dd>{usuario.email}</dd>
             <dt>Papel</dt><dd>{usuario.role === 'ADMIN' ? 'Administrador' : 'Usuário'}</dd>
+            <dt>Frentes</dt><dd>{usuario.frentes.length ? usuario.frentes.map((f) => NOME_FRENTE[f]).join(' · ') : 'Nenhuma contratada'}</dd>
             <dt>Armazenamento</dt><dd>{formatarBytes(usuario.quotaBytes)} de cota</dd>
           </dl>
         </div>
@@ -183,5 +186,58 @@ function Recuperacao({ restantes }: { restantes: number }) {
         </>
       )}
     </form>
+  )
+}
+
+const FRENTES: Frente[] = ['VIDEO3D', 'LINK', 'RADAR']
+
+function UsuariosEFrentes() {
+  const [rodada, setRodada] = useState(0)
+  const { dados, erro } = useSondagem(api.contas, 30000, [rodada])
+  const [problema, setProblema] = useState<string | null>(null)
+  const [email, setEmail] = useState('')
+  const [novas, setNovas] = useState<Frente[]>(['VIDEO3D'])
+  const [convite, setConvite] = useState<string | null>(null)
+  const alternar = (c: ContaAdmin, f: Frente) => {
+    const prox = c.frentes.includes(f) ? c.frentes.filter((x) => x !== f) : [...c.frentes, f]
+    api.definirFrentes(c.id, prox).then(() => { setProblema(null); setRodada((r) => r + 1) }).catch((e: Error) => setProblema(e.message))
+  }
+  const convidar = (e: React.FormEvent) => {
+    e.preventDefault(); setConvite(null)
+    api.convidar(email.trim(), novas).then((r) => { setProblema(null); setEmail(''); setConvite(`${location.origin}/${r.caminho}`) }).catch((x: Error) => setProblema(x.message))
+  }
+  return (
+    <div className="blocos-2">
+      <div className="bloco">
+        <h2>Contas e frentes</h2>
+        <p className="nota">Cada frente tem uma finalidade: vídeo 3D a partir de roteiro, vídeo com link de afiliado e postagem, e o Radar de produtos. A mudança vale na próxima ação do usuário.</p>
+        {(erro || problema) && <p className="erro" role="alert">{problema ?? erro}</p>}
+        <ul className="aprovacoes">
+          {(dados ?? []).map((c) => (
+            <li key={c.id}>
+              <div><strong>{c.nome}</strong> <span className="nota">{c.email} · {c.role === 'ADMIN' ? 'Administrador (todas as frentes)' : 'Usuário'}</span></div>
+              <div className="chips" role="group" aria-label={`Frentes de ${c.nome}`}>
+                {FRENTES.map((f) => (
+                  <label key={f} className="chip">
+                    <input type="checkbox" checked={c.frentes.includes(f)} disabled={c.role === 'ADMIN'} onChange={() => alternar(c, f)} /> {NOME_FRENTE[f]}
+                  </label>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <form className="bloco" onSubmit={convidar}>
+        <h2>Convidar usuário</h2>
+        <label>E-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} /></label>
+        <div className="chips" role="group" aria-label="Frentes do convite">
+          {FRENTES.map((f) => (
+            <label key={f} className="chip"><input type="checkbox" checked={novas.includes(f)} onChange={() => setNovas((n) => n.includes(f) ? n.filter((x) => x !== f) : [...n, f])} /> {NOME_FRENTE[f]}</label>
+          ))}
+        </div>
+        <button className="botao primario" type="submit">Gerar convite</button>
+        {convite && <p className="nota">Envie este link (vale 48 h, uso único): <code>{convite}</code></p>}
+      </form>
+    </div>
   )
 }

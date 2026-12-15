@@ -21,7 +21,9 @@ class RadarController {
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final RadarLimpeza limpeza;
-    RadarController(JdbcTemplate db, ObjectMapper json, RadarLimpeza limpeza) { this.db = db; this.json = json; this.limpeza = limpeza; }
+    private final Acesso acesso;
+    RadarController(JdbcTemplate db, ObjectMapper json, RadarLimpeza limpeza, Acesso acesso) { this.db = db; this.json = json; this.limpeza = limpeza; this.acesso = acesso; }
+    private void radar(Principal p) { acesso.exigirFrente(p, "RADAR"); }
 
     private static final String JSON_OBJ_MAX = "Objeto JSON grande demais";
 
@@ -149,6 +151,7 @@ class RadarController {
 
     @GetMapping("/api/v1/dashboard/radar/niches")
     Map<String, Object> nichos(@RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        radar(who);
         return Map.of("items", limpar(db.queryForList("""
             SELECT n.id,n.slug,n.nome,n.origem,n.ativo,n.score,n.motivos,
               EXISTS(SELECT 1 FROM radar_follow f WHERE f.niche_id=n.id AND f.user_id=?) AS seguindo,
@@ -159,6 +162,7 @@ class RadarController {
 
     @GetMapping("/api/v1/dashboard/radar/suggestions")
     Map<String, Object> sugestoes(@RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        radar(who);
         return Map.of("items", limpar(db.queryForList("""
             SELECT n.id,n.slug,n.nome,n.score,n.motivos,(SELECT count(*) FROM radar_product p WHERE p.subnicho_id=n.id) AS produtos
             FROM radar_niche n WHERE n.origem='SUGERIDO' AND NOT EXISTS(SELECT 1 FROM radar_follow f WHERE f.niche_id=n.id AND f.user_id=?)
@@ -173,6 +177,7 @@ class RadarController {
                                  @RequestParam(required = false) @Size(min = 2, max = 60) String q,
                                  @RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset,
                                  @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        radar(who);
         if (limit < 1 || limit > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit entre 1 e 200");
         if (offset < 0 || offset > 100_000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "offset inválido");
         String busca = q == null ? null : "%" + q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
@@ -197,7 +202,8 @@ class RadarController {
     }
 
     @GetMapping("/api/v1/dashboard/radar/runs")
-    Map<String, Object> runs() {
+    Map<String, Object> runs(@RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        radar(who);
         return Map.of("items", db.queryForList("""
             SELECT DISTINCT ON (r.fonte) r.fonte,r.status,r.itens,r.erro,r.iniciado_em AS "iniciadoEm",r.terminou_em AS "terminouEm",n.slug AS nicho
             FROM radar_run r LEFT JOIN radar_niche n ON n.id=r.nicho_id ORDER BY r.fonte,r.iniciado_em DESC"""));
@@ -212,6 +218,7 @@ class RadarController {
     /** Decisão do próprio usuário sobre um produto. NOVO desfaz a decisão. */
     @PostMapping("/api/v1/dashboard/radar/products/{id}/decisao") @Transactional
     Map<String, Object> decidir(@PathVariable UUID id, @Valid @RequestBody DecisaoIn in, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        radar(who);
         UUID user = who.exigirUsuario();
         if ("VIROU_VIDEO".equals(in.status()) != (in.projetoId() != null))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "VIROU_VIDEO exige projetoId (e só ele)");
@@ -231,6 +238,7 @@ class RadarController {
     /** Acompanhar um nicho (por usuário). Devolve quantos produtos ele tem, para o painel mostrar o efeito. */
     @PostMapping("/api/v1/dashboard/radar/niches/{id}/seguir") @Transactional
     Map<String, Object> seguir(@PathVariable UUID id, @Valid @RequestBody SeguirIn in, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        radar(who);
         UUID user = who.exigirUsuario();
         var rows = db.queryForList("SELECT slug,nome,origem FROM radar_niche WHERE id=?", id);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);

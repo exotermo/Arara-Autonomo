@@ -51,8 +51,11 @@ class DashboardController {
 
     @PostMapping("/projects") @ResponseStatus(HttpStatus.CREATED) @Transactional
     Map<String,Object> create(@Valid @RequestBody Brief b,@RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        acesso.exigirFrente(who,"VIDEO3D");
+        // Vídeo com link de afiliado é a Frente 2; sem ela, o vídeo é de cliente (só 3D).
+        String origin=b.origin()==null ? (acesso.temFrente(who,"LINK") ? "AFILIADO" : "CLIENTE") : b.origin();
+        if("AFILIADO".equals(origin)) acesso.exigirFrente(who,"LINK");
         UUID id=UUID.randomUUID();
-        String origin=b.origin()==null ? "AFILIADO" : b.origin();
         var brief=json.createObjectNode();
         brief.put("produto",b.produto().strip()); brief.put("uso",b.uso().strip()); brief.put("ideia",b.ideia().strip());
         if(b.apelido()!=null && !b.apelido().isBlank()) brief.put("apelido",b.apelido().strip());

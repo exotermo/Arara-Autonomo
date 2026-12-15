@@ -209,3 +209,10 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - Botão **Aprovar** no cartão (qualquer usuário); abas Para avaliar, Aprovados (aprovados + com vídeo) e Descartados são do próprio usuário. O serviço não decide.
 - Limpeza dos 30 dias preserva produtos aprovados por alguém, nichos acompanhados e subnichos com produtos.
 - Teste: `api/tests/radar_lifecycle.py` ampliado (decisão e seguir isolados por usuário, 403 sem sessão/CSRF, 404, subnicho).
+
+## Marco 081 — Frentes por usuário (permissões)
+
+- V22: `app_user.frentes` (`VIDEO3D`, `LINK`, `RADAR`; contas existentes mantêm tudo) e `user_invite.frentes` (convite sem frentes = só `VIDEO3D`). Administrador e token de serviço têm todas.
+- `Acesso.exigirFrente` (403 com o nome da frente): Radar inteiro (`RADAR`), criar vídeo (`VIDEO3D`) e vídeo com link de afiliado (`LINK`; sem ela o padrão de `origin` vira `CLIENTE`). A consulta é feita a cada chamada, então a mudança vale sem novo login.
+- Painel do administrador: `GET /dashboard/admin/users`, `PUT /dashboard/admin/users/{id}/frentes`, `POST /dashboard/admin/invites` (só USER; convite de administrador continua só pelo token de serviço). Aba "Usuários e frentes" em Minha conta; menu marca "não contratada" e a página explica.
+- `/me` devolve `frentes`. Teste: `api/tests/permissoes_lifecycle.py`. Sem cobrança ainda: só controle de acesso.

@@ -49,6 +49,7 @@ def cenario():
     # usuários: lê, mas não escreve; só admin decide
     admin = sessao('admin@exemplo.com', 'ADMIN')
     comum = sessao('comum@exemplo.com', 'USER')
+    sql("update app_user set frentes='{RADAR,VIDEO3D}' where email='comum@exemplo.com'")   # convite padrão só traz o vídeo 3D
     for c in (admin, comum):
         assert http('/api/v1/radar/products', prod, cookie=c, method='PUT')[0] == 403, 'sessão não grava no Radar'
         assert http('/api/v1/radar/niches', {'slug': 'x-y', 'nome': 'Xy', 'origem': 'MANUAL'}, cookie=c, method='PUT')[0] == 403

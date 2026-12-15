@@ -67,7 +67,7 @@ export class ErroApi extends Error {
 /** Avisa o App que a sessão acabou (401 fora das rotas de login). */
 export const EVENTO_SEM_SESSAO = 'arara:sem-sessao'
 
-async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE'): Promise<T> {
+async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE' | 'PUT'): Promise<T> {
   const r = await fetch(caminho, {
     method: metodo ?? (corpo === undefined ? 'GET' : 'POST'),
     // X-Arara: a API só aceita pedidos que mudam estado vindos desta página (defesa contra CSRF).
@@ -86,7 +86,10 @@ async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE'): Pr
   return dados as T
 }
 
-export interface Usuario { id: string; email: string; nome: string; role: 'ADMIN' | 'USER'; quotaBytes: number; recuperacaoRestantes: number; criadoEm?: string }
+export interface Usuario { id: string; email: string; nome: string; role: 'ADMIN' | 'USER'; quotaBytes: number; recuperacaoRestantes: number; criadoEm?: string; frentes: Frente[] }
+export type Frente = 'VIDEO3D' | 'LINK' | 'RADAR'
+export const NOME_FRENTE: Record<Frente, string> = { VIDEO3D: 'Roteiro → Vídeo 3D', LINK: 'Vídeo + link + postagem', RADAR: 'Radar de produtos' }
+export interface ContaAdmin { id: string; email: string; nome: string; role: 'ADMIN' | 'USER'; criadoEm: string; desativadoEm: string | null; frentes: Frente[] }
 export interface SessaoInfo { id: string; criadaEm: string; ultimoUso: string; ip: string | null; agent: string | null; atual: boolean }
 
 export interface UsoTipo { kind: 'CLAUDE' | 'GPU' | 'API_CHAMADA'; eventos: number; quantidade: number; unidade: string; custoUsd: number }
@@ -132,6 +135,9 @@ export const api = {
   previa: (pacote: string) => `/api/v1/dashboard/packages/${pacote}/preview`,
 
   // ---- conta e login ----
+  contas: () => pedir<{ items: ContaAdmin[] }>('/api/v1/dashboard/admin/users').then((d) => d.items),
+  definirFrentes: (id: string, frentes: Frente[]) => pedir<{ id: string; frentes: Frente[] }>(`/api/v1/dashboard/admin/users/${id}/frentes`, { frentes }, 'PUT'),
+  convidar: (email: string, frentes: Frente[]) => pedir<{ caminho: string; email: string; frentes: Frente[] }>('/api/v1/dashboard/admin/invites', { email, role: 'USER', frentes }),
   eu: () => pedir<Usuario>('/api/v1/me'),
   login: (email: string, senha: string) => pedir<{ etapa: 'totp'; mfaToken: string }>('/api/v1/auth/login', { email, senha }),
   totp: (mfaToken: string, codigo: string) => pedir<{ nome: string; email: string; role: string; recuperacaoRestantes: number }>('/api/v1/auth/totp', { mfaToken, codigo }),
