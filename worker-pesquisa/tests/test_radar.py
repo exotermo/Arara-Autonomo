@@ -2,8 +2,8 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-from arara_pesquisa.radar import sugerir, avaliar_funil, coletores, funil, feed_shopee, marketplaces, nichos, pipeline, score, shopee_api
-from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, rodar_amazon_profundo, rodar_assistido, rodar_feed_shopee, rodar_ml_api, rodar_shopee_api, semear, sondar_fonte
+from arara_pesquisa.radar import sugerir, avaliar_funil, coletores, funil, feed_shopee, marketplaces, ml_afiliados, nichos, pipeline, score, shopee_api
+from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, rodar_amazon_profundo, rodar_assistido, rodar_feed_shopee, rodar_importar_ml, rodar_ml_api, rodar_shopee_api, semear, sondar_fonte
 from arara_pesquisa.radar.ml_api import ClienteML, ErroML
 from arara_pesquisa.radar.cliente import ApiRadar, ErroApi
 
@@ -292,6 +292,31 @@ class FeedShopee(unittest.TestCase):
         api = Falsa()
         def quebra(u): raise OSError('https://affiliate.shopee.com.br/api/v1/datafeed/download?id=SEGREDO')
         r = rodar_feed_shopee(api, ['https://x'], quebra); self.assertEqual(api.fim[0], 'ERRO'); self.assertNotIn('SEGREDO', json.dumps(r) + str(api.fim))
+
+
+PAGINA_ML = 'lixo {"polycards":[' + r'''{"unique_id":"x","metadata":{"id":"MLB1","url":"www.mercadolivre.com.br\u002Forganizador-de-gaveta-10-pecas\u002Fp\u002FMLB63335606","tracks":{"price":{"price":39.9}},"extra_commission":"false"},"pictures":{"pictures":[{"id":"864503-MLA118251143201_092026"}]},"components":[{"type":"highlight","highlight":{"text":"MAIS VENDIDO"}},{"type":"title","title":{"text":"Organizador de gaveta 10 peças"}},{"type":"review_compacted","review_compacted":{"alt_text":"Classificação 4.8 de 5 estrelas. Mais de 100mil produtos vendidos."}},{"type":"chip","chip":{"pill":{"text":"GANHOS 12%%"}}},{"type":"price","price":{"current_price":{"value":39}}}]},
+{"metadata":{"url":"evil.com\u002Fx\u002Fp\u002FMLB63335606"},"components":[{"type":"title","title":{"text":"Produto de host errado"}},{"type":"price","price":{"current_price":{"value":10}}}]}
+''' + '''] , "outro": 1} resto'''
+
+
+class ImportarML(unittest.TestCase):
+    def test_le_cartoes_com_vendas_e_ganho(self):
+        p = ml_afiliados.ler(PAGINA_ML)
+        self.assertEqual(len(p), 1)
+        self.assertEqual((p[0]['nome'], p[0]['preco'], p[0]['avaliacao'], p[0]['vendas'], p[0]['comissao_pct'], p[0]['mais_vendido']), ('Organizador de gaveta 10 peças', 39.0, 4.8, 100000, 12.0, True))
+        self.assertEqual(p[0]['url'], 'https://www.mercadolivre.com.br/organizador-de-gaveta-10-pecas/p/MLB63335606')
+
+    def test_vendas_em_varios_formatos(self):
+        self.assertEqual(ml_afiliados._vendas('Mais de 100mil produtos vendidos.'), 100000)
+        self.assertEqual(ml_afiliados._vendas('+50mil vendidos'), 50000); self.assertEqual(ml_afiliados._vendas('Mais de 500 produtos vendidos'), 500)
+        self.assertIsNone(ml_afiliados._vendas('sem dado'))
+
+    def test_importar_grava_com_comissao_real(self):
+        api = Falsa(); r = rodar_importar_ml(api, [PAGINA_ML, PAGINA_ML])
+        self.assertEqual(r['gravados'], 1)
+        prod = next(c[1][0] for c in api.chamadas if c[0] == 'produto')
+        self.assertEqual((prod['marketplace'], prod['comissaoPct'], prod['vendas']), ('MERCADO_LIVRE', 12.0, 100000)); self.assertGreater(prod['scoreDetalhe']['comissao'], 9)
+        api = Falsa(); rodar_importar_ml(api, ['nada aqui']); self.assertEqual(api.fim[0], 'ERRO')
 
 
 class Marketplaces(unittest.TestCase):

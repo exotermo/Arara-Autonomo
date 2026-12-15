@@ -10,7 +10,7 @@ import re
 import sys
 import time
 
-from . import coletores, funil, marketplaces, feed_shopee, ml_api, pipeline, shopee_api, sugerir as sugestao
+from . import coletores, funil, marketplaces, feed_shopee, ml_afiliados, ml_api, pipeline, shopee_api, sugerir as sugestao
 from .cliente import ApiRadar, ErroApi
 from .nichos import NICHOS
 from ..tendencias.fontes import SourceError
@@ -194,6 +194,25 @@ def rodar_feed_shopee(api, urls, ler_linhas, por_nicho=100, classificar=None):
     return {'run': run, 'gravados': gravados}
 
 
+def rodar_importar_ml(api, textos, classificar=None):
+    """Produtos de páginas da Central de afiliados do Mercado Livre salvas à mão: com vendas e % de ganho reais no score."""
+    run = api.abrir_run('mercado_livre_br')
+    achados = {}
+    for t in textos:
+        for p in ml_afiliados.ler(t):
+            achados.setdefault(p['url'], p)
+    brutos = funil.sem_duplicados(list(achados.values()))
+    lumi = classificar([b['nome'] for b in brutos]) if classificar else [None] * len(brutos)
+    pares = [pipeline.montar_produto(b, 'mercado-livre', marketplace='MERCADO_LIVRE', fonte='mercado_livre_afiliados', lumi=l) for b, l in zip(brutos, lumi)]
+    for i in range(0, len(pares), 200): api.sinais(run, [s for _, s in pares[i:i + 200]])
+    gravados = 0
+    for corpo, _ in pares:
+        if corpo['score'] > 0 or 'motivo_zero' not in corpo['scoreDetalhe']:
+            api.produto(corpo); gravados += 1
+    api.fechar_run(run, 'OK' if gravados else 'ERRO', gravados, None if gravados else 'Nenhum produto reconhecido no arquivo (salve a página completa depois de rolar)')
+    return {'run': run, 'lidos': len(brutos), 'gravados': gravados}
+
+
 def sondar_fonte(api, fonte, obter):
     """Shopee e Mercado Livre bloqueiam navegador automatizado nas páginas públicas: registra o estado real no painel."""
     run = api.abrir_run(fonte)
@@ -221,6 +240,7 @@ def main(argv=None):
     sub.add_parser('semear', help='cria os nichos semente')
     sub.add_parser('sugerir', help='sugere nichos específicos a partir dos produtos coletados')
     r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS)); r.add_argument('--lumi', action='store_true', help='usa o Lumi local (LUMI_API_TOKEN) para nicho e nota de vídeo'); r.add_argument('--profundo', action='store_true', help='Amazon: todos os departamentos, 2 páginas, novidades, em alta e subcategorias'); r.add_argument('--departamento', choices=sorted(marketplaces.DEPARTAMENTOS)); r.add_argument('--feed', action='store_true', help='Shopee: importa o Feed de produto do portal de afiliados (SHOPEE_FEED_URLS no ambiente)'); r.add_argument('--api', action='store_true', help='Shopee: API oficial de afiliados (SHOPEE_APP_ID e SHOPEE_APP_SECRET no ambiente)'); r.add_argument('--assistido', action='store_true', help='Shopee/Mercado Livre: usa o perfil em que você já entrou (janela visível)')
+    im = sub.add_parser('importar-ml', help='importa páginas salvas da Central de afiliados do Mercado Livre'); im.add_argument('arquivos', nargs='+'); im.add_argument('--lumi', action='store_true')
     ab = sub.add_parser('abrir', help='abre a janela da fonte para você entrar na conta e resolver verificações'); ab.add_argument('--fonte', required=True, choices=sorted(marketplaces.ENTRADA))
     a = p.parse_args(argv)
     try:
@@ -228,6 +248,10 @@ def main(argv=None):
             marketplaces.abrir_para_humano(a.fonte); return 0
         api = ApiRadar()
         if a.cmd == 'semear': print(semear(api), 'nichos')
+        elif a.cmd == 'importar-ml':
+            from pathlib import Path
+            textos = [Path(f).expanduser().read_text(encoding='utf-8', errors='replace') for f in a.arquivos]
+            print('mercado_livre_br', rodar_importar_ml(api, textos, classificar=funil.classificar if a.lumi else None))
         elif a.cmd == 'sugerir':
             lista = sugestao.sugerir(api.produtos())
             for n in lista: api.nicho(n['slug'], n['nome'], 'SUGERIDO', ativo=False, score=n['score'], motivos=n['motivos'])
