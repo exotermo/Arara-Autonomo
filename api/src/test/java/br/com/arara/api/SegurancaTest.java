@@ -76,4 +76,14 @@ class SegurancaTest {
     @Test void emailIsNormalizedBeforeHashing() {
         assertEquals(Autenticacao.hashEmail("Ze@Exemplo.com "), Autenticacao.hashEmail("ze@exemplo.com"));
     }
+
+    @Test void ipDoClienteSoVemDaBordaQuandoOPedidoChegaDeEnderecoPrivado() {
+        var r = new MockHttpServletRequest(); r.setRemoteAddr("172.18.0.5"); r.addHeader("X-Real-IP", "203.0.113.9");
+        assertEquals("203.0.113.9", Autenticacao.ip(r));
+        var publico = new MockHttpServletRequest(); publico.setRemoteAddr("198.51.100.7"); publico.addHeader("X-Real-IP", "203.0.113.9");
+        assertEquals("198.51.100.7", Autenticacao.ip(publico), "cabeçalho de quem não é a borda é ignorado");
+        var lixo = new MockHttpServletRequest(); lixo.setRemoteAddr("172.18.0.5"); lixo.addHeader("X-Real-IP", "1.2.3.4, 5.6.7.8; drop");
+        assertEquals("172.18.0.5", Autenticacao.ip(lixo));
+        assertEquals("127.0.0.1", Autenticacao.ip(new MockHttpServletRequest()));
+    }
 }

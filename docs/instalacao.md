@@ -105,6 +105,28 @@ publicacao/.venv/bin/playwright install chromium
 
 Mais detalhes em [publicação](arquitetura/publicacao.md).
 
+## 7b. Borda HTTPS (nginx) e acesso externo
+
+O serviço `edge` do `compose.yaml` serve o painel já compilado (sem sourcemap) e repassa à API **só** as rotas de usuário
+(`/api/v1/auth`, `/dashboard`, `/me` e a renovação de aprovação). Rotas de serviço (`/api/v1/admin`, produção, escrita do
+Radar, Pombo) ficam fora da borda; workers e scripts continuam falando com a API em `127.0.0.1:8085`.
+
+```bash
+infra/edge/gerar-certificados.sh [seu-dominio]        # CA local e certificado (pasta infra/edge/certs, fora do Git)
+# no .env: ARARA_ALLOWED_ORIGINS=https://127.0.0.1:8443,https://SEU-DOMINIO,http://127.0.0.1:5173   ARARA_COOKIE_SECURE=true
+docker compose -p arara-dev up -d --build api edge
+scripts/testar-borda.sh                                # cabeçalhos, rotas fechadas, limite de login, TLS
+```
+
+Para o navegador confiar no certificado local, importe `infra/edge/certs/ca.crt` como autoridade (só nesta máquina).
+Acesso pela internet: no painel Zero Trust da Cloudflare, adicione ao conector já existente (`infra/cloudflared-arara`,
+rede do host) um *hostname público* apontando para `https://127.0.0.1:8443` com "No TLS Verify" (o certificado é local); o
+HTTPS público é o da Cloudflare. Isso exige um domínio na Cloudflare e é passo humano.
+
+Sobre "ofuscação": o painel sai minificado e sem sourcemap, e a borda não revela rotas nem versões, mas esconder o JS ou os
+caminhos não protege nada, porque o navegador sempre mostra as chamadas. A defesa é login com 2FA, frentes por conta, CSRF,
+limite de tentativas e rotas de serviço fora da borda.
+
 ## 8. Serviços (opcional, só com autorização)
 
 | Unidade | O que faz | Arquivo de ambiente |

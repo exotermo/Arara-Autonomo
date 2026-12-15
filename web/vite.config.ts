@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => {
   const alvo = env.ARARA_API_URL || 'http://127.0.0.1:8085'
   return {
     plugins: [react()],
+    build: { sourcemap: false, minify: true },
     server: {
       host: '127.0.0.1',
       port: 5173,

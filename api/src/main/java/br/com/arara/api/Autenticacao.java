@@ -32,7 +32,18 @@ class Autenticacao {
 
     static String normalizarEmail(String email) { return email == null ? "" : email.trim().toLowerCase(); }
     static String hashEmail(String email) { return Sessoes.sha256(normalizarEmail(email)); }
-    static String ip(HttpServletRequest r) { return r.getRemoteAddr(); }
+    /** IP do cliente. Atrás da borda (nginx), o contêiner vem de endereço privado e informa o IP real em X-Real-IP; de qualquer outro endereço o cabeçalho é ignorado. */
+    static String ip(HttpServletRequest r) {
+        String direto = r.getRemoteAddr(), real = r.getHeader("X-Real-IP");
+        if (real != null && real.length() <= 45 && real.matches("[0-9a-fA-F:.]+") && enderecoPrivado(direto)) return real;
+        return direto;
+    }
+    static boolean enderecoPrivado(String ip) {
+        try {
+            var a = java.net.InetAddress.getByName(ip);
+            return a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress();
+        } catch (java.net.UnknownHostException e) { return false; }
+    }
 
     /** Pedidos que mudam estado só valem com o cabeçalho X-Arara e vindo da própria página (Origin conhecido). */
     boolean csrfOk(HttpServletRequest r) {

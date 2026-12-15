@@ -63,6 +63,36 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+  edge:
+    # Borda HTTPS (marco 082): painel estático e só as rotas de usuário da API. Gere os certificados antes:
+    # infra/edge/gerar-certificados.sh [dominio]
+    build:
+      context: ./web
+      dockerfile: Dockerfile.edge
+    ports:
+      - "127.0.0.1:${ARARA_EDGE_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./infra/edge/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/edge/arara-proxy.conf:/etc/nginx/arara-proxy.conf:ro
+    secrets:
+      - edge_cert
+      - edge_key
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/edge-saude"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
   callback-proxy:
     profiles: [callback]
     build:
@@ -85,3 +115,9 @@ services:
 volumes:
   arara_postgres:
   arara_files:
+
+secrets:
+  edge_cert:
+    file: ./infra/edge/certs/servidor.crt
+  edge_key:
+    file: ./infra/edge/certs/servidor.key

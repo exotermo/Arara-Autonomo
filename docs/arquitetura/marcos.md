@@ -216,3 +216,11 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - `Acesso.exigirFrente` (403 com o nome da frente): Radar inteiro (`RADAR`), criar vídeo (`VIDEO3D`) e vídeo com link de afiliado (`LINK`; sem ela o padrão de `origin` vira `CLIENTE`). A consulta é feita a cada chamada, então a mudança vale sem novo login.
 - Painel do administrador: `GET /dashboard/admin/users`, `PUT /dashboard/admin/users/{id}/frentes`, `POST /dashboard/admin/invites` (só USER; convite de administrador continua só pelo token de serviço). Aba "Usuários e frentes" em Minha conta; menu marca "não contratada" e a página explica.
 - `/me` devolve `frentes`. Teste: `api/tests/permissoes_lifecycle.py`. Sem cobrança ainda: só controle de acesso.
+
+## Marco 082 — borda HTTPS com nginx
+
+- `edge` (nginx sem privilégio, `read_only`, `cap_drop ALL`) com TLS 1.2+ e CA local (`infra/edge/gerar-certificados.sh`); painel estático sem sourcemap; CSP, HSTS e demais cabeçalhos; `limit_req` (login 30/min, API 20/s) e `limit_conn`; sem log de acesso.
+- Só as rotas de usuário chegam à API; o resto responde 404 na borda. A API continua em `127.0.0.1:8085` para workers e scripts (desvio do plano: não retirei essa porta porque o Radar, o worker audiovisual e os testes dependem dela).
+- `Autenticacao.ip` passa a usar `X-Real-IP` só quando o pedido vem de endereço privado (a borda), para o limite de tentativas contar o cliente real e não o contêiner.
+- Verificação: `scripts/testar-borda.sh` (captou e corrigiu um `root` faltando em `/assets/`).
+- Pendente do usuário: `ARARA_ALLOWED_ORIGINS`/`ARARA_COOKIE_SECURE` no `.env`, domínio e hostname no conector Cloudflare.
