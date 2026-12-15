@@ -1,3 +1,5 @@
+import { useCallback, useEffect, useState } from 'react'
+import { api, EVENTO_SEM_SESSAO, type Usuario } from './api'
 import { frenteDa, useRota, type Rota } from './rota'
 import { Inicio } from './paginas/Inicio'
 import { Estudio } from './paginas/Estudio'
@@ -6,7 +8,10 @@ import { Projeto } from './paginas/Projeto'
 import { Link } from './paginas/Link'
 import { Radar } from './paginas/Radar'
 import { Presets } from './paginas/Presets'
+import { Integracoes } from './paginas/Integracoes'
 import { Conta } from './paginas/Conta'
+import { Login } from './paginas/Login'
+import { Convite } from './paginas/Convite'
 import { Icone, type NomeIcone } from './componentes/Icones'
 
 const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) => boolean; frente?: string; grupo: string }[] = [
@@ -16,11 +21,33 @@ const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) =>
   { href: '#/link', rotulo: 'Vídeo + link + postagem', icone: 'link', frente: 'link', grupo: 'Frentes', ativa: (r) => r.pagina === 'link' },
   { href: '#/radar', rotulo: 'Radar de produtos', icone: 'radar', frente: 'radar', grupo: 'Frentes', ativa: (r) => r.pagina === 'radar' },
   { href: '#/presets', rotulo: 'Presets', icone: 'presets', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'presets' },
-  { href: '#/conta', rotulo: 'Integrações', icone: 'conta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'conta' },
+  { href: '#/integracoes', rotulo: 'Integrações', icone: 'conta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'integracoes' },
+  { href: '#/conta', rotulo: 'Minha conta', icone: 'usuario', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'conta' },
 ]
+
+type Sessao = { fase: 'carregando' } | { fase: 'anonimo' } | { fase: 'logado'; usuario: Usuario }
+
+function useSessao() {
+  const [sessao, setSessao] = useState<Sessao>({ fase: 'carregando' })
+  const recarregar = useCallback(() => {
+    api.eu().then((usuario) => setSessao({ fase: 'logado', usuario })).catch(() => setSessao({ fase: 'anonimo' }))
+  }, [])
+  useEffect(() => {
+    recarregar()
+    const cai = () => setSessao({ fase: 'anonimo' })
+    addEventListener(EVENTO_SEM_SESSAO, cai)
+    return () => removeEventListener(EVENTO_SEM_SESSAO, cai)
+  }, [recarregar])
+  return { sessao, recarregar }
+}
 
 export function App() {
   const rota = useRota()
+  const { sessao, recarregar } = useSessao()
+  if (rota.pagina === 'convite') return <Convite codigo={rota.codigo} aoConcluir={recarregar} />
+  if (sessao.fase === 'carregando') return <main className="auth" aria-busy="true"><p className="lide">Carregando…</p></main>
+  if (sessao.fase === 'anonimo') return <Login aoEntrar={recarregar} />
+  const sair = () => api.sair().finally(() => { location.hash = '#/'; recarregar() })
   let grupo = '__'
   return (
     <div className="app" data-frente={frenteDa(rota)}>
@@ -41,7 +68,11 @@ export function App() {
             )
           })}
         </nav>
-        <p className="lateral-rodape">Aprovações pelo WhatsApp · publicação pausada</p>
+        <div className="lateral-usuario">
+          <a href="#/conta" className="usuario-chip"><span className="avatar" aria-hidden="true">{sessao.usuario.nome.slice(0, 1).toUpperCase()}</span>
+            <span><strong>{sessao.usuario.nome}</strong><small>{sessao.usuario.role === 'ADMIN' ? 'Administrador' : 'Usuário'}</small></span></a>
+          <button className="botao pequeno" onClick={sair}>Sair</button>
+        </div>
       </aside>
       <main id="conteudo" tabIndex={-1}>
         {rota.pagina === 'inicio' && <Inicio />}
@@ -51,7 +82,8 @@ export function App() {
         {rota.pagina === 'link' && <Link />}
         {rota.pagina === 'radar' && <Radar />}
         {rota.pagina === 'presets' && <Presets />}
-        {rota.pagina === 'conta' && <Conta />}
+        {rota.pagina === 'integracoes' && <Integracoes />}
+        {(rota.pagina === 'conta' || rota.pagina === 'entrar') && <Conta usuario={sessao.usuario} aoSair={sair} />}
       </main>
     </div>
   )

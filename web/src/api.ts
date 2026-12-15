@@ -64,20 +64,30 @@ export class ErroApi extends Error {
   constructor(public status: number, mensagem: string) { super(mensagem) }
 }
 
-async function pedir<T>(caminho: string, corpo?: unknown): Promise<T> {
+/** Avisa o App que a sessão acabou (401 fora das rotas de login). */
+export const EVENTO_SEM_SESSAO = 'arara:sem-sessao'
+
+async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE'): Promise<T> {
   const r = await fetch(caminho, {
-    method: corpo === undefined ? 'GET' : 'POST',
-    headers: corpo === undefined ? {} : { 'Content-Type': 'application/json' },
+    method: metodo ?? (corpo === undefined ? 'GET' : 'POST'),
+    // X-Arara: a API só aceita pedidos que mudam estado vindos desta página (defesa contra CSRF).
+    headers: { 'X-Arara': '1', ...(corpo === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    credentials: 'same-origin',
   })
   const texto = await r.text()
-  const dados = texto ? JSON.parse(texto) : null
+  let dados: any = null
+  try { dados = texto ? JSON.parse(texto) : null } catch { dados = null }
   if (!r.ok) {
+    if (r.status === 401 && !caminho.startsWith('/api/v1/auth/') && caminho !== '/api/v1/me') dispatchEvent(new Event(EVENTO_SEM_SESSAO))
     const msg = (dados && (dados.message || dados.detail || dados.error)) || `HTTP ${r.status}`
-    throw new ErroApi(r.status, r.status === 401 ? 'API recusou o token (confira ARARA_API_TOKEN no servidor do painel)' : msg)
+    throw new ErroApi(r.status, msg)
   }
   return dados as T
 }
+
+export interface Usuario { id: string; email: string; nome: string; role: 'ADMIN' | 'USER'; quotaBytes: number; recuperacaoRestantes: number; criadoEm?: string }
+export interface SessaoInfo { id: string; criadaEm: string; ultimoUso: string; ip: string | null; agent: string | null; atual: boolean }
 
 export const api = {
   projetos: (arquivados = false) => pedir<{ items: ResumoProjeto[] }>(`/api/v1/dashboard/projects?limit=200${arquivados ? '&arquivados=true' : ''}`).then((d) => d.items),
@@ -88,4 +98,19 @@ export const api = {
   renovar: (id: string, aprovacao: string, revisado: boolean) =>
     pedir<{ approvalId: string }>(`/api/v1/projects/${id}/approvals/${aprovacao}/renew`, { reviewConfirmed: revisado }),
   previa: (pacote: string) => `/api/v1/dashboard/packages/${pacote}/preview`,
+
+  // ---- conta e login ----
+  eu: () => pedir<Usuario>('/api/v1/me'),
+  login: (email: string, senha: string) => pedir<{ etapa: 'totp'; mfaToken: string }>('/api/v1/auth/login', { email, senha }),
+  totp: (mfaToken: string, codigo: string) => pedir<{ nome: string; email: string; role: string; recuperacaoRestantes: number }>('/api/v1/auth/totp', { mfaToken, codigo }),
+  sair: () => pedir<{ ok: boolean }>('/api/v1/auth/logout', {}),
+  convite: (codigo: string) => pedir<{ email: string; role: string }>(`/api/v1/auth/convite/${encodeURIComponent(codigo)}`),
+  conviteSenha: (codigo: string, nome: string, senha: string) =>
+    pedir<{ segredo: string; uri: string }>(`/api/v1/auth/convite/${encodeURIComponent(codigo)}/senha`, { nome, senha }),
+  conviteAtivar: (codigo: string, totp: string) =>
+    pedir<{ codigosDeRecuperacao: string[]; projetosHerdados: number }>(`/api/v1/auth/convite/${encodeURIComponent(codigo)}/ativar`, { codigo: totp }),
+  trocarSenha: (atual: string, nova: string, codigo: string) => pedir<{ ok: boolean }>('/api/v1/me/senha', { atual, nova, codigo }),
+  novosCodigos: (senha: string, codigo: string) => pedir<{ codigosDeRecuperacao: string[] }>('/api/v1/me/recuperacao', { senha, codigo }),
+  sessoes: () => pedir<{ items: SessaoInfo[] }>('/api/v1/me/sessoes').then((d) => d.items),
+  encerrarSessao: (id: string) => pedir<{ ok: boolean }>(`/api/v1/me/sessoes/${id}`, undefined, 'DELETE'),
 }

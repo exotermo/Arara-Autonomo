@@ -22,7 +22,8 @@ import java.util.*;
 class DashboardController {
     private final JdbcTemplate db;
     private final ObjectMapper json;
-    DashboardController(JdbcTemplate db, ObjectMapper json) { this.db=db; this.json=json; }
+    private final Acesso acesso;
+    DashboardController(JdbcTemplate db, ObjectMapper json, Acesso acesso) { this.db=db; this.json=json; this.acesso=acesso; }
 
     record Brief(
         @NotBlank @Size(max=120) String produto,
@@ -49,17 +50,23 @@ class DashboardController {
     }
 
     @PostMapping("/projects") @ResponseStatus(HttpStatus.CREATED) @Transactional
-    Map<String,Object> create(@Valid @RequestBody Brief b) throws Exception {
+    Map<String,Object> create(@Valid @RequestBody Brief b,@RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
         UUID id=UUID.randomUUID();
         String origin=b.origin()==null ? "AFILIADO" : b.origin();
         var brief=json.createObjectNode();
         brief.put("produto",b.produto().strip()); brief.put("uso",b.uso().strip()); brief.put("ideia",b.ideia().strip());
         if(b.apelido()!=null && !b.apelido().isBlank()) brief.put("apelido",b.apelido().strip());
         brief.put("tom",b.tom()); brief.put("formato",b.formato()); brief.put("duracao",b.duracao()); brief.put("preset",b.preset());
-        db.update("INSERT INTO content_project(id,topic,status,script_briefing,brief,origin) VALUES(?,?,'DRAFT',?,?::jsonb,?)",
-            id,topic(b),briefing(b),json.writeValueAsString(brief),origin);
+        db.update("INSERT INTO content_project(id,topic,status,script_briefing,brief,origin,owner_id) VALUES(?,?,'DRAFT',?,?::jsonb,?,?)",
+            id,topic(b),briefing(b),json.writeValueAsString(brief),origin,who.isService() ? null : who.userId());
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PROJECT_CREATED')",id);
         return Map.of("id",id,"topic",topic(b),"status","DRAFT","version",1,"origin",origin);
+    }
+
+    private static Object[] concat(Object[] antes,Object... depois) {
+        Object[] r=java.util.Arrays.copyOf(antes,antes.length+depois.length);
+        System.arraycopy(depois,0,r,antes.length,depois.length);
+        return r;
     }
 
     private static final String CURRENT_PACKAGE="""
@@ -80,14 +87,17 @@ class DashboardController {
         """;
 
     @GetMapping("/projects")
-    Map<String,Object> list(@RequestParam(defaultValue="50") int limit,@RequestParam(defaultValue="false") boolean arquivados) {
+    Map<String,Object> list(@RequestParam(defaultValue="50") int limit,@RequestParam(defaultValue="false") boolean arquivados,
+                            @RequestAttribute(Principal.ATRIBUTO) Principal who) {
         if(limit<1 || limit>200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"limit entre 1 e 200");
         return Map.of("items",db.queryForList("SELECT "+SUMMARY+" FROM content_project p "+CURRENT_PACKAGE
-            +" WHERE p.archived_at IS "+(arquivados ? "NOT NULL" : "NULL")+" ORDER BY p.updated_at DESC,p.id LIMIT ?",limit));
+            +" WHERE p.archived_at IS "+(arquivados ? "NOT NULL" : "NULL")+" AND "+acesso.filtroDono(who)+" ORDER BY p.updated_at DESC,p.id LIMIT ?",
+            concat(acesso.parametroDono(who),limit)));
     }
 
     @PostMapping("/projects/{id}/archive") @Transactional
-    Map<String,Object> archive(@PathVariable UUID id,@RequestParam(defaultValue="true") boolean arquivar) {
+    Map<String,Object> archive(@PathVariable UUID id,@RequestParam(defaultValue="true") boolean arquivar,@RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        acesso.exigirProjeto(who,id);
         int n=db.update("UPDATE content_project SET archived_at="+(arquivar ? "COALESCE(archived_at,now())" : "NULL")+" WHERE id=?",id);
         if(n==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",id,arquivar ? "PROJECT_ARCHIVED" : "PROJECT_UNARCHIVED");
@@ -95,7 +105,8 @@ class DashboardController {
     }
 
     @GetMapping("/projects/{id}")
-    Map<String,Object> get(@PathVariable UUID id) throws Exception {
+    Map<String,Object> get(@PathVariable UUID id,@RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        acesso.exigirProjeto(who,id);
         var rows=db.queryForList("SELECT "+SUMMARY+",p.brief::text AS brief,p.script_briefing AS \"scriptBriefing\" FROM content_project p "
             +CURRENT_PACKAGE+" WHERE p.id=?",id);
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -120,7 +131,10 @@ class DashboardController {
 
     /** Prévia reduzida (a mesma enviada ao WhatsApp) para o player do painel. */
     @GetMapping(value="/packages/{id}/preview",produces="video/mp4")
-    ResponseEntity<byte[]> preview(@PathVariable UUID id) {
+    ResponseEntity<byte[]> preview(@PathVariable UUID id,@RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        var dono=db.queryForList("SELECT project_id FROM production_package WHERE id=?",UUID.class,id);
+        if(dono.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        acesso.exigirProjeto(who,dono.getFirst());
         var rows=db.queryForList("SELECT content,sha256 FROM package_preview WHERE package_id=?",id);
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return ResponseEntity.ok().contentType(MediaType.parseMediaType("video/mp4"))

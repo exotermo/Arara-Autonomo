@@ -165,3 +165,9 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - Cartão de projeto com miniatura da prévia e "próxima ação sua" (`proximaAcao`); página do projeto com bloco "Sua vez".
 - Arquivar/desarquivar projeto (V16, `POST /dashboard/projects/{id}/archive`, `?arquivados=true`): só esconde da lista.
 - Frentes 2 e 3 são páginas de status por enquanto; o banco e o Radar chegam nos marcos 060 a 066 (plano em andamento).
+
+## marco-067-login-2fa (15/12/2026)
+- Login por convite com senha Argon2id (sal por senha), TOTP obrigatório (RFC 6238, testado com os vetores), códigos de recuperação,
+  sessões por cookie HttpOnly revogáveis, limite de tentativas e CSRF; `content_project.owner_id` e isolamento entre usuários (V17).
+- Painel: Login, Convite (QR do autenticador e códigos), Minha conta (senha, códigos, sessões). O proxy do Vite deixou de injetar o token.
+- Detalhes e variáveis em `docs/arquitetura/autenticacao.md`; `scripts/criar-convite.sh`; teste `api/tests/auth_lifecycle.py`.
