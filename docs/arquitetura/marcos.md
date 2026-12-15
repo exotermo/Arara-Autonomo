@@ -247,3 +247,9 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - Página pública `#/termos` (rascunho do texto do `produto.md`, sujeito à revisão jurídica) ligada ao aceite do checkout.
 - Reembolso (pelo administrador ou detectado na conferência) revoga na hora o plano comprado, os créditos e o convite ainda não usado; coberto em `pagamento_lifecycle.py`.
 - Pendências para vender de verdade: domínio e hostname no conector Cloudflare; credenciais de teste do Mercado Pago e uma cobrança real de teste (confirmar o caminho do QR e a assinatura do webhook); SMTP; revisão jurídica dos termos; `ARARA_ALLOWED_ORIGINS`, `ARARA_COOKIE_SECURE`, `ARARA_PUBLIC_URL` no `.env`.
+
+## Marco 086 — vitrine pública (ver antes de pagar)
+
+- `#/demo` (sem conta): vídeos de exemplo (arquivos `.mp4` na pasta `demo-videos/`, montada somente leitura em `/data/demo`; não vão para o Git) e amostra do Radar: o visitante escolhe um nicho semente e vê **3 produtos reais** com o porquê da nota, sem link de afiliado, comissão nem a lista completa.
+- API `GET /api/v1/public/demo/{videos,videos/{arquivo},nichos,radar}`; nome de arquivo restrito (`[a-z0-9-]+.mp4`), sem sair da pasta nem por link simbólico, Range atendido. Borda libera só essas rotas. Teste: `api/tests/demo_lifecycle.py`.
+- A landing (do Codex) só precisa apontar o botão principal para `https://DOMINIO/#/demo`.

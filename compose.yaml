@@ -30,6 +30,7 @@ services:
       ARARA_COOKIE_SECURE: ${ARARA_COOKIE_SECURE:-false}
       ARARA_FILES_DIR: /data/files
       ARARA_PUBLIC_URL: ${ARARA_PUBLIC_URL:-}
+      ARARA_DEMO_DIR: /data/demo
       ARARA_MP_ACCESS_TOKEN: ${ARARA_MP_ACCESS_TOKEN:-}
       ARARA_MP_WEBHOOK_SECRET: ${ARARA_MP_WEBHOOK_SECRET:-}
       ARARA_VAGAS_DIA: ${ARARA_VAGAS_DIA:-5}
@@ -67,6 +68,7 @@ services:
       - /tmp
     volumes:
       - arara_files:/data/files
+      - ${ARARA_DEMO_HOST_DIR:-./demo-videos}:/data/demo:ro
     cap_drop:
       - ALL
     security_opt:

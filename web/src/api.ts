@@ -113,8 +113,14 @@ export interface RadarColeta { fonte: string; status: 'RODANDO' | 'OK' | 'PARCIA
 export interface PlanoPublico { code: string; nome: string; descricao: string; precoCentavos: number; unidade: 'VIDEO' | 'MES'; frentes: string }
 export interface PedidoPublico { status: 'PENDENTE' | 'PAGO' | 'CANCELADO' | 'REEMBOLSADO' | 'ESGOTADO'; plano: string; valorCentavos: number; expiraEm: string | null; copiaECola?: string; qrCodeBase64?: string | null; token?: string }
 
+export interface DemoVideo { arquivo: string; titulo: string }
+export interface DemoNicho { slug: string; nome: string }
+export interface DemoProduto { nome: string; marketplace: string; preco: number | null; avaliacao: number | null; imagemUrl: string | null; score: number; partes: { demanda: number; provaSocial: number; preco: number; video: number } }
 export interface PedidoAdmin { id: string; email: string; plano: string; status: PedidoPublico['status']; valorCentavos: number; criadoEm: string; pagoEm: string | null; convitePendente: string | null }
 export const api = {
+  demoVideos: () => pedir<{ items: DemoVideo[] }>('/api/v1/public/demo/videos').then((d) => d.items),
+  demoNichos: () => pedir<{ items: DemoNicho[] }>('/api/v1/public/demo/nichos').then((d) => d.items),
+  demoRadar: (nicho: string) => pedir<{ items: DemoProduto[]; total: number }>(`/api/v1/public/demo/radar?nicho=${encodeURIComponent(nicho)}`),
   pedidosAdmin: () => pedir<{ vagasDia: number; vagasOcupadas: number; emailAtivo: boolean; items: PedidoAdmin[] }>('/api/v1/dashboard/admin/orders'),
   reembolsar: (id: string) => pedir<{ id: string; status: string }>(`/api/v1/dashboard/admin/orders/${id}/refund`, {}),
   novoConvitePedido: (id: string) => pedir<{ contaExistente: boolean; link?: string }>(`/api/v1/dashboard/admin/orders/${id}/invite`, {}),

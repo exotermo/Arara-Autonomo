@@ -21,3 +21,5 @@ relatorios/
 
 # Borda: CA e chaves locais
 infra/edge/certs/
+
+# Vídeos de exemplo da vitrine (arquivos .mp4 já são ignorados; a pasta fica)
