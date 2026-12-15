@@ -2,8 +2,8 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-from arara_pesquisa.radar import coletores, nichos, score
-from arara_pesquisa.radar.__main__ import rodar, semear
+from arara_pesquisa.radar import coletores, marketplaces, nichos, pipeline, score
+from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, semear, sondar_fonte
 from arara_pesquisa.radar.cliente import ApiRadar, ErroApi
 
 RSS = b'''<?xml version="1.0"?><rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel>
@@ -103,6 +103,63 @@ class Fluxo(unittest.TestCase):
         def abrir(req, timeout): visto['auth'] = req.headers['Authorization']; return R()
         self.assertEqual(ApiRadar(token='t' * 40, base='http://x', abrir=abrir).abrir_run('google_trends'), 'x')
         self.assertTrue(visto['auth'].startswith('Bearer '))
+
+
+CARD = {'txt': '#1 Electrolux, Pote Hermetico, 12 unidades, cinza | BPA Free 4,9 de 5 estrelas 57.130 R$ 92,90',
+        'href': 'https://www.amazon.com.br/Kit-Potes/dp/B09XJL4B9H/ref=zg_bs_g_kitchen_d_sccl_1/140-1?psc=1', 'img': 'https://images-na.ssl-images-amazon.com/x.jpg'}
+CARD2 = {'txt': '#2 Organizador de cabos magnético 4,6 de 5 estrelas 1.200 R$ 29,90', 'href': 'https://www.amazon.com.br/x/dp/B0AAAAAAAA?psc=1', 'img': None}
+CARD_RISCO = {'txt': '#3 Suplemento emagrecedor milagroso 4,0 de 5 estrelas 90 R$ 59,90', 'href': 'https://www.amazon.com.br/x/dp/B0BBBBBBBB', 'img': None}
+
+
+class Marketplaces(unittest.TestCase):
+    def test_le_card_amazon(self):
+        p = marketplaces.ler_card_amazon(CARD)
+        self.assertEqual((p['posicao'], p['preco'], p['avaliacao'], p['avaliacoes_qtd']), (1, 92.9, 4.9, 57130))
+        self.assertEqual(p['url'], 'https://www.amazon.com.br/dp/B09XJL4B9H'); self.assertTrue(p['nome'].startswith('Electrolux, Pote Hermetico'))
+        self.assertNotIn('BPA Free 4', p['nome'])
+
+    def test_card_sem_produto_ou_link_estranho_e_ignorado(self):
+        self.assertIsNone(marketplaces.ler_card_amazon({'txt': 'Patrocinado', 'href': None}))
+        # href de outro host: a URL gravada é sempre reconstruída no host da Amazon a partir do ASIN
+        self.assertEqual(marketplaces.ler_card_amazon({**CARD, 'href': 'javascript:/dp/B09XJL4B9H'})['url'], 'https://www.amazon.com.br/dp/B09XJL4B9H')
+        self.assertIsNone(marketplaces.ler_card_amazon({**CARD, 'href': 'https://www.amazon.com.br/sem-asin'}))
+        self.assertEqual(marketplaces.ler_card_amazon({**CARD, 'img': 'http://inseguro/x.jpg'})['imagem'], None)
+
+    def test_sem_preco_nem_nota_ainda_le(self):
+        p = marketplaces.ler_card_amazon({'txt': '#9 Fita dupla face', 'href': 'https://www.amazon.com.br/x/dp/B0CCCCCCCC'})
+        self.assertEqual((p['nome'], p['preco'], p['avaliacao']), ('Fita dupla face', None, None))
+
+    def test_bloqueio_para_a_coleta(self):
+        for caso in ((403, 'x', 'https://www.amazon.com.br/'), (200, 'Robot Check', 'https://www.amazon.com.br/errors/validateCaptcha'),
+                     (200, 'Shopee', 'https://shopee.com.br/verify/traffic/error')):
+            with self.assertRaises(marketplaces.Bloqueado): marketplaces.sondar('https://x', lambda u, c=caso: (*c, []))
+        with self.assertRaises(marketplaces.Bloqueado): marketplaces.coletar_amazon('kitchen', lambda u: (200, 'Captcha', 'u', []))
+
+    def test_coletar_dedup_e_limite(self):
+        r = marketplaces.coletar_amazon('kitchen', lambda u: (200, 'Mais Vendidos', u, [CARD, CARD, CARD2]), limite=5)
+        self.assertEqual([p['posicao'] for p in r], [1, 2])
+        self.assertEqual(len(marketplaces.coletar_amazon('kitchen', lambda u: (200, 'ok', u, [CARD, CARD2]), limite=1)), 1)
+
+    def test_montar_produto_nicho_do_titulo_e_score(self):
+        corpo, sinal = pipeline.montar_produto(marketplaces.ler_card_amazon(CARD2), 'cozinha')
+        self.assertEqual(corpo['nicho'], 'organizacao-casa'); self.assertGreater(corpo['score'], 40)
+        self.assertEqual(corpo['scoreDetalhe']['avaliacoes_qtd'], 1200); self.assertNotIn('vendas', corpo)
+        self.assertEqual(sinal['metricas']['posicao'], 2)
+
+    def test_rodar_amazon_grava_produtos_e_barra_risco(self):
+        api = Falsa()
+        r = rodar_amazon(api, 'cozinha', lambda u: (200, 'Mais Vendidos', u, [CARD, CARD2, CARD_RISCO]))
+        self.assertEqual((r['lidos'], r['gravados']), (3, 2))
+        self.assertEqual(sum(1 for c in api.chamadas if c[0] == 'produto'), 2); self.assertEqual(api.fim, ('OK', 2, None))
+
+    def test_rodar_amazon_bloqueado_fecha_como_bloqueado(self):
+        api = Falsa(); r = rodar_amazon(api, 'cozinha', lambda u: (403, '', u, []))
+        self.assertIn('bloqueado', r); self.assertEqual(api.fim[0], 'BLOQUEADO'); self.assertFalse(any(c[0] == 'produto' for c in api.chamadas))
+
+
+    def test_sonda_shopee_bloqueada_vira_bloqueado(self):
+        api = Falsa(); r = sondar_fonte(api, 'shopee_br', lambda u: (200, 'Shopee', 'https://shopee.com.br/verify/traffic/error', []))
+        self.assertIn('bloqueado', r); self.assertEqual(api.fim[0], 'BLOQUEADO')
 
 
 if __name__ == '__main__':

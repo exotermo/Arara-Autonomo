@@ -7,8 +7,9 @@
 import argparse
 import os
 import sys
+import time
 
-from . import coletores
+from . import coletores, marketplaces, pipeline
 from .cliente import ApiRadar, ErroApi
 from .nichos import NICHOS
 from ..tendencias.fontes import SourceError
@@ -33,6 +34,38 @@ def rodar(api, fonte, nicho=None, coletar=None):
         return {'run': run, 'erro': str(e)}
 
 
+def rodar_amazon(api, nicho, obter, limite=30):
+    """Mais vendidos da Amazon BR no departamento do nicho: sinal de origem + produto com score. Bloqueio vira BLOQUEADO."""
+    run = api.abrir_run(pipeline.FONTE_AMAZON, nicho)
+    try:
+        brutos = marketplaces.coletar_amazon(marketplaces.CATEGORIAS_AMAZON[nicho], obter, limite)
+    except marketplaces.Bloqueado as e:
+        api.fechar_run(run, 'BLOQUEADO', 0, str(e)); return {'run': run, 'bloqueado': str(e)}
+    except (KeyError, ValueError) as e:
+        api.fechar_run(run, 'ERRO', 0, str(e)); return {'run': run, 'erro': str(e)}
+    pares = [pipeline.montar_produto(b, nicho) for b in brutos]
+    _, ids = api.sinais(run, [s for _, s in pares]) if pares else (0, [])
+    gravados = 0
+    for corpo, _ in pares:
+        if corpo['score'] > 0 or 'motivo_zero' not in corpo['scoreDetalhe']:   # risco (score 0 com motivo) não entra no Radar
+            api.produto(corpo); gravados += 1
+    api.fechar_run(run, 'OK', gravados)
+    return {'run': run, 'lidos': len(brutos), 'gravados': gravados}
+
+
+SONDAS = {'shopee_br': 'https://shopee.com.br/', 'mercado_livre_br': 'https://www.mercadolivre.com.br/mais-vendidos'}
+
+
+def sondar_fonte(api, fonte, obter):
+    """Shopee e Mercado Livre bloqueiam navegador automatizado nas páginas públicas: registra o estado real no painel."""
+    run = api.abrir_run(fonte)
+    try:
+        marketplaces.sondar(SONDAS[fonte], obter)
+    except marketplaces.Bloqueado as e:
+        api.fechar_run(run, 'BLOQUEADO', 0, str(e)); return {'run': run, 'bloqueado': str(e)}
+    api.fechar_run(run, 'ERRO', 0, 'Página acessível, mas o coletor desta fonte ainda não foi escrito'); return {'run': run, 'erro': 'coletor não implementado'}
+
+
 def _coletar(fonte, nicho):
     if fonte == coletores.FONTE_TRENDS:
         return coletores.google_trends()
@@ -48,11 +81,22 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog='arara_pesquisa.radar')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('semear', help='cria os nichos semente')
-    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE]); r.add_argument('--nicho', choices=sorted(NICHOS))
+    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS))
     a = p.parse_args(argv)
     try:
         api = ApiRadar()
-        print(semear(api), 'nichos' if a.cmd == 'semear' else '') if a.cmd == 'semear' else print(rodar(api, a.fonte, a.nicho))
+        if a.cmd == 'semear': print(semear(api), 'nichos')
+        elif a.fonte == pipeline.FONTE_AMAZON:
+            obter, fechar = marketplaces.abrir_navegador()
+            try:
+                for slug in ([a.nicho] if a.nicho else list(marketplaces.CATEGORIAS_AMAZON)):
+                    print(slug, rodar_amazon(api, slug, obter)); time.sleep(6)   # ritmo lento: uma categoria a cada poucos segundos
+            finally: fechar()
+        elif a.fonte in SONDAS:
+            obter, fechar = marketplaces.abrir_navegador()
+            try: print(a.fonte, sondar_fonte(api, a.fonte, obter))
+            finally: fechar()
+        else: print(rodar(api, a.fonte, a.nicho))
     except ErroApi as e:
         print(f'Erro: {e}', file=sys.stderr); return 1
     return 0
