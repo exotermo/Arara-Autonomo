@@ -55,3 +55,9 @@ PYTHONPATH=worker-pesquisa python -m arara_pesquisa.radar sugerir               
   2. `radar rodar --fonte shopee_br --assistido [--nicho X]` (ML: lê Mais vendidos e até 15 categorias): lê só páginas públicas, devagar (8 s entre páginas), grava produtos com marketplace correto.
   Sem disfarce de automação: se o site pedir verificação ou login de novo, a coleta para como BLOQUEADO e a mensagem diz para repetir o passo 1. Os seletores desses dois sites ainda não foram validados contra as páginas reais (só contra páginas falsas).
 - `scripts/rodar-radar.sh` roda tudo à mão (sem serviço).
+
+### Mercado Livre com um clique (bookmarklet)
+1. Crie um favorito no navegador com o conteúdo de `scripts/bookmarklet-ml.txt` como endereço (nome: "Enviar para o Arara").
+2. No hub de afiliados (mercadolivre.com.br/afiliados/hub), escolha Mais vendidos e uma categoria e clique no favorito. Ele rola até carregar tudo e baixa `arara-ml-<hora>.json` em Downloads. Roda só no seu navegador, quando você clica; não envia nada pela rede.
+3. `radar importar-ml --pasta ~/Downloads` importa os arquivos novos e marca como `.importado`; com `--observar` fica vigiando a pasta.
+Os seletores do bookmarklet (`a.poly-component__title`, `aria-label` de preço) foram inferidos de um link real e **ainda não foram testados na página viva**.

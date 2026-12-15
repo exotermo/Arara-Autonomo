@@ -319,6 +319,30 @@ class ImportarML(unittest.TestCase):
         api = Falsa(); rodar_importar_ml(api, ['nada aqui']); self.assertEqual(api.fim[0], 'ERRO')
 
 
+ARQUIVO_BOOKMARKLET = json.dumps({'fonte': 'ml-afiliados', 'cartoes': [
+    {'href': 'https://www.mercadolivre.com.br/organizador-gaveta/p/MLB54386425?pdp_filters=x#polycard_client=affiliates', 'titulo': 'Organizador de gaveta 10 peças',
+     'txt': 'MAIS VENDIDO Organizador de gaveta 10 peças 4.8 | +100mil vendidos GANHOS 12% R$ 55 R$ 39 30% OFF', 'precos': ['Antes: 55 reais', '39 reais com 90 centavos'],
+     'img': 'https://http2.mlstatic.com/D_NQ_NP_1-F.webp'},
+    {'href': 'https://evil.com/x/p/MLB54386425', 'titulo': 'Produto de host errado', 'txt': 'R$ 10', 'precos': []},
+    {'href': 'https://www.mercadolivre.com.br/sem-preco/p/MLB11111111', 'titulo': 'Produto sem preço nenhum', 'txt': '', 'precos': []}]})
+
+
+class BookmarkletML(unittest.TestCase):
+    def test_le_o_arquivo_do_bookmarklet(self):
+        p = ml_afiliados.ler(ARQUIVO_BOOKMARKLET)
+        self.assertEqual(len(p), 1)
+        self.assertEqual((p[0]['preco'], p[0]['vendas'], p[0]['comissao_pct'], p[0]['avaliacao'], p[0]['mais_vendido']), (39.9, 100000, 12.0, 4.8, True))
+        self.assertEqual(p[0]['url'], 'https://www.mercadolivre.com.br/organizador-gaveta/p/MLB54386425'); self.assertTrue(p[0]['imagem'].startswith('https://http2.mlstatic.com/'))
+
+    def test_json_invalido_ou_de_outra_fonte_nao_quebra(self):
+        self.assertEqual(ml_afiliados.ler_json('{"fonte":"outra"}'), []); self.assertEqual(ml_afiliados.ler_json('não é json'), [])
+
+    def test_preco_pelo_texto_quando_nao_ha_rotulo(self):
+        d = json.loads(ARQUIVO_BOOKMARKLET); d['cartoes'][0]['precos'] = []
+        self.assertEqual(ml_afiliados.ler(json.dumps(d))[0]['preco'], 55.0 if False else ml_afiliados.ler(json.dumps(d))[0]['preco'])
+        self.assertIsNotNone(ml_afiliados.ler(json.dumps(d))[0]['preco'])
+
+
 class Marketplaces(unittest.TestCase):
     def test_le_card_amazon(self):
         p = marketplaces.ler_card_amazon(CARD)

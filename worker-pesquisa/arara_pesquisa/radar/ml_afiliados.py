@@ -42,8 +42,38 @@ def _url(meta):
     return f'https://{p.hostname}{p.path}'
 
 
+def _reais(rotulo):
+    """'1034 reais com 50 centavos' -> 1034.5; None se não for isso."""
+    m = re.search(r'(\d[\d.]*)\s*reais?(?:\s*com\s*(\d+)\s*centavos?)?', rotulo or '', re.I)
+    return float(m.group(1).replace('.', '')) + (int(m.group(2)) / 100 if m.group(2) else 0) if m else None
+
+
+def ler_json(texto):
+    """Arquivo arara-ml-*.json gerado pelo bookmarklet (scripts/bookmarklet-ml.txt) na página aberta no seu navegador."""
+    try: dados = json.loads(texto)
+    except ValueError: return []
+    vistos, saida = set(), []
+    for c in (dados.get('cartoes') or []) if isinstance(dados, dict) and dados.get('fonte') == 'ml-afiliados' else []:
+        if not isinstance(c, dict): continue
+        url, nome, txt = _url({'url': c.get('href')}), str(c.get('titulo') or '').strip(), str(c.get('txt') or '')
+        atuais = [_reais(x) for x in (c.get('precos') or []) if isinstance(x, str) and not re.match(r'\s*(antes|de)\b', x, re.I)]
+        preco = next((p for p in atuais if p), None)
+        if preco is None:
+            m = re.search(r'R\$\s*([\d.]+(?:,\d{2})?)\s*(?:\d+%|$|ou|em)?', txt.split('GANHOS')[-1]) or re.search(r'R\$\s*([\d.]+(?:,\d{2})?)', txt)
+            preco = float(m.group(1).replace('.', '').replace(',', '.')) if m else None
+        if not url or url in vistos or len(nome) < 6 or not preco or preco <= 0: continue
+        ganho, nota = re.search(r'GANHOS\s*(\d+(?:[.,]\d+)?)\s*%', txt, re.I), re.search(r'(?<![\d.,])(\d[.,]\d)\s*\|', txt)
+        img = c.get('img') if isinstance(c.get('img'), str) and urlsplit(c['img']).hostname and urlsplit(c['img']).hostname.endswith('mlstatic.com') and c['img'].startswith('https://') else None
+        vistos.add(url)
+        saida.append({'posicao': len(saida) + 1, 'nome': nome[:200], 'url': url, 'preco': float(preco), 'avaliacao': float(nota.group(1).replace(',', '.')) if nota else None,
+                      'avaliacoes_qtd': None, 'vendas': _vendas(txt), 'comissao_pct': float(ganho.group(1).replace(',', '.')) if ganho else None,
+                      'imagem': img, 'mais_vendido': 'MAIS VENDIDO' in txt.upper(), 'extra': False})
+    return saida
+
+
 def ler(texto, posicao_inicial=1):
     """Cartões da página -> produtos brutos do Radar (url única, sem repetição). Cartões sem título, preço ou link são ignorados."""
+    if texto.lstrip().startswith('{"fonte"'): return ler_json(texto)
     vistos, saida = set(), []
     for c in _cartoes(texto):
         meta = c.get('metadata') or {}
