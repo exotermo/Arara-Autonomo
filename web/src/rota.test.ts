@@ -25,6 +25,7 @@ describe('login e convite', () => {
   it('lê o convite só com código no formato esperado', () => {
     const c = 'AbCdEfGhIjKlMnOpQrStUvWx-_0123456789abc'
     expect(lerRota(`#/convite/${c}`)).toEqual({ pagina: 'convite', codigo: c })
+    expect(lerRota('#/comprar')).toEqual({ pagina: 'comprar' })
     expect(lerRota('#/convite/curto')).toEqual({ pagina: 'inicio' })
     expect(lerRota('#/entrar')).toEqual({ pagina: 'entrar' })
     expect(lerRota('#/conta')).toEqual({ pagina: 'conta' })

@@ -14,6 +14,7 @@ import { Conta } from './paginas/Conta'
 import { Arquivos } from './paginas/Arquivos'
 import { Login } from './paginas/Login'
 import { Convite } from './paginas/Convite'
+import { Comprar } from './paginas/Comprar'
 import { Icone, type NomeIcone } from './componentes/Icones'
 
 const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) => boolean; frente?: string; grupo: string; contrato?: Frente }[] = [
@@ -52,6 +53,7 @@ function useSessao() {
 export function App() {
   const rota = useRota()
   const { sessao, recarregar } = useSessao()
+  if (rota.pagina === 'comprar') return <Comprar />
   if (rota.pagina === 'convite') return <Convite codigo={rota.codigo} aoConcluir={recarregar} />
   if (sessao.fase === 'carregando') return <main className="auth" aria-busy="true"><p className="lide">Carregando…</p></main>
   if (sessao.fase === 'anonimo') return <Login aoEntrar={recarregar} />

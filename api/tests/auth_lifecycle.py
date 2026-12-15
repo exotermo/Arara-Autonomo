@@ -35,8 +35,8 @@ def sql(statement):
     return command('docker', 'exec', NAME, 'psql', '-U', 'arara', '-d', 'arara', '-At', '-c', statement)
 
 
-def http(path, body=None, cookie=None, bearer=False, csrf=True, method=None, origin=None):
-    h = {'Content-Type': 'application/json'}
+def http(path, body=None, cookie=None, bearer=False, csrf=True, method=None, origin=None, headers=None):
+    h = {'Content-Type': 'application/json', **(headers or {})}
     if bearer: h['Authorization'] = 'Bearer ' + TOKEN
     if cookie: h['Cookie'] = 'arara_sessao=' + cookie
     if csrf: h['X-Arara'] = '1'

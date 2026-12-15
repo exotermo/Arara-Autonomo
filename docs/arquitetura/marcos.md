@@ -224,3 +224,12 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - `Autenticacao.ip` passa a usar `X-Real-IP` só quando o pedido vem de endereço privado (a borda), para o limite de tentativas contar o cliente real e não o contêiner.
 - Verificação: `scripts/testar-borda.sh` (captou e corrigiu um `root` faltando em `/assets/`).
 - Pendente do usuário: `ARARA_ALLOWED_ORIGINS`/`ARARA_COOKIE_SECURE` no `.env`, domínio e hostname no conector Cloudflare.
+
+## Marco 083 — planos, pedido e Pix pelo Mercado Pago
+
+- V23: `plan` (R$ 80 Vídeo 3D, R$ 120 Vídeo + produto + postagem, R$ 100 Radar mensal; preços em centavos no banco), `purchase_order` e `payment_event`.
+- Rotas públicas (sem conta): `GET /api/v1/public/planos`, `POST /public/pedidos` (exige aceite dos termos e `X-Arara`), `GET /public/pedidos/{token}` e `POST /public/mercadopago/webhook`. O token do comprador só aparece na criação e fica em hash no banco.
+- **Pagamento só vale pela consulta na fonte** (`GET /v1/payments/{id}`), nunca pelo corpo do webhook: o pagamento precisa trazer o `external_reference` do pedido e o valor exato, e `PAGO` acontece uma vez. Limites: até 3 pedidos em aberto por e-mail e 10 por IP por hora; conferência no máximo a cada 5 s por pedido.
+- Reembolso total pelo administrador (`POST /dashboard/admin/orders/{id}/refund`, chave de idempotência própria). Página pública `#/comprar` com QR do Pix e confirmação automática.
+- **Não verificado:** a documentação oficial lida confirma a criação, a consulta e o reembolso por `/v1/payments`, mas não traz o manifesto da assinatura `x-signature` nem o caminho do QR na resposta. A assinatura (manifesto de memória) é só registrada como sinal e não decide nada; o caminho `point_of_interaction.transaction_data.qr_code` precisa ser confirmado com uma cobrança de teste real. O Mercado Pago marca `/v1/payments` como legado em favor da Orders API; avaliar a troca depois.
+- Teste: `api/tests/pagamento_lifecycle.py` com Mercado Pago simulado (valor divergente e pedido alheio não liberam, repetição não paga duas vezes, reembolso uma vez, provedor fora do ar).

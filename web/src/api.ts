@@ -110,7 +110,13 @@ export interface RadarProduto {
 }
 export interface RadarColeta { fonte: string; status: 'RODANDO' | 'OK' | 'PARCIAL' | 'BLOQUEADO' | 'ERRO'; itens: number; erro: string | null; iniciadoEm: string; terminouEm: string | null; nicho: string | null }
 
+export interface PlanoPublico { code: string; nome: string; descricao: string; precoCentavos: number; unidade: 'VIDEO' | 'MES'; frentes: string }
+export interface PedidoPublico { status: 'PENDENTE' | 'PAGO' | 'CANCELADO' | 'REEMBOLSADO' | 'ESGOTADO'; plano: string; valorCentavos: number; expiraEm: string | null; copiaECola?: string; qrCodeBase64?: string | null; token?: string }
+
 export const api = {
+  planosPublicos: () => pedir<{ pagamentoDisponivel: boolean; items: PlanoPublico[] }>('/api/v1/public/planos'),
+  criarPedido: (email: string, plano: string, aceiteTermos: boolean) => pedir<PedidoPublico>('/api/v1/public/pedidos', { email, plano, aceiteTermos }),
+  statusPedido: (token: string) => pedir<PedidoPublico>(`/api/v1/public/pedidos/${encodeURIComponent(token)}`),
   uso: (mes?: string) => pedir<Uso>(`/api/v1/me/uso${mes ? `?mes=${mes}` : ''}`),
   arquivos: () => pedir<Arquivos>('/api/v1/dashboard/files'),
   excluirArquivo: (id: string) => pedir<{ id: string; bytesLiberados: number }>(`/api/v1/dashboard/files/${id}?confirmar=true`, undefined, 'DELETE'),

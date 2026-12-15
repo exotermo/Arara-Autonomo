@@ -158,9 +158,9 @@ def main():
         java = '/home/xande/.sdkman/candidates/java/21.0.12-tem'
         env = {**os.environ, 'JAVA_HOME': java, 'PATH': java + '/bin:' + os.environ['PATH'],
                'ARARA_DATABASE_PASSWORD': 'teste-isolado', 'ARARA_DATABASE_URL': f'jdbc:postgresql://127.0.0.1:{port}/arara',
-               'ARARA_API_TOKEN': A.TOKEN, 'ARARA_PORT': str(A.PORT), 'ARARA_VAULT_KEY': base64.b64encode(os.urandom(32)).decode()}
+               'ARARA_API_TOKEN': A.TOKEN, 'ARARA_PORT': str(A.PORT), 'ARARA_VAULT_KEY': base64.b64encode(os.urandom(32)).decode(), **getattr(A, 'EXTRA_ENV', {})}
         process = subprocess.Popen(['/home/xande/.sdkman/candidates/maven/current/bin/mvn', '-o', '-q', '-f', 'api/pom.xml', 'spring-boot:run'],
-                                   cwd=A.RAIZ, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                                   cwd=A.RAIZ, env=env, stdout=open(os.environ['ARARA_TEST_LOG'], 'w') if os.environ.get('ARARA_TEST_LOG') else subprocess.DEVNULL, stderr=subprocess.STDOUT if os.environ.get('ARARA_TEST_LOG') else subprocess.DEVNULL, start_new_session=True)
         for _ in range(120):
             if process.poll() is not None: raise RuntimeError('API não iniciou')
             try:
@@ -170,7 +170,7 @@ def main():
         else: raise RuntimeError('Tempo de inicialização excedido')
         cenario()
     finally:
-        if process:
+        if process and process.poll() is None:
             os.killpg(process.pid, signal.SIGTERM)
             try: process.wait(timeout=10)
             except subprocess.TimeoutExpired: os.killpg(process.pid, signal.SIGKILL); process.wait()

@@ -370,3 +370,12 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 .aviso-ok { background: var(--verde-claro, #e6f4ea); color: var(--verde, #1b5e20); padding: .6rem .8rem; border-radius: 8px; font-size: .9rem; display: flex; gap: .8rem; align-items: center; justify-content: space-between; }
 .nav-trava { display: block; font-size: .7rem; opacity: .7; margin-left: auto; white-space: nowrap; }
 .chip input { margin-right: .35rem; }
+
+.comprar { max-width: 640px; margin: 2rem auto; display: grid; gap: 1rem; }
+.planos { display: grid; gap: .6rem; }
+.plano { display: grid; gap: .2rem; padding: .8rem 1rem; border: 1px solid var(--borda, #ddd); border-radius: 10px; cursor: pointer; }
+.plano.ativo { border-color: var(--azul, #3b4cca); box-shadow: 0 0 0 2px var(--azul, #3b4cca) inset; }
+.plano input { position: absolute; opacity: 0; }
+.plano .preco { font-weight: 700; font-size: 1.15rem; } .plano .preco small { font-weight: 400; opacity: .7; }
+.aceite { display: flex; gap: .5rem; align-items: flex-start; }
+.qr-pix { display: block; margin: .5rem auto; image-rendering: pixelated; }

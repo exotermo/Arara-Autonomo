@@ -44,7 +44,8 @@ class AuthFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         return ("POST".equals(request.getMethod()) && "/api/v1/pombo/webhook".equals(uri)) ||
             ("GET".equals(request.getMethod()) && "/healthz".equals(uri)) ||
-            uri.startsWith("/api/v1/auth/");   // login e convite: o AuthController confere origem e tentativas
+            uri.startsWith("/api/v1/auth/") ||   // login e convite: o AuthController confere origem e tentativas
+            uri.startsWith("/api/v1/public/");   // planos, pedido e webhook de pagamento: sem conta (o PagamentoController valida)
     }
 
     /** Rotas que um usuário logado pode chamar (o resto é só do token de serviço). */
