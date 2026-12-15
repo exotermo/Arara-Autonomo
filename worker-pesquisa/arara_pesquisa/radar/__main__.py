@@ -9,7 +9,7 @@ import os
 import sys
 import time
 
-from . import coletores, marketplaces, pipeline
+from . import coletores, funil, marketplaces, pipeline, sugerir as sugestao
 from .cliente import ApiRadar, ErroApi
 from .nichos import NICHOS
 from ..tendencias.fontes import SourceError
@@ -34,7 +34,7 @@ def rodar(api, fonte, nicho=None, coletar=None):
         return {'run': run, 'erro': str(e)}
 
 
-def rodar_amazon(api, nicho, obter, limite=30):
+def rodar_amazon(api, nicho, obter, limite=30, classificar=None):
     """Mais vendidos da Amazon BR no departamento do nicho: sinal de origem + produto com score. Bloqueio vira BLOQUEADO."""
     run = api.abrir_run(pipeline.FONTE_AMAZON, nicho)
     try:
@@ -43,7 +43,9 @@ def rodar_amazon(api, nicho, obter, limite=30):
         api.fechar_run(run, 'BLOQUEADO', 0, str(e)); return {'run': run, 'bloqueado': str(e)}
     except (KeyError, ValueError) as e:
         api.fechar_run(run, 'ERRO', 0, str(e)); return {'run': run, 'erro': str(e)}
-    pares = [pipeline.montar_produto(b, nicho) for b in brutos]
+    brutos = funil.sem_duplicados(brutos)
+    lumi = classificar([b['nome'] for b in brutos]) if classificar else [None] * len(brutos)
+    pares = [pipeline.montar_produto(b, nicho, lumi=l) for b, l in zip(brutos, lumi)]
     _, ids = api.sinais(run, [s for _, s in pares]) if pares else (0, [])
     gravados = 0
     for corpo, _ in pares:
@@ -81,16 +83,21 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog='arara_pesquisa.radar')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('semear', help='cria os nichos semente')
-    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS))
+    sub.add_parser('sugerir', help='sugere nichos específicos a partir dos produtos coletados')
+    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS)); r.add_argument('--lumi', action='store_true', help='usa o Lumi local (LUMI_API_TOKEN) para nicho e nota de vídeo')
     a = p.parse_args(argv)
     try:
         api = ApiRadar()
         if a.cmd == 'semear': print(semear(api), 'nichos')
+        elif a.cmd == 'sugerir':
+            lista = sugestao.sugerir(api.produtos())
+            for n in lista: api.nicho(n['slug'], n['nome'], 'SUGERIDO', ativo=False, score=n['score'], motivos=n['motivos'])
+            print(len(lista), 'nichos sugeridos')
         elif a.fonte == pipeline.FONTE_AMAZON:
             obter, fechar = marketplaces.abrir_navegador()
             try:
                 for slug in ([a.nicho] if a.nicho else list(marketplaces.CATEGORIAS_AMAZON)):
-                    print(slug, rodar_amazon(api, slug, obter)); time.sleep(6)   # ritmo lento: uma categoria a cada poucos segundos
+                    print(slug, rodar_amazon(api, slug, obter, classificar=funil.classificar if a.lumi else None)); time.sleep(6)   # ritmo lento: uma categoria a cada poucos segundos
             finally: fechar()
         elif a.fonte in SONDAS:
             obter, fechar = marketplaces.abrir_navegador()

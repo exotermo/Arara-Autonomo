@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, type Brief } from '../api'
-import { ir } from '../rota'
+import { ir, parametros } from '../rota'
 import { PRESETS } from '../presets'
 
 const TONS: { valor: Brief['tom']; nome: string; desc: string; emoji: string }[] = [
@@ -23,7 +23,8 @@ export function validar(b: Brief, passo: number): string | null {
 }
 
 export function NovoVideo() {
-  const [b, setB] = useState<Brief>(VAZIO)
+  const origem = parametros(location.hash)   // vindo do Radar: #/novo?produto=…&radar=<id>
+  const [b, setB] = useState<Brief>({ ...VAZIO, produto: (origem.get('produto') ?? '').slice(0, 120) })
   const [passo, setPasso] = useState(0)
   const [pedirAprovacao, setPedirAprovacao] = useState(true)
   const [enviando, setEnviando] = useState(false)
@@ -37,6 +38,8 @@ export function NovoVideo() {
     try {
       const { id } = await api.criar({ ...b, apelido: b.apelido?.trim() || undefined })
       if (pedirAprovacao) await api.pedirAprovacaoTema(id)
+      const radar = origem.get('radar')
+      if (radar) await api.radarDecidir(radar, 'VIROU_VIDEO', id).catch(() => undefined)   // só admin marca; o vídeo nasce mesmo assim
       ir(`#/projeto/${id}`)
     } catch (e) {
       setErro((e as Error).message)

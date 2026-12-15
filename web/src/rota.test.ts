@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frenteDa, lerRota } from './rota'
+import { frenteDa, lerRota, parametros } from './rota'
 
 describe('rotas', () => {
   it('lê as páginas simples e cai no início', () => {
@@ -28,5 +28,13 @@ describe('login e convite', () => {
     expect(lerRota('#/convite/curto')).toEqual({ pagina: 'inicio' })
     expect(lerRota('#/entrar')).toEqual({ pagina: 'entrar' })
     expect(lerRota('#/conta')).toEqual({ pagina: 'conta' })
+  })
+})
+
+describe('parâmetros no hash', () => {
+  it('ignora a query ao achar a página e a expõe à parte', () => {
+    expect(lerRota('#/novo?produto=Pote&radar=abc')).toEqual({ pagina: 'novo' })
+    expect(parametros('#/novo?produto=Pote%20X&radar=abc').get('produto')).toBe('Pote X')
+    expect(parametros('#/novo').get('produto')).toBeNull()
   })
 })

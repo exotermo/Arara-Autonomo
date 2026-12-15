@@ -177,3 +177,9 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
   (`/api/v1/radar/**`, sessão de usuário recebe 403); o painel lê em `/api/v1/dashboard/radar/**` e só administrador decide.
 - Sinais idempotentes por dia, produtos com upsert por marketplace+URL que preserva a decisão do operador, nichos sugeridos que o worker não religa.
 - Teste: `api/tests/radar_lifecycle.py`. Próximos: 061 coletores públicos e score, 062 funil Lumi, 063 Playwright, 064 nichos e painel.
+
+## marcos 061–064: motor de pesquisa de produtos (15/12/2026)
+- 061 nichos semente, score determinístico e coletores de tendência; 063 Mais vendidos da Amazon BR com Playwright (Shopee e Mercado Livre bloqueiam: status BLOQUEADO);
+  062 funil do Lumi com avaliação em 60 títulos (híbrido: 76,7 % de nicho); 064 sugestão de nichos específicos e página Radar do painel com "Criar vídeo".
+- Primeira coleta real: 30 produtos de Cozinha pontuados. Detalhes e números em `docs/arquitetura/radar.md`.
+- Pendente: credenciais das APIs de afiliados (Shopee, Mercado Livre) e `YOUTUBE_API_KEY`.

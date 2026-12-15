@@ -89,7 +89,22 @@ async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE'): Pr
 export interface Usuario { id: string; email: string; nome: string; role: 'ADMIN' | 'USER'; quotaBytes: number; recuperacaoRestantes: number; criadoEm?: string }
 export interface SessaoInfo { id: string; criadaEm: string; ultimoUso: string; ip: string | null; agent: string | null; atual: boolean }
 
+export interface RadarNicho { id: string; slug: string; nome: string; origem: 'SEED' | 'MANUAL' | 'SUGERIDO'; ativo: boolean; score: number | null; motivos: string[]; produtos?: number }
+export interface RadarProduto {
+  id: string; nome: string; marketplace: string; url: string; preco: number | null; avaliacao: number | null; vendas: number | null
+  comissaoPct: number | null; imagemUrl: string | null; status: 'NOVO' | 'APROVADO' | 'DESCARTADO' | 'VIROU_VIDEO'; projetoId: string | null
+  score: number; scoreDetalhe: Record<string, unknown>; ultimoVisto: string; nicho: string | null; nichoNome: string | null
+}
+export interface RadarColeta { fonte: string; status: 'RODANDO' | 'OK' | 'PARCIAL' | 'BLOQUEADO' | 'ERRO'; itens: number; erro: string | null; iniciadoEm: string; terminouEm: string | null; nicho: string | null }
+
 export const api = {
+  radarNichos: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/niches').then((d) => d.items),
+  radarSugestoes: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/suggestions').then((d) => d.items),
+  radarColetas: () => pedir<{ items: RadarColeta[] }>('/api/v1/dashboard/radar/runs').then((d) => d.items),
+  radarProdutos: (nicho?: string | null, status?: string) =>
+    pedir<{ items: RadarProduto[] }>(`/api/v1/dashboard/radar/products?limit=60${nicho ? `&nicho=${nicho}` : ''}${status ? `&status=${status}` : ''}`).then((d) => d.items),
+  radarDecidir: (id: string, status: RadarProduto['status'], projetoId?: string) => pedir<{ id: string }>(`/api/v1/dashboard/radar/products/${id}/decisao`, { status, projetoId }),
+  radarNichoAtivo: (id: string, ativo: boolean) => pedir<{ id: string }>(`/api/v1/dashboard/radar/niches/${id}/ativo`, { ativo }),
   projetos: (arquivados = false) => pedir<{ items: ResumoProjeto[] }>(`/api/v1/dashboard/projects?limit=200${arquivados ? '&arquivados=true' : ''}`).then((d) => d.items),
   arquivar: (id: string, arquivar = true) => pedir<{ id: string }>(`/api/v1/dashboard/projects/${id}/archive?arquivar=${arquivar}`, {}),
   projeto: (id: string) => pedir<DetalheProjeto>(`/api/v1/dashboard/projects/${id}`),

@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-from arara_pesquisa.radar import coletores, marketplaces, nichos, pipeline, score
+from arara_pesquisa.radar import sugerir, avaliar_funil, coletores, funil, marketplaces, nichos, pipeline, score
 from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, semear, sondar_fonte
 from arara_pesquisa.radar.cliente import ApiRadar, ErroApi
 
@@ -160,6 +160,79 @@ class Marketplaces(unittest.TestCase):
     def test_sonda_shopee_bloqueada_vira_bloqueado(self):
         api = Falsa(); r = sondar_fonte(api, 'shopee_br', lambda u: (200, 'Shopee', 'https://shopee.com.br/verify/traffic/error', []))
         self.assertIn('bloqueado', r); self.assertEqual(api.fim[0], 'BLOQUEADO')
+
+
+def _resp(itens): return {'choices': [{'message': {'content': json.dumps({'itens': itens})}}]}
+
+
+class Funil(unittest.TestCase):
+    def test_classifica_em_lotes_e_valida(self):
+        chamadas = []
+        def fetch(req):
+            chamadas.append(req); n = len(json.loads(req['messages'][1]['content'])['titulos'])
+            return _resp([{'id': i, 'produto': f'p{i}', 'nicho': 'cozinha', 'nota_video': 4} for i in range(1, n + 1)])
+        r = funil.classificar([f't{i}' for i in range(23)], fetch=fetch)
+        self.assertEqual(len(chamadas), 3); self.assertEqual(len(r), 23); self.assertEqual(r[0]['nicho'], 'cozinha')
+
+    def test_so_titulos_vao_ao_modelo(self):
+        vistos = []
+        funil.classificar(['Pote R$ 29,90 mais vendido'], fetch=lambda req: vistos.append(req) or _resp([{'id': 1, 'produto': 'pote', 'nicho': 'cozinha', 'nota_video': 3}]))
+        corpo = json.loads(vistos[0]['messages'][1]['content']); self.assertEqual(list(corpo), ['titulos']); self.assertEqual(list(corpo['titulos'][0]), ['id', 'titulo'])
+
+    def test_resposta_invalida_vira_none_sem_derrubar(self):
+        ruins = [{'itens': []}, {'itens': [{'id': 1, 'produto': 'x', 'nicho': 'cozinha', 'nota_video': 9}]},
+                 {'itens': [{'id': 2, 'produto': 'xx', 'nicho': 'cozinha', 'nota_video': 3}]}, 'não é json']
+        for ruim in ruins:
+            r = funil.classificar(['a'], fetch=lambda req, x=ruim: {'choices': [{'message': {'content': x if isinstance(x, str) else json.dumps(x)}}]})
+            self.assertEqual(r, [None])
+        self.assertEqual(funil.classificar(['a'], fetch=lambda req: {}), [None])
+
+    def test_nicho_desconhecido_vira_none(self):
+        r = funil.classificar(['a'], fetch=lambda req: _resp([{'id': 1, 'produto': 'coisa', 'nicho': 'inventado', 'nota_video': 3}]))
+        self.assertIsNone(r[0]['nicho']); self.assertEqual(r[0]['nota_video'], 3)
+
+    def test_duplicados_por_tokens(self):
+        self.assertTrue(funil.duplicado('Organizador de Cabos Magnético 6 Slots', 'Organizador Cabos Magnético 6 Slots Preto'))
+        self.assertFalse(funil.duplicado('Organizador de cabos', 'Gancho adesivo parede'))
+        ps = [{'nome': 'Pote Hermético 12 un'}, {'nome': 'Pote Hermético 12 un cinza'}, {'nome': 'Escova de pelos'}]
+        self.assertEqual([p['nome'] for p in funil.sem_duplicados(ps)], ['Pote Hermético 12 un', 'Escova de pelos'])
+
+    def test_lumi_define_nota_e_nicho_no_produto_mas_risco_zera(self):
+        bruto = {**marketplaces.ler_card_amazon(CARD2), 'nome': 'Coisa estranha sem palavra-chave'}
+        corpo, _ = pipeline.montar_produto(bruto, 'cozinha', lumi={'produto': 'coisa', 'nicho': 'escritorio-home-office', 'nota_video': 5})
+        self.assertEqual(corpo['nicho'], 'escritorio-home-office'); self.assertEqual(corpo['scoreDetalhe']['nota_video'], 5)
+        regra, _ = pipeline.montar_produto(marketplaces.ler_card_amazon(CARD2), 'cozinha', lumi={'produto': 'x', 'nicho': 'pets', 'nota_video': 4})
+        self.assertEqual(regra['nicho'], 'organizacao-casa', 'palavra-chave no título vence o nicho do Lumi')
+        risco = marketplaces.ler_card_amazon(CARD_RISCO)
+        c2, _ = pipeline.montar_produto(risco, 'cozinha', lumi={'produto': 'x', 'nicho': 'cozinha', 'nota_video': 5})
+        self.assertEqual(c2['score'], 0.0)
+
+    def test_conjunto_de_avaliacao_esta_bem_formado(self):
+        casos = json.loads(avaliar_funil.CASOS.read_text(encoding='utf-8'))
+        self.assertEqual(len(casos), 60); self.assertTrue(all(c['nicho'] in nichos.NICHOS and 1 <= c['nota_min'] <= c['nota_max'] <= 5 for c in casos))
+        self.assertEqual(len({c['titulo'] for c in casos}), 60)
+        r = avaliar_funil.avaliar(casos[:2], lambda t: [{'nicho': casos[0]['nicho'], 'nota_video': 5}, None])
+        self.assertEqual((r['total'], r['respostas_validas'], r['nicho_ok']), (2, 1, 1))
+
+
+def _p(nome, nicho='pets', score=60, preco=40, aval=4.5, generico=None):
+    return {'nome': nome, 'nicho': nicho, 'score': score, 'preco': preco, 'avaliacao': aval, 'scoreDetalhe': {'produto_generico': generico} if generico else {}}
+
+
+class Sugerir(unittest.TestCase):
+    def test_agrupa_por_tipo_e_pontua_com_motivos(self):
+        ps = [_p('Comedouro Automático Gato 2L'), _p('Comedouro Inteligente Wi-Fi', score=80), _p('Comedouro Pet Antiformiga', score=70), _p('Coleira Peitoral', score=90)]
+        r = sugerir.sugerir(ps)
+        self.assertEqual(len(r), 1); self.assertEqual(r[0]['slug'], 'pets-comedouro')
+        self.assertTrue(r[0]['nome'].startswith('Pets: comedouro')); self.assertIn('produtos desse tipo', r[0]['motivos'][0]); self.assertGreater(r[0]['score'], 40)
+
+    def test_usa_o_nome_generico_do_lumi_e_ignora_risco_e_sem_nicho(self):
+        ps = [_p('Xyz 123', generico='escova removedora de pelos'), _p('Abc', generico='escova removedora de pelos'), _p('Suplemento', score=0), _p('Sem nicho', nicho=None)]
+        r = sugerir.sugerir(ps); self.assertEqual([s['nome'] for s in r], ['Pets: escova'])
+
+    def test_slug_valido_para_a_api(self):
+        import re
+        for s in sugerir.sugerir([_p('Comedouro Automático'), _p('Comedouro Pet')]): self.assertTrue(re.fullmatch(r'[a-z0-9-]{2,60}', s['slug']))
 
 
 if __name__ == '__main__':

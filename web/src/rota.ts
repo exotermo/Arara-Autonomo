@@ -15,12 +15,18 @@ const SIMPLES: Record<string, Exclude<Pagina, 'projeto' | 'convite'>> = {
   '#/estudio': 'estudio', '#/novo': 'novo', '#/link': 'link', '#/radar': 'radar', '#/presets': 'presets', '#/integracoes': 'integracoes', '#/conta': 'conta', '#/entrar': 'entrar',
 }
 
-export function lerRota(hash: string): Rota {
+export function lerRota(completo: string): Rota {
+  const hash = completo.split('?')[0]   // #/novo?produto=… leva parâmetros
   const m = hash.match(/^#\/projeto\/([0-9a-f-]{36})$/)
   if (m) return { pagina: 'projeto', id: m[1] }
   const c = hash.match(/^#\/convite\/([A-Za-z0-9_-]{20,100})$/)
   if (c) return { pagina: 'convite', codigo: c[1] }
   return { pagina: SIMPLES[hash] ?? 'inicio' }
+}
+
+/** Parâmetros depois do `?` no hash. */
+export function parametros(hash: string): URLSearchParams {
+  return new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '')
 }
 
 /** Cor da página: cada frente tem a sua; o resto fica neutro. */

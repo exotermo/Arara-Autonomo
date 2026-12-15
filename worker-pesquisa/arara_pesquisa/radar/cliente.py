@@ -49,3 +49,7 @@ class ApiRadar:
 
     def produto(self, dados):
         return self._chamar('PUT', '/api/v1/radar/products', dados)
+
+    def produtos(self, limite=200):
+        """Lê os produtos ativos do Radar (o token de serviço também alcança as rotas do painel)."""
+        return self._chamar('GET', f'/api/v1/dashboard/radar/products?limit={limite}')['items']

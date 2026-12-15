@@ -5,14 +5,18 @@ from .nichos import NICHOS, classificar_nicho, riscos
 FONTE_AMAZON = 'amazon_br'
 
 
-def montar_produto(bruto, nicho_padrao, marketplace='AMAZON', fonte=FONTE_AMAZON, nota_video=None, saturacao=0.0):
+def montar_produto(bruto, nicho_padrao, marketplace='AMAZON', fonte=FONTE_AMAZON, nota_video=None, saturacao=0.0, lumi=None):
     """Devolve (corpo_para_API, sinal). O nicho do título vence o do departamento quando bate com outro nicho."""
     r = riscos(bruto['nome'])
-    nicho = classificar_nicho(bruto['nome']) or nicho_padrao
+    # Nicho: palavra-chave no título > nicho do Lumi > departamento. Medido em 15/12/2026 (60 títulos): as regras acertam mais
+    # o nicho que o Lumi 4B sozinho; o Lumi entra onde a regra não decide e dá a nota de vídeo. A regra de risco segue valendo.
+    nicho = classificar_nicho(bruto['nome']) or (lumi or {}).get('nicho') or nicho_padrao
+    if lumi: nota_video = lumi.get('nota_video')
     sinal = {'fonte': fonte, 'posicao': bruto.get('posicao')}
     pts, detalhe = pontuacao.pontuar(
         {'preco': bruto.get('preco'), 'avaliacao': bruto.get('avaliacao'), 'vendas': bruto.get('avaliacoes_qtd'), 'comissao_pct': None},
         sinais=[sinal], nota_video=nota_video, riscos=r, saturacao=saturacao)
+    if lumi: detalhe['produto_generico'] = lumi.get('produto')
     detalhe.update({'avaliacoes_qtd': bruto.get('avaliacoes_qtd'), 'posicao_lista': bruto.get('posicao'), 'fonte': fonte,
                     'nota': 'avaliações do marketplace são proxy de popularidade, não vendas'})
     corpo = {'nicho': nicho if nicho in NICHOS else None, 'nome': bruto['nome'], 'marketplace': marketplace, 'url': bruto['url'],

@@ -1,0 +1,362 @@
+[
+ {
+  "titulo": "Organizador de Cabos Magnético com 6 Slots para Mesa",
+  "nicho": "escritorio-home-office",
+  "nota_min": 4,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Kit 20 Ganchos Adesivos Resistentes para Parede",
+  "nicho": "organizacao-casa",
+  "nota_min": 4,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Prateleira Organizadora de Canto para Banheiro Sem Furos",
+  "nicho": "banheiro",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Abridor de Potes e Garrafas Antiderrapante",
+  "nicho": "cozinha",
+  "nota_min": 4,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Air Fryer Digital 12L Forno Oven 1800W",
+  "nicho": "cozinha",
+  "nota_min": 1,
+  "nota_max": 2
+ },
+ {
+  "titulo": "Descascador de Alho Silicone Tubo",
+  "nicho": "cozinha",
+  "nota_min": 4,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Escorredor de Louças Dobrável de Silicone",
+  "nicho": "cozinha",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Liquidificador Turbo Power 550W Preto",
+  "nicho": "cozinha",
+  "nota_min": 1,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Mop Giratório Esfregão com Balde Centrífugo",
+  "nicho": "limpeza",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Esponja Mágica Removedora de Manchas 10 Unidades",
+  "nicho": "limpeza",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Aspirador de Pó Robô Wi-Fi Mapeamento a Laser",
+  "nicho": "limpeza",
+  "nota_min": 1,
+  "nota_max": 2
+ },
+ {
+  "titulo": "Rodo Mágico Limpa Vidros Retrátil",
+  "nicho": "limpeza",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Escova Removedora de Pelos de Pets para Sofá",
+  "nicho": "pets",
+  "nota_min": 4,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Comedouro Automático para Gatos com Timer",
+  "nicho": "pets",
+  "nota_min": 2,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Ração Premium para Cães Adultos 15kg",
+  "nicho": "pets",
+  "nota_min": 1,
+  "nota_max": 2
+ },
+ {
+  "titulo": "Coleira Peitoral Anti-Puxão para Cachorro",
+  "nicho": "pets",
+  "nota_min": 3,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Suporte Veicular Magnético para Celular no Painel",
+  "nicho": "carro",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Aspirador Automotivo Portátil 12V",
+  "nicho": "carro",
+  "nota_min": 3,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Capa de Volante Antiderrapante Couro",
+  "nicho": "carro",
+  "nota_min": 2,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Organizador de Porta-Malas Dobrável",
+  "nicho": "carro",
+  "nota_min": 4,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Jogo de Chaves de Fenda de Precisão 24 Peças",
+  "nicho": "ferramentas",
+  "nota_min": 2,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Furadeira de Impacto 650W com Maleta",
+  "nicho": "ferramentas",
+  "nota_min": 1,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Fita Veda Rosca Teflon 10 Rolos",
+  "nicho": "ferramentas",
+  "nota_min": 2,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Trena Laser Digital 40m",
+  "nicho": "ferramentas",
+  "nota_min": 2,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Carregador Turbo USB-C 20W Original",
+  "nicho": "tecnologia-acessorios",
+  "nota_min": 2,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Cabo USB Tipo C Reforçado 2m Trançado",
+  "nicho": "tecnologia-acessorios",
+  "nota_min": 3,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Fone de Ouvido Bluetooth TWS com Cancelamento de Ruído",
+  "nicho": "tecnologia-acessorios",
+  "nota_min": 1,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Suporte para Celular de Mesa Articulado",
+  "nicho": "tecnologia-acessorios",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Suporte para Notebook Ajustável em Alumínio",
+  "nicho": "escritorio-home-office",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Mousepad Gamer Grande Antiderrapante",
+  "nicho": "escritorio-home-office",
+  "nota_min": 2,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Luminária de Mesa LED com Carregador Sem Fio",
+  "nicho": "escritorio-home-office",
+  "nota_min": 2,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Cadeira de Escritório Ergonômica Giratória",
+  "nicho": "escritorio-home-office",
+  "nota_min": 1,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Secador de Cabelo Profissional Íon 2000W",
+  "nicho": "beleza-cuidados",
+  "nota_min": 1,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Esponja de Banho Esfoliante com Alça",
+  "nicho": "beleza-cuidados",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Barbeador Elétrico Recarregável à Prova d'Água",
+  "nicho": "beleza-cuidados",
+  "nota_min": 1,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Kit de Pincéis de Maquiagem 12 Peças",
+  "nicho": "beleza-cuidados",
+  "nota_min": 1,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Mamadeira Anticólica com Bico de Silicone",
+  "nicho": "bebe-infantil",
+  "nota_min": 2,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Organizador de Brinquedos Cesto Infantil Dobrável",
+  "nicho": "bebe-infantil",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Protetor de Quina de Mesa para Bebê 4 Peças",
+  "nicho": "bebe-infantil",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Carrinho de Bebê Reversível Com Moisés",
+  "nicho": "bebe-infantil",
+  "nota_min": 1,
+  "nota_max": 2
+ },
+ {
+  "titulo": "Elástico de Resistência para Exercícios Kit 5",
+  "nicho": "fitness-bem-estar",
+  "nota_min": 2,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Corda de Pular com Contador Digital",
+  "nicho": "fitness-bem-estar",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Garrafa Térmica 1L Inox Academia",
+  "nicho": "fitness-bem-estar",
+  "nota_min": 2,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Tapete de Yoga Antiderrapante 6mm",
+  "nicho": "fitness-bem-estar",
+  "nota_min": 2,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Regador de Plantas 2 Litros com Bico Longo",
+  "nicho": "jardim-varanda",
+  "nota_min": 3,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Mangueira de Jardim Retrátil 30m com Esguicho",
+  "nicho": "jardim-varanda",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Vaso Autoirrigável para Horta em Casa",
+  "nicho": "jardim-varanda",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Kit de Ferramentas de Jardinagem 5 Peças",
+  "nicho": "jardim-varanda",
+  "nota_min": 2,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Mala de Viagem Rígida 360 Giro Média",
+  "nicho": "viagem-mochila",
+  "nota_min": 1,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Organizador de Mala a Vácuo Kit 6 Sacos",
+  "nicho": "viagem-mochila",
+  "nota_min": 4,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Travesseiro de Pescoço Viscoelástico para Viagem",
+  "nicho": "viagem-mochila",
+  "nota_min": 3,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Necessaire Impermeável com Gancho Pendurável",
+  "nicho": "viagem-mochila",
+  "nota_min": 3,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Fita LED RGB 5m com Controle Remoto",
+  "nicho": "decoracao-iluminacao",
+  "nota_min": 3,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Cortina Blackout Térmica 2,8m x 2,3m",
+  "nicho": "decoracao-iluminacao",
+  "nota_min": 2,
+  "nota_max": 3
+ },
+ {
+  "titulo": "Luminária Noturna Sensor de Presença Plug",
+  "nicho": "decoracao-iluminacao",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Porta Shampoo de Parede Sem Furos Aço Inox",
+  "nicho": "banheiro",
+  "nota_min": 4,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Cesto de Roupa Sanfonado Dobrável",
+  "nicho": "banheiro",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Tapete Absorvente Antiderrapante para Banheiro",
+  "nicho": "banheiro",
+  "nota_min": 2,
+  "nota_max": 4
+ },
+ {
+  "titulo": "Suporte para Papel Higiênico Adesivo com Prateleira",
+  "nicho": "banheiro",
+  "nota_min": 3,
+  "nota_max": 5
+ },
+ {
+  "titulo": "Chuveiro Elétrico 7500W Multitemperaturas",
+  "nicho": "banheiro",
+  "nota_min": 1,
+  "nota_max": 3
+ }
+]
