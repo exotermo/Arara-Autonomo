@@ -198,3 +198,4 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - 074: Shopee e Mercado Livre pela navegação assistida (`radar abrir` + `rodar --assistido`); sem disfarce, bloqueio vira BLOQUEADO. Seletores ainda sem validação em página real.
 - 075: coletor da Shopee pela API oficial de afiliados (`shopee_api.py`; vendas e comissão reais no score). Sem credenciais não foi validado contra a API real; testado com respostas simuladas.
 - 076: coletor do Mercado Livre pela API oficial (`ml_api.py`), mais vendidos por categoria; sem credenciais não foi validado contra a API real.
+- 077: importador do Feed de produto da Shopee (`feed_shopee.py`, `rodar --fonte shopee_br --feed`, links em SHOPEE_FEED_URLS): CSV oficial de ~200 MB por feed lido em streaming, filtros (novo, nacional, nota ≥ 4,6, loja ≥ 4,5, R$ 15–300, sem risco), top 100 por nicho por curtidas. Real: 3.489 produtos Shopee. O feed não traz vendas nem comissão (curtidas são proxy).

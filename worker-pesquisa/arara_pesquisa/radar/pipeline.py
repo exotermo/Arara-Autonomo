@@ -15,12 +15,12 @@ def montar_produto(bruto, nicho_padrao, marketplace='AMAZON', fonte=FONTE_AMAZON
     sinais = bruto.get('sinais') or [{'fonte': fonte, 'posicao': bruto.get('posicao')}]   # uma entrada por lista em que o produto aparece
     sinal = sinais[0]
     pts, detalhe = pontuacao.pontuar(
-        {'preco': bruto.get('preco'), 'avaliacao': bruto.get('avaliacao'), 'vendas': bruto.get('vendas') or bruto.get('avaliacoes_qtd'), 'comissao_pct': bruto.get('comissao_pct')},
+        {'preco': bruto.get('preco'), 'avaliacao': bruto.get('avaliacao'), 'vendas': bruto.get('vendas') or bruto.get('avaliacoes_qtd') or bruto.get('curtidas'), 'comissao_pct': bruto.get('comissao_pct')},
         sinais=sinais, nota_video=nota_video, riscos=r, saturacao=saturacao)
     if lumi: detalhe['produto_generico'] = lumi.get('produto')
-    detalhe.update({'avaliacoes_qtd': bruto.get('avaliacoes_qtd'), 'vendas': bruto.get('vendas'), 'comissao_pct': bruto.get('comissao_pct'), 'posicao_lista': bruto.get('posicao'), 'fonte': fonte,
+    detalhe.update({'avaliacoes_qtd': bruto.get('avaliacoes_qtd'), 'vendas': bruto.get('vendas'), 'curtidas': bruto.get('curtidas'), 'comissao_pct': bruto.get('comissao_pct'), 'posicao_lista': bruto.get('posicao'), 'fonte': fonte,
                     'listas': [x['fonte'] for x in sinais], 'subcategoria': bruto.get('subcategoria'), 'departamento': bruto.get('departamento'),
-                    'nota': ('vendas e comissão informadas pela API oficial de afiliados' if bruto.get('comissao_pct') is not None else 'avaliações do marketplace são proxy de popularidade, não vendas')})
+                    'nota': ('vendas e comissão informadas pela API oficial de afiliados' if bruto.get('comissao_pct') is not None else 'curtidas do feed da Shopee são proxy de popularidade, não vendas' if bruto.get('curtidas') is not None else 'avaliações do marketplace são proxy de popularidade, não vendas')})
     corpo = {'nicho': nicho if nicho in NICHOS else None, 'nome': bruto['nome'], 'marketplace': marketplace, 'url': bruto['url'],
              'preco': bruto.get('preco'), 'avaliacao': bruto.get('avaliacao'), 'vendas': bruto.get('vendas'), 'comissaoPct': bruto.get('comissao_pct'), 'imagemUrl': bruto.get('imagem'),
              'score': pts, 'scoreDetalhe': detalhe}

@@ -2,8 +2,8 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-from arara_pesquisa.radar import sugerir, avaliar_funil, coletores, funil, marketplaces, nichos, pipeline, score, shopee_api
-from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, rodar_amazon_profundo, rodar_assistido, rodar_ml_api, rodar_shopee_api, semear, sondar_fonte
+from arara_pesquisa.radar import sugerir, avaliar_funil, coletores, funil, feed_shopee, marketplaces, nichos, pipeline, score, shopee_api
+from arara_pesquisa.radar.__main__ import rodar, rodar_amazon, rodar_amazon_profundo, rodar_assistido, rodar_feed_shopee, rodar_ml_api, rodar_shopee_api, semear, sondar_fonte
 from arara_pesquisa.radar.ml_api import ClienteML, ErroML
 from arara_pesquisa.radar.cliente import ApiRadar, ErroApi
 
@@ -253,6 +253,45 @@ class MercadoLivreApi(unittest.TestCase):
         api = Falsa()
         def quebra(cat): raise ErroML('HTTP 403 em highlights')
         rodar_ml_api(api, [{'id': 'MLB1', 'nome': 'x'}], quebra, dormir=lambda s: None); self.assertEqual(api.fim[0], 'ERRO')
+
+
+CSV_FEED = '''shop_rating,itemid,sale_price,item_rating,price,title,condition,cb_option,like,image_link,product_link
+4.9,1,39.90,4.9,39.90,Organizador de cabos magnético 6 peças,New,Non-Cross border,900,https://cf.shopee.com.br/a.jpg,https://shopee.com.br/product/10/1
+4.9,2,45.00,4.8,45.00,Organizador de gaveta modular,New,Non-Cross border,50,https://cf.shopee.com.br/b.jpg,https://shopee.com.br/product/10/2
+4.9,3,5.00,4.9,5.00,Organizador barato demais,New,Non-Cross border,999,,https://shopee.com.br/product/10/3
+4.2,4,40.00,4.9,40.00,Organizador de loja ruim,New,Non-Cross border,999,,https://shopee.com.br/product/10/4
+4.9,5,40.00,4.9,40.00,Organizador importado,New,Cross border,999,,https://shopee.com.br/product/10/5
+4.9,6,40.00,4.9,40.00,Suplemento emagrecedor organizador,New,Non-Cross border,999,,https://shopee.com.br/product/10/6
+4.9,7,40.00,4.9,40.00,Organizador de link falso,New,Non-Cross border,999,,https://evil.com/product/10/7
+4.9,8,40.00,4.9,40.00,Coisa sem nicho nenhum aqui,New,Non-Cross border,999,,https://shopee.com.br/product/10/8
+'''
+
+
+class FeedShopee(unittest.TestCase):
+    def linhas(self):
+        import csv, io
+        return list(csv.DictReader(io.StringIO(CSV_FEED)))
+
+    def test_filtros_e_ranking_por_curtidas(self):
+        r = feed_shopee.melhores_por_nicho(self.linhas())
+        self.assertEqual(list(r), ['organizacao-casa'])
+        self.assertEqual([(p['url'], p['posicao']) for p in r['organizacao-casa']],
+                         [('https://shopee.com.br/product/10/1', 1), ('https://shopee.com.br/product/10/2', 2)])
+
+    def test_limite_por_nicho_guarda_os_mais_curtidos(self):
+        r = feed_shopee.melhores_por_nicho(self.linhas(), por_nicho=1)
+        self.assertEqual([p['curtidas'] for p in r['organizacao-casa']], [900])
+
+    def test_rodar_importa_com_marketplace_e_sem_vazar_o_link(self):
+        api = Falsa()
+        import csv, io
+        r = rodar_feed_shopee(api, ['https://affiliate.shopee.com.br/api/v1/datafeed/download?id=SEGREDO'], lambda u: csv.DictReader(io.StringIO(CSV_FEED)))
+        self.assertEqual(r['gravados'], 2)
+        prod = [c[1][0] for c in api.chamadas if c[0] == 'produto']
+        self.assertEqual({p['marketplace'] for p in prod}, {'SHOPEE'}); self.assertIn('curtidas', prod[0]['scoreDetalhe'])
+        api = Falsa()
+        def quebra(u): raise OSError('https://affiliate.shopee.com.br/api/v1/datafeed/download?id=SEGREDO')
+        r = rodar_feed_shopee(api, ['https://x'], quebra); self.assertEqual(api.fim[0], 'ERRO'); self.assertNotIn('SEGREDO', json.dumps(r) + str(api.fim))
 
 
 class Marketplaces(unittest.TestCase):

@@ -10,7 +10,7 @@ import re
 import sys
 import time
 
-from . import coletores, funil, marketplaces, ml_api, pipeline, shopee_api, sugerir as sugestao
+from . import coletores, funil, marketplaces, feed_shopee, ml_api, pipeline, shopee_api, sugerir as sugestao
 from .cliente import ApiRadar, ErroApi
 from .nichos import NICHOS
 from ..tendencias.fontes import SourceError
@@ -171,6 +171,29 @@ def rodar_ml_api(api, categorias, mais_vendidos, classificar=None, pausa=1, dorm
     return {'run': run, 'lidos': len(brutos), 'gravados': gravados}
 
 
+def rodar_feed_shopee(api, urls, ler_linhas, por_nicho=100, classificar=None):
+    """Importa o feed oficial de produtos da Shopee: melhores candidatos por nicho (curtidas), com score."""
+    run = api.abrir_run('shopee_br')
+    try:
+        achados = {}
+        for url in urls:
+            for nicho, itens in feed_shopee.melhores_por_nicho(ler_linhas(url), por_nicho).items():
+                for p in itens: achados.setdefault(p['url'], (nicho, p))
+    except (OSError, ValueError, KeyError) as e:   # URLError é OSError; a mensagem não leva o link (é uma chave)
+        api.fechar_run(run, 'ERRO', 0, f'Falha ao ler o feed ({type(e).__name__})'); return {'run': run, 'erro': type(e).__name__}
+    pares_brutos = [(n, p) for n, p in achados.values()]
+    lumi = classificar([p['nome'] for _, p in pares_brutos]) if classificar else [None] * len(pares_brutos)
+    pares = [pipeline.montar_produto(p, n, marketplace='SHOPEE', fonte='shopee_feed', lumi=l) for (n, p), l in zip(pares_brutos, lumi)]
+    gravados = 0
+    for i in range(0, len(pares), 200):
+        _, _ = api.sinais(run, [s for _, s in pares[i:i + 200]])
+    for corpo, _ in pares:
+        if corpo['score'] > 0 or 'motivo_zero' not in corpo['scoreDetalhe']:
+            api.produto(corpo); gravados += 1
+    api.fechar_run(run, 'OK' if gravados else 'ERRO', gravados, None if gravados else 'Feed lido, mas nenhum produto passou nos filtros')
+    return {'run': run, 'gravados': gravados}
+
+
 def sondar_fonte(api, fonte, obter):
     """Shopee e Mercado Livre bloqueiam navegador automatizado nas páginas públicas: registra o estado real no painel."""
     run = api.abrir_run(fonte)
@@ -197,7 +220,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('semear', help='cria os nichos semente')
     sub.add_parser('sugerir', help='sugere nichos específicos a partir dos produtos coletados')
-    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS)); r.add_argument('--lumi', action='store_true', help='usa o Lumi local (LUMI_API_TOKEN) para nicho e nota de vídeo'); r.add_argument('--profundo', action='store_true', help='Amazon: todos os departamentos, 2 páginas, novidades, em alta e subcategorias'); r.add_argument('--departamento', choices=sorted(marketplaces.DEPARTAMENTOS)); r.add_argument('--api', action='store_true', help='Shopee: API oficial de afiliados (SHOPEE_APP_ID e SHOPEE_APP_SECRET no ambiente)'); r.add_argument('--assistido', action='store_true', help='Shopee/Mercado Livre: usa o perfil em que você já entrou (janela visível)')
+    r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS)); r.add_argument('--lumi', action='store_true', help='usa o Lumi local (LUMI_API_TOKEN) para nicho e nota de vídeo'); r.add_argument('--profundo', action='store_true', help='Amazon: todos os departamentos, 2 páginas, novidades, em alta e subcategorias'); r.add_argument('--departamento', choices=sorted(marketplaces.DEPARTAMENTOS)); r.add_argument('--feed', action='store_true', help='Shopee: importa o Feed de produto do portal de afiliados (SHOPEE_FEED_URLS no ambiente)'); r.add_argument('--api', action='store_true', help='Shopee: API oficial de afiliados (SHOPEE_APP_ID e SHOPEE_APP_SECRET no ambiente)'); r.add_argument('--assistido', action='store_true', help='Shopee/Mercado Livre: usa o perfil em que você já entrou (janela visível)')
     ab = sub.add_parser('abrir', help='abre a janela da fonte para você entrar na conta e resolver verificações'); ab.add_argument('--fonte', required=True, choices=sorted(marketplaces.ENTRADA))
     a = p.parse_args(argv)
     try:
@@ -231,6 +254,11 @@ def main(argv=None):
             except ml_api.ErroML as e:
                 run = api.abrir_run('mercado_livre_br'); api.fechar_run(run, 'ERRO', 0, str(e)); print(str(e), file=sys.stderr); return 1
             print('mercado_livre_br', rodar_ml_api(api, cats, cli.mais_vendidos, classificar=funil.classificar if a.lumi else None), flush=True)
+        elif a.fonte == 'shopee_br' and a.feed:
+            urls = [u.strip() for u in os.environ.get('SHOPEE_FEED_URLS', '').split(',') if u.strip().startswith('https://affiliate.shopee.com.br/')]
+            if not urls:
+                print('Falta SHOPEE_FEED_URLS no .env (links de Feed de produto do portal de afiliados).', file=sys.stderr); return 1
+            print('shopee_br', rodar_feed_shopee(api, urls, feed_shopee.ler_linhas, classificar=funil.classificar if a.lumi else None), flush=True)
         elif a.fonte == 'shopee_br' and a.api:
             app, segredo = os.environ.get('SHOPEE_APP_ID', ''), os.environ.get('SHOPEE_APP_SECRET', '')
             if not app or not segredo:
