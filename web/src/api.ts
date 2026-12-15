@@ -116,10 +116,14 @@ export interface PedidoPublico { status: 'PENDENTE' | 'PAGO' | 'CANCELADO' | 'RE
 export interface DemoVideo { arquivo: string; titulo: string }
 export interface DemoNicho { slug: string; nome: string }
 export interface DemoProduto { nome: string; marketplace: string; preco: number | null; avaliacao: number | null; imagemUrl: string | null; score: number; partes: { demanda: number; provaSocial: number; preco: number; video: number } }
+export interface IntegracaoGoogle { provider: 'GOOGLE'; configurado: boolean; conectado: boolean; conta?: string; desde?: string; status?: 'ATIVA' | 'REVOGADA' }
 export interface PreviaVisao { status: 'AGUARDANDO_EMAIL' | 'NA_FILA' | 'ESGOTADO' | 'PRONTO'; produto: string; videoDisponivel: boolean; vagasRestantes: number; vagasDia: number; expiraEm?: string; progressoPct?: number; progressoTexto?: string }
 export interface PreviaAdmin { id: string; email: string; produto: string; status: string; projetoId: string | null; confirmadoEm: string | null; criadoEm: string }
 export interface PedidoAdmin { id: string; email: string; plano: string; status: PedidoPublico['status']; valorCentavos: number; criadoEm: string; pagoEm: string | null; convitePendente: string | null }
 export const api = {
+  integracoes: () => pedir<{ items: IntegracaoGoogle[] }>('/api/v1/me/integracoes'),
+  integracaoGoogleIniciar: () => pedir<{ url: string }>('/api/v1/me/integracoes/google/iniciar', {}),
+  integracaoGoogleDesconectar: () => pedir<{ desconectado: boolean; revogadoNoGoogle: boolean }>('/api/v1/me/integracoes/google', undefined, 'DELETE'),
   previaEstado: () => pedir<{ disponivel: boolean; vagasRestantes: number; vagasDia: number }>('/api/v1/public/previas/estado'),
   previaPedir: (d: { email: string; produto: string; uso: string; aceiteTermos: boolean }) => pedir<{ ok: boolean }>('/api/v1/public/previas', d),
   previaVer: (t: string) => pedir<PreviaVisao>(`/api/v1/public/previas/${t}`),

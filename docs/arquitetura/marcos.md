@@ -260,3 +260,14 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - Uma prévia por e-mail; a resposta do pedido é sempre a mesma (não revela quem já pediu) e o código só existe no e-mail (guardado como hash). Limite de 5 pedidos por IP por hora. Sem SMTP configurado a prévia fica indisponível (o código não teria como chegar).
 - Administrador: aba **Pedidos** lista as prévias com atalho para o projeto. Teste: `api/tests/previa_lifecycle.py`.
 - Limites conhecidos: o vídeo só sai depois que o operador aprova o roteiro (pode levar horas); depois de pagar, o vídeo final é um projeto novo do comprador (com o crédito), não a conversão automática da prévia.
+
+## Marco 088 — integrações "clique e pronto" (Google/YouTube)
+
+- **Conectar:** em Integrações, "Conectar com Google" abre o consentimento do Google (OAuth 2.0 com código e PKCE S256, `access_type=offline`). Permissões mínimas: `youtube.upload` e `openid email` (para mostrar qual conta foi ligada). Se o usuário desmarcar a permissão de postar, nada é guardado e o acesso é revogado na hora.
+- **Retorno:** `GET /api/v1/public/integracoes/google/retorno` fica fora do login porque o cookie é `SameSite=Strict` e não vem num retorno de outro site. Vale o `state` (uso único, 10 min, só o hash no banco, amarrado ao usuário que clicou) mais o PKCE. Redireciona para `#/integracoes?conectado=google` ou `?erro=…`.
+- **Guarda:** `social_connection` (V26) com o refresh token cifrado em AES-256-GCM (`ARARA_VAULT_KEY`); nunca sai da API nem aparece em resposta ou log. Postar nas redes exige a frente `LINK`.
+- **Desconectar:** revoga no Google (melhor esforço) e apaga aqui. Se o usuário revogar direto no Google, o serviço descobre no próximo uso e a conta passa a `REVOGADA`, pedindo nova conexão.
+- **Para a esteira de postagem:** `GET /api/v1/integracoes/{usuario}/google/token` (só token de serviço, fora da borda) devolve um token de acesso curto da conta do dono.
+- **Configurar:** `ARARA_GOOGLE_CLIENT_ID`/`SECRET` (cliente OAuth "Aplicativo da Web" no Google Cloud), URI de redirecionamento `<ARARA_PUBLIC_URL>/api/v1/public/integracoes/google/retorno`, `ARARA_PUBLIC_URL` em HTTPS e `ARARA_VAULT_KEY`. Sem isso o botão fica desabilitado com explicação.
+- **Ainda não feito:** o publicador (`publicacao/`) continua usando a conta única do operador; ligá-lo ao token de cada usuário exige tornar a publicação por usuário. TikTok e Instagram/Facebook aparecem como "Em breve" porque dependem de aprovação do app pelas plataformas. Enquanto o app do Google estiver em modo "teste", só contas de teste cadastradas no Google Cloud conseguem conectar; a verificação do app (escopo sensível) é um passo do usuário.
+- Teste: `api/tests/integracoes_lifecycle.py` (Google simulado).
