@@ -67,7 +67,7 @@ export class ErroApi extends Error {
 /** Avisa o App que a sessão acabou (401 fora das rotas de login). */
 export const EVENTO_SEM_SESSAO = 'arara:sem-sessao'
 
-async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE' | 'PUT'): Promise<T> {
+async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE' | 'PUT' | 'PATCH'): Promise<T> {
   const r = await fetch(caminho, {
     method: metodo ?? (corpo === undefined ? 'GET' : 'POST'),
     // X-Arara: a API só aceita pedidos que mudam estado vindos desta página (defesa contra CSRF).
@@ -116,11 +116,23 @@ export interface PedidoPublico { status: 'PENDENTE' | 'PAGO' | 'CANCELADO' | 'RE
 export interface DemoVideo { arquivo: string; titulo: string }
 export interface DemoNicho { slug: string; nome: string }
 export interface DemoProduto { nome: string; marketplace: string; preco: number | null; avaliacao: number | null; imagemUrl: string | null; score: number; partes: { demanda: number; provaSocial: number; preco: number; video: number } }
+export interface ChaveApi { id: string; nome: string; prefixo: string; escopos: string; criadaEm: string; ultimoUsoEm: string | null; expiraEm: string | null }
+export interface WebhookCfg { id: string; url: string; eventos: string; ativo: boolean; falhasSeguidas: number; desativadoMotivo: string | null; criadoEm: string; pendentes: number; ultimaEntrega: string | null }
+export interface EntregaWebhook { id: number; tipo: string; status: 'PENDENTE' | 'ENVIADO' | 'FALHOU'; tentativas: number; httpStatus: number | null; erro: string | null; criadoEm: string; enviadoEm: string | null; proximoEnvio: string }
 export interface IntegracaoGoogle { provider: 'GOOGLE'; configurado: boolean; conectado: boolean; conta?: string; desde?: string; status?: 'ATIVA' | 'REVOGADA' }
 export interface PreviaVisao { status: 'AGUARDANDO_EMAIL' | 'NA_FILA' | 'ESGOTADO' | 'PRONTO'; produto: string; videoDisponivel: boolean; vagasRestantes: number; vagasDia: number; expiraEm?: string; progressoPct?: number; progressoTexto?: string }
 export interface PreviaAdmin { id: string; email: string; produto: string; status: string; projetoId: string | null; confirmadoEm: string | null; criadoEm: string }
 export interface PedidoAdmin { id: string; email: string; plano: string; status: PedidoPublico['status']; valorCentavos: number; criadoEm: string; pagoEm: string | null; convitePendente: string | null }
 export const api = {
+  chavesApi: () => pedir<{ escopos: string[]; items: ChaveApi[] }>('/api/v1/me/api-keys'),
+  criarChaveApi: (d: { nome: string; escopos: string[]; expiraDias?: number }) => pedir<{ id: string; chave: string; prefixo: string }>('/api/v1/me/api-keys', d),
+  revogarChaveApi: (id: string) => pedir<{ id: string }>(`/api/v1/me/api-keys/${id}`, undefined, 'DELETE'),
+  webhooks: () => pedir<{ eventosDisponiveis: string[]; items: WebhookCfg[] }>('/api/v1/me/webhooks'),
+  criarWebhook: (d: { url: string; eventos: string[] }) => pedir<{ id: string; segredo: string }>('/api/v1/me/webhooks', d),
+  mudarWebhook: (id: string, d: { ativo?: boolean; eventos?: string[] }) => pedir<{ id: string; ativo: boolean }>(`/api/v1/me/webhooks/${id}`, d, 'PATCH'),
+  removerWebhook: (id: string) => pedir<{ id: string }>(`/api/v1/me/webhooks/${id}`, undefined, 'DELETE'),
+  testarWebhook: (id: string) => pedir<{ enviado: boolean }>(`/api/v1/me/webhooks/${id}/teste`, {}),
+  entregasWebhook: (id: string) => pedir<{ items: EntregaWebhook[] }>(`/api/v1/me/webhooks/${id}/entregas`),
   integracoes: () => pedir<{ items: IntegracaoGoogle[] }>('/api/v1/me/integracoes'),
   integracaoGoogleIniciar: () => pedir<{ url: string }>('/api/v1/me/integracoes/google/iniciar', {}),
   integracaoGoogleDesconectar: () => pedir<{ desconectado: boolean; revogadoNoGoogle: boolean }>('/api/v1/me/integracoes/google', undefined, 'DELETE'),

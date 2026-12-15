@@ -1,0 +1,158 @@
+{
+  "name": "Arara: cada linha nova da planilha vira um projeto de vídeo",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "A cada hora",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2",
+      "name": "Linhas pendentes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "COLE_A_URL_DA_PLANILHA"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Videos"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "novo"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3",
+      "name": "Criar projeto no Arara",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://SEU-DOMINIO/api/v1/open/projects",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ produto: $json.produto, uso: $json.uso, ideia: $json.ideia, tom: $json.tom || \"caotico\", formato: \"9:16\", duracao: 30, preset: \"padrao\" }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Chave de API do Arara (Authorization: Bearer ak_...)"
+        }
+      }
+    },
+    {
+      "id": "4",
+      "name": "Marcar como enviada",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "COLE_A_URL_DA_PLANILHA"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Videos"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "produto"
+          ],
+          "value": {
+            "produto": "={{ $(\"Linhas pendentes\").item.json.produto }}",
+            "status": "enviado",
+            "projeto": "={{ $json.id }}"
+          }
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "A cada hora": {
+      "main": [
+        [
+          {
+            "node": "Linhas pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Linhas pendentes": {
+      "main": [
+        [
+          {
+            "node": "Criar projeto no Arara",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar projeto no Arara": {
+      "main": [
+        [
+          {
+            "node": "Marcar como enviada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

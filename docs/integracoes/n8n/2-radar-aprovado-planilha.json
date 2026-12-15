@@ -1,0 +1,202 @@
+{
+  "name": "Arara: produto aprovado no Radar vira linha na planilha",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "Webhook do Arara",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "arara-radar-aprovado",
+        "options": {}
+      },
+      "webhookId": "arara-radar-aprovado"
+    },
+    {
+      "id": "2",
+      "name": "Verificar assinatura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Confere a assinatura do Arara. Precisa de NODE_FUNCTION_ALLOW_BUILTIN=crypto no n8n e do segredo (whsec_...) no lugar de COLE_O_SEGREDO.\nconst crypto = require('crypto');\nconst item = $input.first().json;\nconst cab = item.headers['arara-signature'] || '';\nconst t = (cab.match(/t=(\\d+)/) || [])[1];\nconst v1 = (cab.match(/v1=([a-f0-9]+)/) || [])[1];\nconst esperado = crypto.createHmac('sha256', 'COLE_O_SEGREDO').update(t + '.' + JSON.stringify(item.body)).digest('hex');\nconst fresco = Math.abs(Date.now() / 1000 - Number(t)) < 300;\nif (!t || !v1 || !fresco || v1.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(v1), Buffer.from(esperado))) throw new Error('Assinatura inválida: evento ignorado');\nreturn [{ json: item.body }];"
+      }
+    },
+    {
+      "id": "3",
+      "name": "É radar.product.approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "leftValue": "={{ $json.type }}",
+              "rightValue": "radar.product.approved"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4",
+      "name": "Produtos aprovados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://SEU-DOMINIO/api/v1/open/radar/products?status=APROVADO&limit=50",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Chave de API do Arara (Authorization: Bearer ak_...)"
+        }
+      }
+    },
+    {
+      "id": "5",
+      "name": "Separar produtos",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {}
+      }
+    },
+    {
+      "id": "6",
+      "name": "Linha na planilha",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "COLE_A_URL_DA_PLANILHA"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Produtos"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $json.id }}",
+            "nome": "={{ $json.nome }}",
+            "preco": "={{ $json.preco }}",
+            "nota": "={{ $json.score }}",
+            "loja": "={{ $json.marketplace }}",
+            "link": "={{ $json.url }}"
+          }
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Webhook do Arara": {
+      "main": [
+        [
+          {
+            "node": "Verificar assinatura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar assinatura": {
+      "main": [
+        [
+          {
+            "node": "É radar.product.approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É radar.product.approved?": {
+      "main": [
+        [
+          {
+            "node": "Produtos aprovados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Produtos aprovados": {
+      "main": [
+        [
+          {
+            "node": "Separar produtos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar produtos": {
+      "main": [
+        [
+          {
+            "node": "Linha na planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

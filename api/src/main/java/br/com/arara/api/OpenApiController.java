@@ -34,6 +34,12 @@ class OpenApiController {
         if (!who.temEscopo(e)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A chave não tem o escopo " + e);
     }
 
+    /** A especificação da API é pública (o filtro de autenticação deixa passar só este GET). */
+    @GetMapping(value = "/openapi.yaml", produces = "application/yaml")
+    ResponseEntity<Resource> especificacao() {
+        return ResponseEntity.ok().header("Cache-Control", "public, max-age=300").header("X-Content-Type-Options", "nosniff").body(new org.springframework.core.io.ClassPathResource("static/openapi.yaml"));
+    }
+
     @GetMapping("/me")
     Map<String, Object> eu(@RequestAttribute(Principal.ATRIBUTO) Principal who) {
         var r = db.queryForMap("SELECT id,email,nome FROM app_user WHERE id=?", who.exigirUsuario());

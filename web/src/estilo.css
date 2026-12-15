@@ -390,3 +390,12 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 .porque-lista i { height: 6px; background: #e6e6ee; border-radius: 3px; overflow: hidden; } .porque-lista i b { display: block; height: 100%; background: var(--azul, #3b4cca); }
 
 .previa-video { width: 100%; max-width: 360px; max-height: 70vh; border-radius: 10px; background: #000; display: block; margin: .6rem auto; }
+
+.segredo-unico { border: 2px solid var(--azul, #3b4cca); }
+.segredo { display: block; word-break: break-all; padding: .5rem .7rem; background: #f3f3f8; border-radius: 6px; margin: .4rem 0; user-select: all; }
+.form-linha { display: grid; gap: .6rem; margin-top: 1rem; max-width: 520px; }
+.form-linha fieldset { border: 1px solid #ddd; border-radius: 8px; padding: .5rem .8rem; display: grid; gap: .2rem; }
+.entregas { list-style: none; padding: 0; margin: .4rem 0 0; font-size: .8rem; display: grid; gap: .2rem; }
+.entregas .ok { color: #1a7a3c; } .entregas .erro { color: #b3261e; }
+.acoes { display: flex; gap: .4rem; flex-wrap: wrap; }
+.codigo { background: #f3f3f8; padding: .6rem; border-radius: 6px; overflow-x: auto; font-size: .8rem; }

@@ -40,6 +40,8 @@ def cenario():
     assert http('/api/v1/open/me')[0] == 401 and http('/api/v1/open/me', cookie=ana)[0] == 401, 'cookie não autentica na API aberta'
     assert k('ak_' + 'x' * 8 + '_' + 'y' * 43, '/me')[0] == 401 and http('/api/v1/open/me', bearer=True)[0] == 401, 'nem chave errada nem token de serviço'
     assert http('/api/v1/dashboard/projects', csrf=False, headers={'Authorization': 'Bearer ' + chave})[0] == 403 and http('/api/v1/me', csrf=False, headers={'Authorization': 'Bearer ' + chave})[0] == 403, 'chave não alcança o painel'
+    import urllib.request
+    with urllib.request.urlopen(A.BASE + '/api/v1/open/openapi.yaml', timeout=15) as x: assert x.status == 200 and b'openapi: 3.1.0' in x.read(), 'especificação pública'
     # projetos: cria como o painel, isolamento entre usuários
     st, p, _ = k(chave, '/projects', BRIEF); assert st == 201 and p['status'] == 'DRAFT' and p['origin'] == 'CLIENTE', (st, p)
     assert k(chave, '/projects', {**BRIEF, 'duracao': 5})[0] == 400, 'valida como o painel'

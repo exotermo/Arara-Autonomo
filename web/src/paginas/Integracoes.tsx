@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type IntegracaoGoogle } from '../api'
 import { parametros } from '../rota'
 import { SeloStatus } from '../componentes/Basicos'
+import { Automacao } from './Automacao'
 
 const ERROS: Record<string, string> = {
   negado: 'Você cancelou no Google. Nada foi conectado.',
@@ -11,9 +12,33 @@ const ERROS: Record<string, string> = {
   falha: 'O Google não respondeu como esperado. Tente de novo em instantes.',
 }
 
-const EM_BREVE = [
-  { nome: 'TikTok', texto: 'Permissão de postagem (Content Posting). Depende da aprovação do nosso app pelo TikTok.' },
-  { nome: 'Instagram e Facebook', texto: 'Conta profissional ligada a uma Página. Depende da revisão do nosso app pela Meta.' },
+/** Catálogo honesto: o que depende de aprovação de terceiros aparece como "Em breve", com o motivo; "via automação" já dá para ligar hoje. */
+interface Item { nome: string; texto: string; via?: boolean }
+const CATALOGO: { categoria: string; itens: Item[] }[] = [
+  { categoria: 'Redes sociais', itens: [
+    { nome: 'TikTok', texto: 'Permissão de postagem (Content Posting). Depende da aprovação do nosso app pelo TikTok.' },
+    { nome: 'Instagram e Facebook', texto: 'Conta profissional ligada a uma Página. Depende da revisão do nosso app pela Meta.' },
+    { nome: 'Kwai', texto: 'Postagem assistida pelo navegador.' },
+  ] },
+  { categoria: 'Avisos', itens: [
+    { nome: 'Telegram', texto: 'Aviso de vídeo pronto e aprovações. Já dá para ligar por webhook (modelo n8n pronto).', via: true },
+    { nome: 'Slack e Discord', texto: 'Avisos no canal da equipe. Já dá para ligar por webhook (modelo n8n pronto para Discord).', via: true },
+    { nome: 'E-mail resumido', texto: 'Resumo diário do que ficou pronto e do que espera você.' },
+  ] },
+  { categoria: 'Entrega e armazenamento', itens: [
+    { nome: 'Google Drive e Dropbox', texto: 'Enviar o vídeo final para a sua pasta. Hoje: use o evento de vídeo aprovado mais o download pela API.', via: true },
+    { nome: 'S3, R2 e Backblaze', texto: 'Exportar para o seu bucket. Hoje: pela API aberta.', via: true },
+  ] },
+  { categoria: 'Afiliados e lojas', itens: [
+    { nome: 'Shopee', texto: 'Geração automática do link de afiliado a partir do produto aprovado.' },
+    { nome: 'Mercado Livre, Amazon e Magalu', texto: 'Links e comissões dos seus programas de afiliados.' },
+    { nome: 'Hotmart e Kiwify', texto: 'Produtos digitais com comissão.' },
+  ] },
+  { categoria: 'Dados', itens: [
+    { nome: 'Google Sheets', texto: 'Produtos aprovados do Radar e pedidos de vídeo em planilha (modelos n8n prontos).', via: true },
+    { nome: 'Calendário (iCal)', texto: 'Suas postagens agendadas no calendário do celular.' },
+    { nome: 'YouTube Analytics', texto: 'Desempenho dos vídeos alimentando a nota do Radar.' },
+  ] },
 ]
 
 export function Integracoes() {
@@ -53,6 +78,7 @@ export function Integracoes() {
       </header>
       {erro && <p className="erro" role="alert">{erro}</p>}
       {aviso && <p className="aviso-ok" role="status">{aviso}</p>}
+      <h2>Redes e avisos conectados</h2>
       <div className="destinos">
         <div className="bloco destino">
           <strong>Google e YouTube {google?.conectado ? <SeloStatus status="disponivel" /> : google && !google.configurado ? <SeloStatus status="construcao" /> : null}</strong>
@@ -64,19 +90,27 @@ export function Integracoes() {
             ? <button className="botao" onClick={desconectar} disabled={ocupado}>Desconectar</button>
             : <button className="botao primario" onClick={conectar} disabled={ocupado || !google?.configurado}>{ocupado ? 'Abrindo o Google…' : 'Conectar com Google'}</button>}
         </div>
-        {EM_BREVE.map((i) => (
-          <div key={i.nome} className="bloco destino">
-            <strong>{i.nome} <SeloStatus status="breve" /></strong>
-            <p className="nota">{i.texto}</p>
-            <button className="botao" disabled>Em breve</button>
-          </div>
-        ))}
         <div className="bloco destino">
           <strong>WhatsApp (Pombo) <SeloStatus status="disponivel" /></strong>
           <p className="nota">Aprovações e barra de progresso. Já funciona neste ambiente.</p>
           <button className="botao" disabled>Conectado no servidor</button>
         </div>
       </div>
+      <Automacao />
+      {CATALOGO.map((c) => (
+        <section key={c.categoria} aria-label={c.categoria}>
+          <h2>{c.categoria}</h2>
+          <div className="destinos">
+            {c.itens.map((i) => (
+              <div key={i.nome} className="bloco destino">
+                <strong>{i.nome} {i.via ? <span className="selo">Via automação</span> : <SeloStatus status="breve" />}</strong>
+                <p className="nota">{i.texto}</p>
+                <button className="botao" disabled>{i.via ? 'Use Automação e API' : 'Em breve'}</button>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
       <p className="nota">Os acessos das suas contas ficam cifrados, nunca aparecem em tela nem em log, e login, 2FA e CAPTCHA são sempre feitos por você, no site da rede.</p>
     </section>
   )
