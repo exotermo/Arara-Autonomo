@@ -170,7 +170,9 @@ def chamar_claude(pasta, rel, trabalho, turnos, tempo_limite, tentativa, log=pri
         saida = json.loads(r.stdout or "{}")
     except ValueError:
         saida = {"result": (r.stdout or "")[-2000:]}
-    resumo = {k: saida.get(k) for k in ("subtype", "is_error", "num_turns", "total_cost_usd", "duration_ms")}
+    # usage/modelUsage: tokens e modelo por chamada, para o custo por vídeo da plataforma (docs/plataforma/produto.md)
+    resumo = {k: saida.get(k) for k in ("subtype", "is_error", "num_turns", "total_cost_usd", "duration_ms", "usage",
+                                         "modelUsage")}
     resumo["result"] = str(saida.get("result", ""))[:2000]
     resumo["segundos"] = round(time.time() - t0, 1)
     resumo["returncode"] = r.returncode

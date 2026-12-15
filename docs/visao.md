@@ -36,6 +36,13 @@ O Arara pesquisa tendências de compra, escolhe um produto afiliado e produz um 
 - **Progresso da produção no WhatsApp**: feito no marco 054 (barra por etapa, render em quartos, até 12 mensagens
   por versão).
 
+## Plataforma (venda de vídeos 3D)
+
+Plano aprovado em 14/12/2026: clientes pedem pela web, aprovam e acompanham pelo WhatsApp; render em GPU alugada
+sob demanda; presets de animação para baixar o custo do Claude; em paralelo com os vídeos de afiliado. Oferta,
+regras e custos em [plataforma/produto.md](plataforma/produto.md). Marcos: 055 (produto e custos), 056 (vídeos de até
+3 min em atos), 057 (presets), 059 (worker de GPU em contêiner), 058 (web, conta, pagamento).
+
 ## Quem faz o quê
 
 | Papel | Responsável |
