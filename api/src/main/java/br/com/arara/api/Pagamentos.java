@@ -75,10 +75,20 @@ class Pagamentos {
                 }));
             }
             case "cancelled", "rejected" -> db.update("UPDATE purchase_order SET status='CANCELADO' WHERE id=? AND status='PENDENTE'", pedido);
-            case "refunded", "charged_back" -> db.update("UPDATE purchase_order SET status='REEMBOLSADO',reembolsado_em=now() WHERE id=? AND status IN ('PAGO','PENDENTE')", pedido);
+            case "refunded", "charged_back" -> {
+                if (db.update("UPDATE purchase_order SET status='REEMBOLSADO',reembolsado_em=now() WHERE id=? AND status IN ('PAGO','PENDENTE')", pedido) == 1) revogarAcesso(pedido);
+            }
             default -> { }
         }
         return false;
+    }
+
+    /** Reembolso ou estorno: o plano deixa de valer agora e o convite ainda não usado é cancelado. */
+    @Transactional
+    void revogarAcesso(UUID pedido) {
+        db.update("UPDATE entitlement SET expira_em=now(),creditos_restantes=0 WHERE order_id=? AND expira_em>now()", pedido);
+        db.update("UPDATE user_invite SET used_at=now() WHERE order_id=? AND used_at IS NULL", pedido);
+        db.update("UPDATE email_outbox SET status='FALHOU',link=NULL,corpo='[cancelado]' WHERE order_id=? AND status='PENDENTE'", pedido);
     }
 
     /** Pedido pago: libera o plano por 30 dias e avisa por e-mail (convite se ainda não há conta com esse e-mail). Só roda uma vez por pedido. */

@@ -42,7 +42,7 @@ class PedidosAdminController {
         var r = mp.reembolsar((String) o.get("mp_payment_id"), UUID.nameUUIDFromBytes((o.get("idem_key") + ":reembolso").getBytes(java.nio.charset.StandardCharsets.UTF_8)));   // chave própria: não reaproveita a da cobrança
         String s = r.path("status").asText("");
         if (!s.equals("approved") && !s.equals("in_process") && !s.equals("authorized")) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "O provedor não aprovou o reembolso");
-        db.update("UPDATE purchase_order SET status='REEMBOLSADO',reembolsado_em=now() WHERE id=? AND status='PAGO'", id);
+        if (db.update("UPDATE purchase_order SET status='REEMBOLSADO',reembolsado_em=now() WHERE id=? AND status='PAGO'", id) == 1) pagamentos.revogarAcesso(id);
         return Map.of("id", id, "status", "REEMBOLSADO", "provedor", s);
     }
 

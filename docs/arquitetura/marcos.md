@@ -241,3 +241,9 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - **Convite só por e-mail:** conta nova recebe convite de 7 dias (sem frentes fixas, só o plano); conta existente recebe aviso. O link não aparece na página do comprador, para ninguém criar conta com e-mail alheio só por pagar. Marcar `PAGO` e liberar o acesso são uma transação.
 - **E-mail:** fila `email_outbox` e `EmailWorker` (SMTP com STARTTLS obrigatório quando há senha); texto e link são apagados do banco depois do envio; sem SMTP o administrador vê e copia o convite na aba **Pedidos** (Minha conta), onde também reembolsa, gera novo convite e vê as vagas do dia.
 - Teste: `pagamento_lifecycle.py` ampliado com SMTP simulado, conta criada pelo convite, crédito consumido e plano vencido.
+
+## Marco 085 — termos, reembolso e fechamento
+
+- Página pública `#/termos` (rascunho do texto do `produto.md`, sujeito à revisão jurídica) ligada ao aceite do checkout.
+- Reembolso (pelo administrador ou detectado na conferência) revoga na hora o plano comprado, os créditos e o convite ainda não usado; coberto em `pagamento_lifecycle.py`.
+- Pendências para vender de verdade: domínio e hostname no conector Cloudflare; credenciais de teste do Mercado Pago e uma cobrança real de teste (confirmar o caminho do QR e a assinatura do webhook); SMTP; revisão jurídica dos termos; `ARARA_ALLOWED_ORIGINS`, `ARARA_COOKIE_SECURE`, `ARARA_PUBLIC_URL` no `.env`.

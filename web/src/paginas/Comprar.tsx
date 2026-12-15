@@ -58,7 +58,7 @@ export function Comprar() {
             ))}
           </div>
           <label>Seu e-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="email" /></label>
-          <label className="aceite"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /> Li e aceito os termos, a política de privacidade e a política de reembolso.</label>
+          <label className="aceite"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /> Li e aceito os <a href="#/termos" target="_blank" rel="noopener">termos, a política de privacidade e a política de reembolso</a>.</label>
           {!disponivel && <p className="erro" role="alert">O pagamento ainda não está disponível. Volte em breve.</p>}
           {erro && <p className="erro" role="alert">{erro}</p>}
           <button className="botao primario" type="submit" disabled={ocupado || !disponivel || !aceite || !plano}>{ocupado ? 'Gerando…' : vagas?.restantes === 0 ? 'Entrar na lista de espera' : 'Gerar Pix'}</button>
