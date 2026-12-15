@@ -294,6 +294,16 @@ class ProductionController {
      * O worker envia a prévia reduzida do vídeo concluído. Na mesma transação: guarda a prévia, abre o pedido VIDEO
      * e enfileira a notificação com o mp4. Repetir o mesmo arquivo devolve o mesmo pedido.
      */
+    /** Cópia da prévia com marca d'água para a página pública (a esteira gera; só vale para um pacote que já tem prévia). */
+    @PutMapping(value="/production-packages/{id}/preview-marca",consumes="video/mp4")
+    Map<String,Object> previewMarca(@PathVariable UUID id,@RequestBody byte[] content) throws Exception {
+        require(content.length>0 && content.length<=MAX_PREVIEW_BYTES);
+        require(db.queryForObject("SELECT EXISTS(SELECT 1 FROM package_preview WHERE package_id=?)",Boolean.class,id));
+        String sha=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(content));
+        int n=db.update("INSERT INTO package_preview_marca(package_id,sha256,bytes,content) VALUES(?,?,?,?) ON CONFLICT (package_id) DO NOTHING",id,sha,content.length,content);
+        return Map.of("id",id,"sha256",sha,"replayed",n==0);
+    }
+
     @PutMapping(value="/production-packages/{id}/preview",consumes="video/mp4")
     Map<String,Object> preview(@PathVariable UUID id,@RequestBody byte[] content) throws Exception {
         require(content.length>0 && content.length<=MAX_PREVIEW_BYTES);

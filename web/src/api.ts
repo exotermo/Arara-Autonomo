@@ -116,12 +116,18 @@ export interface PedidoPublico { status: 'PENDENTE' | 'PAGO' | 'CANCELADO' | 'RE
 export interface DemoVideo { arquivo: string; titulo: string }
 export interface DemoNicho { slug: string; nome: string }
 export interface DemoProduto { nome: string; marketplace: string; preco: number | null; avaliacao: number | null; imagemUrl: string | null; score: number; partes: { demanda: number; provaSocial: number; preco: number; video: number } }
+export interface PreviaVisao { status: 'AGUARDANDO_EMAIL' | 'NA_FILA' | 'ESGOTADO' | 'PRONTO'; produto: string; videoDisponivel: boolean; vagasRestantes: number; vagasDia: number; expiraEm?: string; progressoPct?: number; progressoTexto?: string }
+export interface PreviaAdmin { id: string; email: string; produto: string; status: string; projetoId: string | null; confirmadoEm: string | null; criadoEm: string }
 export interface PedidoAdmin { id: string; email: string; plano: string; status: PedidoPublico['status']; valorCentavos: number; criadoEm: string; pagoEm: string | null; convitePendente: string | null }
 export const api = {
+  previaEstado: () => pedir<{ disponivel: boolean; vagasRestantes: number; vagasDia: number }>('/api/v1/public/previas/estado'),
+  previaPedir: (d: { email: string; produto: string; uso: string; aceiteTermos: boolean }) => pedir<{ ok: boolean }>('/api/v1/public/previas', d),
+  previaVer: (t: string) => pedir<PreviaVisao>(`/api/v1/public/previas/${t}`),
+  previaIniciar: (t: string) => pedir<PreviaVisao>(`/api/v1/public/previas/${t}/iniciar`, {}),
   demoVideos: () => pedir<{ items: DemoVideo[] }>('/api/v1/public/demo/videos').then((d) => d.items),
   demoNichos: () => pedir<{ items: DemoNicho[] }>('/api/v1/public/demo/nichos').then((d) => d.items),
   demoRadar: (nicho: string) => pedir<{ items: DemoProduto[]; total: number }>(`/api/v1/public/demo/radar?nicho=${encodeURIComponent(nicho)}`),
-  pedidosAdmin: () => pedir<{ vagasDia: number; vagasOcupadas: number; emailAtivo: boolean; items: PedidoAdmin[] }>('/api/v1/dashboard/admin/orders'),
+  pedidosAdmin: () => pedir<{ vagasDia: number; vagasOcupadas: number; emailAtivo: boolean; items: PedidoAdmin[]; previas: PreviaAdmin[] }>('/api/v1/dashboard/admin/orders'),
   reembolsar: (id: string) => pedir<{ id: string; status: string }>(`/api/v1/dashboard/admin/orders/${id}/refund`, {}),
   novoConvitePedido: (id: string) => pedir<{ contaExistente: boolean; link?: string }>(`/api/v1/dashboard/admin/orders/${id}/invite`, {}),
   planosPublicos: () => pedir<{ pagamentoDisponivel: boolean; vagasRestantes: number; vagasDia: number; items: PlanoPublico[] }>('/api/v1/public/planos'),

@@ -388,3 +388,5 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 .porque-lista { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .25rem; font-size: .8rem; }
 .porque-lista li { display: grid; grid-template-columns: 8.5rem 1fr 3rem; gap: .4rem; align-items: center; }
 .porque-lista i { height: 6px; background: #e6e6ee; border-radius: 3px; overflow: hidden; } .porque-lista i b { display: block; height: 100%; background: var(--azul, #3b4cca); }
+
+.previa-video { width: 100%; max-width: 360px; max-height: 70vh; border-radius: 10px; background: #000; display: block; margin: .6rem auto; }

@@ -253,3 +253,10 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - `#/demo` (sem conta): vídeos de exemplo (arquivos `.mp4` na pasta `demo-videos/`, montada somente leitura em `/data/demo`; não vão para o Git) e amostra do Radar: o visitante escolhe um nicho semente e vê **3 produtos reais** com o porquê da nota, sem link de afiliado, comissão nem a lista completa.
 - API `GET /api/v1/public/demo/{videos,videos/{arquivo},nichos,radar}`; nome de arquivo restrito (`[a-z0-9-]+.mp4`), sem sair da pasta nem por link simbólico, Range atendido. Borda libera só essas rotas. Teste: `api/tests/demo_lifecycle.py`.
 - A landing (do Codex) só precisa apontar o botão principal para `https://DOMINIO/#/demo`.
+
+## Marco 087 — prévia gratuita do visitante (pagar só depois de ver)
+
+- Fluxo: `#/previa` (e-mail, produto, uso, aceite dos termos) → e-mail com um código → página `#/previa/<código>` → botão "Confirmar e entrar na fila" (clique, não o link: antivírus de e-mail abrem links sozinhos) → ocupa **uma das 5 vagas do dia**, junto com as compras (uma vaga por pessoa; quem tem prévia vigente de 7 dias compra sem ocupar outra) → cria um projeto `CLIENTE` sem dono (V25) → esteira normal: **o operador aprova o roteiro e o vídeo como em qualquer projeto** (é o freio de custo) → o worker gera uma cópia da prévia 360x640 com marca d'água "ARARA · PRÉVIA" (`PUT /production-packages/{id}/preview-marca`) → só essa cópia aparece na página pública, por 7 dias.
+- Uma prévia por e-mail; a resposta do pedido é sempre a mesma (não revela quem já pediu) e o código só existe no e-mail (guardado como hash). Limite de 5 pedidos por IP por hora. Sem SMTP configurado a prévia fica indisponível (o código não teria como chegar).
+- Administrador: aba **Pedidos** lista as prévias com atalho para o projeto. Teste: `api/tests/previa_lifecycle.py`.
+- Limites conhecidos: o vídeo só sai depois que o operador aprova o roteiro (pode levar horas); depois de pagar, o vídeo final é um projeto novo do comprador (com o crédito), não a conversão automática da prévia.

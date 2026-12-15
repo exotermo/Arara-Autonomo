@@ -45,6 +45,7 @@ export function Comprar() {
       {!pedido && (
         <form onSubmit={gerar} className="bloco">
           <h2>Escolha o plano</h2>
+          <p className="nota">Quer ver o resultado antes de pagar? <a href="#/demo">Veja exemplos</a> ou <a href="#/previa">peça uma prévia grátis do seu produto</a>.</p>
           {vagas && <p className={vagas.restantes === 0 ? 'erro' : 'nota'} role="status">{vagas.restantes === 0 ? 'As vagas de hoje acabaram. Você pode entrar na lista de espera e voltar amanhã.' : `Vagas hoje: ${vagas.restantes} de ${vagas.dia}`}</p>}
           {!planos && !erro && <p className="nota">Carregando…</p>}
           <div className="planos" role="radiogroup" aria-label="Planos">

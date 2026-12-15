@@ -17,6 +17,7 @@ import { Convite } from './paginas/Convite'
 import { Comprar } from './paginas/Comprar'
 import { Termos } from './paginas/Termos'
 import { Demo } from './paginas/Demo'
+import { Previa } from './paginas/Previa'
 import { Icone, type NomeIcone } from './componentes/Icones'
 
 const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) => boolean; frente?: string; grupo: string; contrato?: Frente }[] = [
@@ -58,6 +59,7 @@ export function App() {
   if (rota.pagina === 'comprar') return <Comprar />
   if (rota.pagina === 'termos') return <Termos />
   if (rota.pagina === 'demo') return <Demo />
+  if (rota.pagina === 'previa') return <Previa token={rota.token} />
   if (rota.pagina === 'convite') return <Convite codigo={rota.codigo} aoConcluir={recarregar} />
   if (sessao.fase === 'carregando') return <main className="auth" aria-busy="true"><p className="lide">Carregando…</p></main>
   if (sessao.fase === 'anonimo') return <Login aoEntrar={recarregar} />

@@ -6,6 +6,9 @@ describe('rotas', () => {
     expect(lerRota('#/radar')).toEqual({ pagina: 'radar' })
     expect(lerRota('#/estudio')).toEqual({ pagina: 'estudio' })
     expect(lerRota('')).toEqual({ pagina: 'inicio' })
+    expect(lerRota('#/previa')).toEqual({ pagina: 'previa', token: undefined })
+    expect(lerRota('#/previa/' + 'a'.repeat(43))).toEqual({ pagina: 'previa', token: 'a'.repeat(43) })
+    expect(lerRota('#/previa/curto')).toEqual({ pagina: 'inicio' })
     expect(lerRota('#/qualquer')).toEqual({ pagina: 'inicio' })
   })
   it('lê o projeto só com UUID', () => {

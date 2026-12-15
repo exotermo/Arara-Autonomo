@@ -26,9 +26,24 @@ class Pagamentos {
 
     /** Vagas já ocupadas hoje (fuso de São Paulo): pedidos pagos hoje e Pix em aberto, que seguram a vaga enquanto valem. */
     int vagasOcupadas() {
-        return db.queryForObject("""
-            SELECT (SELECT count(*) FROM purchase_order WHERE status='PAGO' AND (pago_em AT TIME ZONE 'America/Sao_Paulo')::date=""" + DIA + """
-            ) + (SELECT count(*) FROM purchase_order WHERE status='PENDENTE' AND created_at>now()-interval '35 minutes')""", Integer.class);
+        // Uma vaga por pessoa e por dia: pedido pago ou Pix em aberto, mais prévia confirmada hoje; quem comprou com prévia vigente de outro dia não conta de novo.
+        String hoje = DIA;
+        return db.queryForObject(
+            "SELECT count(*) FROM ("
+            + " SELECT lower(o.email) e FROM purchase_order o"
+            + "  WHERE ((o.status='PAGO' AND (o.pago_em AT TIME ZONE 'America/Sao_Paulo')::date=" + hoje + ")"
+            + "         OR (o.status='PENDENTE' AND o.created_at>now()-interval '35 minutes'))"
+            + "    AND NOT EXISTS (SELECT 1 FROM preview_request r WHERE lower(r.email)=lower(o.email) AND r.status IN ('NA_FILA','PRONTO')"
+            + "                    AND r.confirmado_em>now()-interval '7 days' AND r.dia_cota<>" + hoje + ")"
+            + " UNION"
+            + " SELECT lower(email) FROM preview_request WHERE status IN ('NA_FILA','PRONTO') AND dia_cota=" + hoje
+            + ") x", Integer.class);
+    }
+
+    /** Quem já tem uma prévia vigente (7 dias) usou a vaga no dia dela: comprar depois não precisa de outra. */
+    boolean temPreviaVigente(String email) {
+        return Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM preview_request WHERE lower(email)=lower(?) AND status IN ('NA_FILA','PRONTO') AND confirmado_em>now()-interval '7 days')""", Boolean.class, email));
     }
     int vagasDia() { return vagasDia; }
     int vagasRestantes() { return Math.max(0, vagasDia - vagasOcupadas()); }
@@ -41,7 +56,7 @@ class Pagamentos {
     @Transactional
     boolean reservar(UUID id, String tokenHash, String plano, String email, long centavos, UUID idem, String ip) {
         db.queryForObject("SELECT pg_advisory_xact_lock(8301)", Object.class);
-        boolean tem = vagasOcupadas() < vagasDia;
+        boolean tem = temPreviaVigente(email) || vagasOcupadas() < vagasDia;
         db.update("INSERT INTO purchase_order(id,token_hash,plan_code,email,status,valor_centavos,idem_key,aceite_termos_em,ip) VALUES(?,?,?,?,?,?,?,now(),?)",
             id, tokenHash, plano, email, tem ? "PENDENTE" : "ESGOTADO", centavos, idem, ip);
         return tem;

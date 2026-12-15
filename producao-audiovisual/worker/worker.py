@@ -101,6 +101,10 @@ class Api:
                          tempo_limite=120)
 
 
+    def enviar_marca(self, pid, conteudo):
+        """Cópia com marca d'água da prévia, para a página pública; repetir é seguro."""
+        return self._req("PUT", f"/api/v1/production-packages/{pid}/preview-marca", binario=(conteudo, "video/mp4"), tempo_limite=120)
+
     def entregas(self, limite=10):
         r = self._req("GET", f"/api/v1/production-packages?status=DELIVERY&limit={limite}")
         return r.get("items", []) if isinstance(r, dict) else []
@@ -333,15 +337,54 @@ def enviar_previa(api, pid, pasta, resultado, log=print):
         return False
     marca.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
     log(f"{pid}: prévia enviada ({len(conteudo)} bytes); aprovação {r.get('approvalId')}")
+    enviar_marca(api, pid, pasta, Path(art["caminho"]), log)
+    return True
+
+
+def com_marca_dagua(origem, destino, texto="ARARA · PRÉVIA", max_bytes=12_000_000):
+    """Cópia da prévia para a página pública: marca d'água repetida no meio e embaixo, na mesma resolução 360x640."""
+    fonte = next((f for f in ("/usr/share/fonts/liberation-sans-fonts/LiberationSans-Bold.ttf",
+                              "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                              "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf") if Path(f).exists()), None)
+    base = f"text='{texto}':fontcolor=white@0.55:borderw=2:bordercolor=black@0.5" + (f":fontfile={fonte}" if fonte else "")
+    filtro = (f"drawtext={base}:fontsize=34:x=(w-text_w)/2:y=h*0.30,drawtext={base}:fontsize=34:x=(w-text_w)/2:y=h*0.62,"
+              f"drawtext={base}:fontsize=22:x=(w-text_w)/2:y=h-text_h-18")
+    enc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    video = ["-c:v", "libx264", "-preset", "medium", "-crf", "30"] if "libx264" in enc else ["-c:v", "libopenh264", "-b:v", "700k"]   # como a prévia: sem libx264 usa o OpenH264
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(origem), "-vf", filtro, *video, "-pix_fmt", "yuv420p",
+                    "-c:a", "copy", "-movflags", "+faststart", str(destino)], check=True)
+    tamanho = Path(destino).stat().st_size
+    if tamanho > max_bytes:
+        raise RuntimeError(f"prévia marcada com {tamanho} bytes passa do limite")
+    return tamanho
+
+
+def enviar_marca(api, pid, pasta, previa, log=print):
+    """Envia a cópia com marca d'água (só ela aparece na página pública do visitante). Falha aqui não atrapalha a aprovação."""
+    ok = pasta / "marca_enviada.json"
+    if ok.exists():
+        return True
+    try:
+        destino = pasta / "previa_marca.mp4"
+        com_marca_dagua(previa, destino)
+        r = com_tentativas(lambda: api.enviar_marca(pid, destino.read_bytes()), log=log)
+    except (subprocess.CalledProcessError, RuntimeError, OSError, ErroApi, urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        log(f"{pid}: prévia com marca d'água não enviada ({e}); tento no próximo ciclo")
+        return False
+    ok.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
+    log(f"{pid}: prévia com marca d'água enviada")
     return True
 
 
 def pendentes_previa(api, trabalho, log=print):
     for res in sorted(Path(trabalho).expanduser().glob("*/resultado_enviado.json")):
         pasta = res.parent
-        if (pasta / "previa_enviada.json").exists():
-            continue
         resultado = json.loads(res.read_text(encoding="utf-8"))
+        if (pasta / "previa_enviada.json").exists():
+            art = (resultado.get("artefatos") or {}).get("previa")
+            if art and Path(art["caminho"]).exists() and not (pasta / "marca_enviada.json").exists() and not json.loads((pasta / "previa_enviada.json").read_text(encoding="utf-8")).get("recusada"):
+                enviar_marca(api, pasta.name.rsplit("-v", 1)[0], pasta, Path(art["caminho"]), log)
+            continue
         if resultado.get("status") == "concluido" and (resultado.get("artefatos") or {}).get("previa"):
             enviar_previa(api, pasta.name.rsplit("-v", 1)[0], pasta, resultado, log)   # pasta = <id na API>-v<versão>
 

@@ -7,11 +7,11 @@ import { useEffect, useState } from 'react'
 //   #/radar       frente 3: produtos em alta
 //   #/presets     biblioteca de presets · #/integracoes redes sociais · #/conta perfil e segurança
 //   #/entrar      login com 2FA · #/convite/<código> primeiro acesso · #/comprar compra de plano (pública)
-export type Pagina = 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo'
-export type Rota = { pagina: Exclude<Pagina, 'projeto' | 'convite'> } | { pagina: 'projeto'; id: string } | { pagina: 'convite'; codigo: string }
+export type Pagina = 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo' | 'previa'
+export type Rota = { pagina: Exclude<Pagina, 'projeto' | 'convite' | 'previa'> } | { pagina: 'projeto'; id: string } | { pagina: 'convite'; codigo: string } | { pagina: 'previa'; token?: string }
 export type Frente = 'roteiro' | 'link' | 'radar' | 'neutra'
 
-const SIMPLES: Record<string, Exclude<Pagina, 'projeto' | 'convite'>> = {
+const SIMPLES: Record<string, Exclude<Pagina, 'projeto' | 'convite' | 'previa'>> = {
   '#/estudio': 'estudio', '#/novo': 'novo', '#/link': 'link', '#/radar': 'radar', '#/presets': 'presets', '#/integracoes': 'integracoes', '#/arquivos': 'arquivos', '#/conta': 'conta', '#/entrar': 'entrar', '#/comprar': 'comprar', '#/termos': 'termos', '#/demo': 'demo',
 }
 
@@ -21,6 +21,8 @@ export function lerRota(completo: string): Rota {
   if (m) return { pagina: 'projeto', id: m[1] }
   const c = hash.match(/^#\/convite\/([A-Za-z0-9_-]{20,100})$/)
   if (c) return { pagina: 'convite', codigo: c[1] }
+  const pv = hash.match(/^#\/previa(?:\/([A-Za-z0-9_-]{20,100}))?$/)
+  if (pv) return { pagina: 'previa', token: pv[1] }
   return { pagina: SIMPLES[hash] ?? 'inicio' }
 }
 

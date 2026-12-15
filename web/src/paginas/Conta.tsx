@@ -272,6 +272,14 @@ function Pedidos() {
         ))}
       </ul>
       {dados && dados.items.length === 0 && <p className="nota">Nenhum pedido ainda.</p>}
+      <h2>Prévias gratuitas</h2>
+      <ul className="aprovacoes">
+        {(dados?.previas ?? []).map((p) => (
+          <li key={p.id}><div><strong>{p.produto}</strong> <span className="selo">{p.status}</span>
+            <p className="nota">{p.email} · {quando(p.criadoEm)}{p.projetoId && <> · <a href={`#/projeto/${p.projetoId}`}>abrir o projeto</a></>}</p></div></li>
+        ))}
+      </ul>
+      {dados && dados.previas.length === 0 && <p className="nota">Nenhuma prévia pedida ainda.</p>}
     </div>
   )
 }
