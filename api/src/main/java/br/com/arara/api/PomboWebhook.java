@@ -97,6 +97,8 @@ class PomboWebhook {
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",project,kind+"_"+status);
         // Link aprovado: a tarefa de roteiro nasce na mesma transação da decisão (outbox).
         if ("LINK".equals(kind) && "APPROVED".equals(status)) ScriptTaskController.createFor(db,project,"pombo");
+        // Tema aprovado de um projeto nascido no Radar: o produto já é conhecido, então o pedido de aprovação do produto sai daqui.
+        if ("TOPIC".equals(kind) && "APPROVED".equals(status) && comandos!=null) comandos.candidatoDoRadar(project);
         db.update("UPDATE pombo_inbox SET result=? WHERE webhook_id=?",status,delivery);
     }
 }

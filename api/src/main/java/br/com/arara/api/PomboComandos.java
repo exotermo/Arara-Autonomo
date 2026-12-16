@@ -15,7 +15,7 @@ import java.util.*;
  */
 @Component
 class PomboComandos {
-    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "DESCARTAR", "STATUS");
+    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "DESCARTAR", "STATUS", "LINK");
     private static final int SUGESTOES = 3, VALIDADE_HORAS = 48, REPETIR_DIAS = 7;
     private final JdbcTemplate db;
     private final ObjectMapper json;
@@ -44,6 +44,7 @@ class PomboComandos {
             case "RADAR" -> responder(sugerir(user, arg.isBlank() ? null : arg));
             case "VIDEO" -> responder(virarVideo(user, arg));
             case "DESCARTAR" -> responder(descartar(user, arg));
+            case "LINK" -> responder(registrarLink(user, arg));
             default -> responder(status(user));
         }
         return true;
@@ -56,6 +57,7 @@ class PomboComandos {
         VIDEO 2 - cria o vídeo do produto 2 e pede a aprovação do tema
         DESCARTAR 2 - tira o produto 2 da lista
         STATUS - o que está andando e o que espera você
+        LINK https://... - registra o link de afiliado do projeto que espera o link
         Para decidir um pedido: APROVAR <código> ou REJEITAR <código>.""";
 
     /** As melhores notas que o operador ainda não decidiu e que não foram sugeridas na última semana. */
@@ -136,6 +138,32 @@ class PomboComandos {
             ON CONFLICT (user_id,product_id) DO UPDATE SET status='DESCARTADO',projeto_id=NULL,decidido_em=now()
             WHERE radar_decision.status<>'VIROU_VIDEO'""", user, item.get("product_id"));
         return "Descartado: " + cortar((String) item.get("nome"), 70);
+    }
+
+    /** Produto aprovado → o operador cola o link de afiliado; o pedido de aprovação do link segue como no painel. */
+    String registrarLink(UUID user, String url) {
+        var proj = db.queryForList("SELECT id,version,topic FROM content_project WHERE owner_id=? AND status='PRODUCT_APPROVED' AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 2", user);
+        if (proj.isEmpty()) return "Nenhum projeto está esperando o link agora. Veja STATUS.";
+        if (proj.size() > 1) return "Há mais de um projeto esperando link. Registre o link pelo painel para não trocar de produto.";
+        var p = proj.getFirst(); UUID id = (UUID) p.get("id");
+        var cand = db.queryForList("SELECT id FROM product_candidate WHERE project_id=? AND superseded_approval_id IS NULL", UUID.class, id);
+        if (cand.size() != 1) return "Não achei o produto aprovado desse projeto. Use o painel.";
+        try {
+            new ProductController(db).link(id, new ProductController.Link(url.trim(), cand.getFirst(), ((Number) p.get("version")).intValue()));
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            return "Link recusado: " + (e.getReason() == null ? "confira o endereço (precisa ser https)" : e.getReason());
+        }
+        return "Link registrado. Você vai receber o pedido de aprovação do link logo em seguida.";
+    }
+
+    /** Projeto que nasceu de um produto do Radar já tem nome, preço e endereço: vira o candidato, para aprovação sua. */
+    void candidatoDoRadar(UUID projeto) {
+        var r = db.queryForList("SELECT p.nome,p.url,p.preco FROM radar_decision d JOIN radar_product p ON p.id=d.product_id WHERE d.projeto_id=?", projeto);
+        if (r.isEmpty()) return;
+        var i = r.getFirst();
+        String preco = i.get("preco") == null ? null : "R$ " + String.format(Locale.US, "%.2f", ((Number) i.get("preco")).doubleValue()).replace('.', ',');
+        String url = (String) i.get("url");
+        new ProductController(db).candidate(projeto, new ProductController.Candidate(cortar((String) i.get("nome"), 300), url, preco, "Não verificado: dados do Radar", url));
     }
 
     String status(UUID user) {

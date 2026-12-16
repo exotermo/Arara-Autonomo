@@ -102,6 +102,21 @@ def cenario():
         if sql(f"select status from approval_request where id='{ap}'") == 'APPROVED': break
         time.sleep(.2)
     assert sql(f"select status from approval_request where id='{ap}'") == 'APPROVED'
+    # tema aprovado de projeto do Radar: o candidato nasce sozinho e o pedido de aprovação do produto sai
+    assert sql("select status from content_project where topic like 'Tapete%'") == 'WAITING_PRODUCT_APPROVAL'
+    assert sql("select availability_text||'|'||product_url from product_candidate c join content_project p on p.id=c.project_id where p.topic like 'Tapete%'") == 'Não verificado: dados do Radar|https://shopee.com.br/p1'
+    n = len(MENSAGENS); resposta('Tapete', n - 2 if n > 2 else 0)
+    n = len(MENSAGENS); dizer('LINK https://s.shopee.com.br/abc'); resposta('Nenhum projeto está esperando o link', n)
+    ap = sql("select id from approval_request where kind='PRODUCT' and status='PENDING'")
+    assert dizer('APROVAR ' + ap) == 202
+    for _ in range(25):
+        if sql("select status from content_project where topic like 'Tapete%'") == 'PRODUCT_APPROVED': break
+        time.sleep(.2)
+    n = len(MENSAGENS); dizer('LINK http://inseguro.exemplo/x'); resposta('Link recusado', n)
+    n = len(MENSAGENS); dizer('LINK https://s.shopee.com.br/abc'); resposta('Link registrado', n)
+    assert sql("select status from content_project where topic like 'Tapete%'") == 'WAITING_LINK_APPROVAL'
+    assert sql("select url from affiliate_link l join content_project p on p.id=l.project_id where p.topic like 'Tapete%'") == 'https://s.shopee.com.br/abc'
+    assert sql("select count(*) from approval_request where kind='LINK' and status='PENDING'") == '1'
     # resumo diário: 1 por dia, mesmo se pedir de novo
     n = len(MENSAGENS)
     for _ in range(120):
