@@ -116,7 +116,9 @@ class PomboNotificationWorker {
         } catch (Exception e) {
             // O motivo vai ao log (classe e mensagem, nunca o corpo da mensagem). Espera crescente: 30 s, 2 min, 4,5 min, 8 min:
             // uma queda curta do Pombo ou do túnel não esgota as tentativas em dois minutos.
-            log.warn("Falha ao enfileirar notificação Pombo (job {}, tentativa {}): {}",id,attempt,e.toString());
+            var causa=new StringBuilder(e.toString());
+            for (Throwable c=e.getCause(); c!=null && causa.length()<600; c=c.getCause()) causa.append(" <- ").append(c);
+            log.warn("Falha ao enfileirar notificação Pombo (job {}, tentativa {}): {}",id,attempt,causa);
             db.update("UPDATE job SET status=CASE WHEN attempts>=5 THEN 'FAILED' ELSE 'READY' END,available_at=now()+(?*30)*interval '1 second',lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",attempt*attempt,id,attempt);
         }
     }
