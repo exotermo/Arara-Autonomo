@@ -166,8 +166,72 @@ export class Historico {
   aplicar(novo: Item[]) { this.passado.push(this.atual); if (this.passado.length > 100) this.passado.shift(); this.atual = novo; this.futuro = [] }
   desfazer(): boolean { const p = this.passado.pop(); if (!p) return false; this.futuro.push(this.atual); this.atual = p; return true }
   refazer(): boolean { const f = this.futuro.pop(); if (!f) return false; this.passado.push(this.atual); this.atual = f; return true }
+  /** Troca o estado atual sem abrir um passo novo (ajustes seguidos no mesmo item viram um passo só). */
+  substituir(novo: Item[]) { this.atual = novo }
   get podeDesfazer() { return this.passado.length > 0 }
   get podeRefazer() { return this.futuro.length > 0 }
 }
 
 export const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`
+
+/** 00:05.4 (como na timeline do protótipo). */
+export const tempo = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${(s % 60).toFixed(1).padStart(4, '0')}`
+
+export type Categoria = 'ia' | 'video' | 'audio' | 'texto' | 'legenda' | 'efeitos'
+export const CATEGORIAS: { id: Categoria; rotulo: string; icone: string; titulo: string; tipos: TipoItem[] }[] = [
+  { id: 'ia', rotulo: 'Ajustes IA', icone: '✦', titulo: 'Ajustes com IA', tipos: [] },
+  { id: 'video', rotulo: 'Vídeo', icone: '▣', titulo: 'Vídeo', tipos: ['zoom', 'corte', 'velocidade'] },
+  { id: 'audio', rotulo: 'Áudio', icone: '♫', titulo: 'Áudio e música', tipos: ['musica'] },
+  { id: 'texto', rotulo: 'Texto', icone: 'T', titulo: 'Texto na tela', tipos: ['texto'] },
+  { id: 'legenda', rotulo: 'Legendas', icone: '▤', titulo: 'Legendas', tipos: ['legenda_estilo'] },
+  { id: 'efeitos', rotulo: 'Efeitos', icone: '✧', titulo: 'Efeitos', tipos: ['tremida', 'flash', 'sfx'] },
+]
+export const CATEGORIA_DO: Record<TipoItem, Categoria> = {
+  zoom: 'video', corte: 'video', velocidade: 'video', musica: 'audio', texto: 'texto', legenda_estilo: 'legenda', tremida: 'efeitos', flash: 'efeitos', sfx: 'efeitos',
+}
+/** Linhas da timeline e o que cada uma mostra. */
+export type Trilha = 'cenas' | 'camera' | 'audio' | 'texto'
+export const TRILHAS: { id: Trilha; rotulo: string; icone: string; tipos: TipoItem[] }[] = [
+  { id: 'cenas', rotulo: 'Cenas', icone: '▣', tipos: ['corte', 'velocidade'] },
+  { id: 'camera', rotulo: 'Câmera', icone: '✧', tipos: ['zoom', 'tremida', 'flash'] },
+  { id: 'audio', rotulo: 'Áudio', icone: '♫', tipos: ['musica', 'sfx'] },
+  { id: 'texto', rotulo: 'Texto', icone: 'T', tipos: ['texto'] },
+]
+
+export type EstadoPasso = 'feito' | 'atual' | 'espera' | 'processando' | 'falhou' | 'pendente'
+export interface Passo { chave: string; rotulo: string; detalhe: string; estado: EstadoPasso; icone: string }
+export interface DadosPassos {
+  produto: string | null; topico: string; versao: number; statusProjeto: string; sceneStatus: string | null; packageState: string | null
+  rodadasUsadas: number; marcadoresEnviados: number; job?: { state: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED' } | null
+}
+
+/** As cinco etapas do acompanhamento, a partir dos dados reais do projeto (nada fictício). */
+export function passosDaProducao(d: DadosPassos): Passo[] {
+  const corta = (x: string, n = 30) => (x.length > n ? x.slice(0, n - 1) + '…' : x)
+  const cenaPendente = d.sceneStatus === 'NEEDS_SCENE'
+  const falhaCena = d.packageState === 'PRODUCTION_FAILED'
+  const cenas: Passo = {
+    chave: 'cenas', rotulo: 'Cenas 3D criadas', icone: '✓',
+    ...(falhaCena ? { estado: 'falhou' as const, detalhe: 'A produção falhou' }
+      : cenaPendente ? { estado: 'processando' as const, detalhe: 'Claude escrevendo a cena' }
+      : d.packageState === 'IN_PRODUCTION' || d.packageState === 'AVAILABLE' ? { estado: 'processando' as const, detalhe: 'Renderizando' }
+      : { estado: 'feito' as const, detalhe: d.marcadoresEnviados > 0 ? `Correção 3D pedida (rodada ${d.rodadasUsadas})` : 'Cena e render prontos' }),
+  }
+  const revisao: Passo = d.statusProjeto === 'VIDEO_APPROVED'
+    ? { chave: 'revisao', rotulo: 'Revisão e edição', icone: '✓', estado: 'feito', detalhe: 'Vídeo aprovado' }
+    : d.statusProjeto === 'VIDEO_REJECTED'
+      ? { chave: 'revisao', rotulo: 'Revisão e edição', icone: '!', estado: 'falhou', detalhe: 'Vídeo rejeitado' }
+      : { chave: 'revisao', rotulo: 'Revisão e edição', icone: '✎', estado: 'atual', detalhe: d.statusProjeto === 'WAITING_VIDEO_APPROVAL' ? 'Você está aqui · aprovação no WhatsApp' : 'Você está aqui' }
+  const j = d.job?.state
+  const exportar: Passo = { chave: 'exportar', rotulo: 'Exportar', icone: '⇩', ...(
+    j === 'PENDING' ? { estado: 'processando' as const, detalhe: 'Na fila' }
+    : j === 'RUNNING' ? { estado: 'processando' as const, detalhe: 'Montando o vídeo' }
+    : j === 'DONE' ? { estado: 'feito' as const, detalhe: 'Vídeo montado' }
+    : j === 'FAILED' ? { estado: 'falhou' as const, detalhe: 'A montagem falhou' }
+    : { estado: 'pendente' as const, detalhe: 'Quando você terminar' }) }
+  return [
+    { chave: 'produto', rotulo: 'Produto', icone: '✓', estado: 'feito', detalhe: corta(d.produto || d.topico) },
+    { chave: 'roteiro', rotulo: 'Roteiro aprovado', icone: '✓', estado: 'feito', detalhe: `Versão ${d.versao}` },
+    cenas, revisao, exportar,
+  ]
+}

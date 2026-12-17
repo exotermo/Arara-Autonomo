@@ -335,3 +335,14 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - **Limite conhecido:** o agente de roteiro (Claude, um turno, alguns centavos) ainda não consulta o teto; o gasto grande é a cena.
 - **Esteira como serviço:** `worker-pesquisa/arara-roteiro.service` e `scripts/esteira.sh instalar|status|remover` instalam roteiro, cena e audiovisual como serviços de usuário do systemd (token copiado de `.env` para arquivos 0600, nunca impresso). A instalação é decisão do operador e não roda sozinha; precisa de `sudo loginctl enable-linger <usuário>` para sobreviver ao logout.
 - Testes: `editor_lifecycle.py` (teto por vídeo e por dia, aviso único, só serviço) e `test_gateway.py` (`TetoIaTest`).
+
+## Marco 097 — redesenho do editor de vídeo (identidade roxa, ferramentas por categoria)
+
+- **Referência:** protótipo `arara-editor-preview.html` (só visual; o JavaScript dele é simulação). O CSS foi adaptado com prefixo `ed-` e escopo `.ed`, sem conflito com o resto do painel (`web/src/editor/editor.css`).
+- **Estrutura** (`web/src/editor/`): `Editor.tsx` (composição), `useEditor.ts` (rascunho com autosave, histórico, marcadores, rodadas, exportação), `usePlayer.ts` (vídeo real, cursor sincronizado, cortes e velocidade só enquanto toca), `Passos.tsx`, `Palco.tsx`, `Paineis.tsx`, `Campos.tsx`, `LinhaDoTempo.tsx`, `Exportar.tsx`. Lógica pura em `web/src/editor.ts` (testada).
+- **Acompanhamento da produção** com estados reais do projeto (produto, roteiro, cenas 3D, revisão, exportação: feito, atual, processando, falhou, pendente).
+- **Ferramentas:** Ajustes IA (sugestões ligadas ao momento do vídeo, 3D usa IA em até 2 rodadas com custo confirmado, edição é grátis), Vídeo (zoom, corte, velocidade), Áudio (música do acervo curado, volume, abaixar na fala), Texto, Legendas (ligar/desligar), Efeitos (tremida, flash, sons).
+- **Timeline em camadas** (Cenas, Câmera, Áudio, Texto e legendas, Ajustes IA) com zoom e rolagem horizontal, arrastar/aparar, teclado (setas movem, Delete remove) e cursor que segue o vídeo. Histórico agrupa ajustes seguidos do mesmo item.
+- **Exportação:** diálogo com o que o renderizador realmente faz (MP4 9:16 720×1280). Abas Editando/Montado depois da montagem.
+- **Verificação:** vitest (20), Chromium com a API simulada em 1440, 820 e 390 px (autosave, arrastar, desfazer, adicionar, exportar). A rolagem horizontal em tablet e celular vem do menu lateral antigo do painel, não do editor.
+- **Depende de backend (não existe ainda):** baixar/receber o arquivo final editado em qualidade total (hoje fica na máquina do worker; o painel mostra a prévia 360p montada); destino por plataforma, proporções 1:1 e 16:9 e qualidade; importar música própria; andamento da correção 3D depois de "enviado" (hoje só avisa o operador); legendas editáveis e estilos; lista de cenas/beats do roteiro para a faixa Cenas; nota de utilidade da Lumi nas etapas.

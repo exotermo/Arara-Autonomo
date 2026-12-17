@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aparar, duracaoEditada, estadoNoTempo, Historico, mover, novoItem, pacoteRetencao, segmentos, type Item } from './editor'
+import { passosDaProducao, tempo, aparar, duracaoEditada, estadoNoTempo, Historico, mover, novoItem, pacoteRetencao, segmentos, type Item } from './editor'
 
 const DUR = 28
 
@@ -65,5 +65,20 @@ describe('editor', () => {
     expect(h.refazer()).toBe(true)
     expect(h.atual).toHaveLength(0)
     expect(h.refazer()).toBe(false)
+  })
+
+  it('formata o tempo como o protótipo', () => { expect(tempo(5.43)).toBe('00:05.4'); expect(tempo(65)).toBe('01:05.0') })
+
+  it('etapas refletem o estado real: revisão, exportação em andamento e falha', () => {
+    const base = { produto: 'Mini liquidificador', topico: 't', versao: 1, statusProjeto: 'WAITING_VIDEO_APPROVAL', sceneStatus: 'READY', packageState: 'PRODUCED', rodadasUsadas: 0, marcadoresEnviados: 0 }
+    const e = (o = {}) => Object.fromEntries(passosDaProducao({ ...base, ...o }).map((p) => [p.chave, p.estado]))
+    expect(e()).toEqual({ produto: 'feito', roteiro: 'feito', cenas: 'feito', revisao: 'atual', exportar: 'pendente' })
+    expect(e({ job: { state: 'RUNNING' } }).exportar).toBe('processando')
+    expect(e({ job: { state: 'DONE' } }).exportar).toBe('feito')
+    expect(e({ job: { state: 'FAILED' } }).exportar).toBe('falhou')
+    expect(e({ statusProjeto: 'VIDEO_APPROVED' }).revisao).toBe('feito')
+    expect(e({ statusProjeto: 'VIDEO_REJECTED' }).revisao).toBe('falhou')
+    expect(e({ packageState: 'PRODUCTION_FAILED' }).cenas).toBe('falhou')
+    expect(passosDaProducao({ ...base, rodadasUsadas: 1, marcadoresEnviados: 2 })[2].detalhe).toContain('rodada 1')
   })
 })

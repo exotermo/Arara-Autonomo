@@ -4,7 +4,7 @@ import { etapas, posicao, progressoGeral, proximaAcao } from '../etapas'
 import { Icone } from '../componentes/Icones'
 import { Barra, LinhaEtapas, quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
-import { Editor } from './Editor'
+import { Editor } from '../editor/Editor'
 
 const TIPO: Record<string, string> = { TOPIC: 'Tema', PRODUCT: 'Produto', LINK: 'Link', SCRIPT: 'Roteiro', VIDEO: 'Vídeo', PUBLICATION: 'Publicação' }
 const STATUS: Record<string, string> = { PENDING: 'pendente', APPROVED: 'aprovado', REJECTED: 'rejeitado', EXPIRED: 'expirado' }
@@ -45,12 +45,7 @@ export function Projeto({ id }: { id: string }) {
         </div>
       </div>
 
-      {p.hasPreview && p.packageId && ['WAITING_VIDEO_APPROVAL', 'VIDEO_APPROVED', 'VIDEO_REJECTED'].includes(p.status) && (
-        <details className="editor-detalhe">
-          <summary>Editar o vídeo (música, efeitos, cortes e texto)</summary>
-          <Editor projetoId={p.id} previaUrl={api.previa(p.packageId)} />
-        </details>
-      )}
+      {p.hasPreview && p.packageId && ['WAITING_VIDEO_APPROVAL', 'VIDEO_APPROVED', 'VIDEO_REJECTED'].includes(p.status) && <Editor projeto={p} />}
 
       <div className="colunas">
         <div className="bloco">
