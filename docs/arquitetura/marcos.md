@@ -352,3 +352,11 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - O worker, depois de montar, envia o MP4 em qualidade total (streaming, SHA-256 conferido) para `PUT /api/v1/editor/jobs/{id}/final-file` (só serviço, só com o job `RUNNING`). Guarda em **Arquivos** do dono do projeto como `VIDEO_EDITADO` (V32), respeitando a cota (413 `COTA_EXCEDIDA` vira falha do job com a mensagem). Uma exportação nova **substitui** a anterior do mesmo pacote.
 - O editor mostra "Baixar vídeo montado" (mesma rota de download de Arquivos, com dono e sem cache); a prévia 360p continua servindo o player.
 - Testes: `editor_lifecycle.py` (só serviço, SHA errado, cota, download do dono e 404 para outro usuário, substituição) e `test_editar.py`.
+
+## Marco 099 — editor em tela cheia, agulha arrastável e atalhos de editor
+
+- **Tela própria** `#/projeto/<id>/editor` (`web/src/editor/EditorPagina.tsx`), sem menu lateral, tema escuro (`editor.css`, tokens `--ed-*`), pré-visualização grande e **timeline sempre visível embaixo**. A página do projeto ganhou o cartão "Editar vídeo" com o botão que abre o editor.
+- **Agulha arrastável:** arrastar a régua, uma trilha vazia ou a cabeça move o vídeo continuamente (um seek por quadro de tela).
+- **Atalhos:** S divide o clipe sob a agulha (sem clipe cria um Corte de 1 s; na música, só se selecionada, apara o resto), Delete, Espaço/K/L, J, setas (1 quadro; Shift 1 s), Home/End, Ctrl+Z/Y, M, +/−, ? (lista). Botões Dividir e Apagar na timeline. `dividir()` em `web/src/editor.ts`, com testes.
+- **Bug corrigido:** o `usePlayer` registrava os eventos do `<video>` antes de ele existir; a agulha não acompanhava seek ou reprodução externos.
+- Verificado em Chromium (API simulada) em 1440, 1024 e 390 px: arrasto contínuo, S, desfazer, reprodução, sem rolagem horizontal.

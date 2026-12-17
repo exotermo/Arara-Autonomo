@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react'
 
 // Rotas por hash. As três frentes do produto têm página própria:
 //   #/            Início
+//   #/projeto/<id>/editor  editor de vídeo em tela cheia
 //   #/estudio     frente 1: roteiro → vídeo 3D (lista de projetos)   · #/novo (assistente) · #/projeto/<id>
 //   #/link        frente 2: vídeo + link de venda + postagem
 //   #/radar       frente 3: produtos em alta
 //   #/presets     biblioteca de presets · #/integracoes redes sociais · #/conta perfil e segurança
 //   #/entrar      login com 2FA · #/convite/<código> primeiro acesso · #/comprar compra de plano (pública)
-export type Pagina = 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo' | 'previa'
-export type Rota = { pagina: Exclude<Pagina, 'projeto' | 'convite' | 'previa'> } | { pagina: 'projeto'; id: string } | { pagina: 'convite'; codigo: string } | { pagina: 'previa'; token?: string }
+export type Pagina = 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'configuracoes' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo' | 'previa' | 'editor'
+export type Rota = { pagina: Exclude<Pagina, 'projeto' | 'convite' | 'previa' | 'editor'> } | { pagina: 'projeto'; id: string } | { pagina: 'editor'; id: string } | { pagina: 'convite'; codigo: string } | { pagina: 'previa'; token?: string }
 export type Frente = 'roteiro' | 'link' | 'radar' | 'neutra'
 
-const SIMPLES: Record<string, Exclude<Pagina, 'projeto' | 'convite' | 'previa'>> = {
+const SIMPLES: Record<string, Exclude<Pagina, 'projeto' | 'convite' | 'previa' | 'editor'>> = {
+  '#/configuracoes': 'configuracoes',
   '#/estudio': 'estudio', '#/novo': 'novo', '#/link': 'link', '#/radar': 'radar', '#/presets': 'presets', '#/integracoes': 'integracoes', '#/arquivos': 'arquivos', '#/conta': 'conta', '#/entrar': 'entrar', '#/comprar': 'comprar', '#/termos': 'termos', '#/demo': 'demo',
 }
 
@@ -19,6 +21,8 @@ export function lerRota(completo: string): Rota {
   const hash = completo.split('?')[0]   // #/novo?produto=… leva parâmetros
   const m = hash.match(/^#\/projeto\/([0-9a-f-]{36})$/)
   if (m) return { pagina: 'projeto', id: m[1] }
+  const ed = hash.match(/^#\/projeto\/([0-9a-f-]{36})\/editor$/)
+  if (ed) return { pagina: 'editor', id: ed[1] }
   const c = hash.match(/^#\/convite\/([A-Za-z0-9_-]{20,100})$/)
   if (c) return { pagina: 'convite', codigo: c[1] }
   const pv = hash.match(/^#\/previa(?:\/([A-Za-z0-9_-]{20,100}))?$/)
@@ -34,7 +38,7 @@ export function parametros(hash: string): URLSearchParams {
 /** Cor da página: cada frente tem a sua; o resto fica neutro. */
 export function frenteDa(r: Rota): Frente {
   switch (r.pagina) {
-    case 'estudio': case 'novo': case 'projeto': return 'roteiro'
+    case 'estudio': case 'novo': case 'projeto': case 'editor': return 'roteiro'
     case 'link': return 'link'
     case 'radar': return 'radar'
     default: return 'neutra'

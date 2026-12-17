@@ -5,7 +5,7 @@ const NEUTRO: EstadoVisual = { corteAte: null, velocidade: 1, zoom: 1, tremX: 0,
 export type ModoVideo = 'original' | 'montado'
 
 /** Controle do vídeo: o cursor da timeline segue o vídeo real; cortes e velocidade são aplicados enquanto toca. */
-export function usePlayer(itens: Item[], modo: ModoVideo) {
+export function usePlayer(itens: Item[], modo: ModoVideo, pronto = true) {
   const ref = useRef<HTMLVideoElement>(null)
   const palco = useRef<HTMLDivElement>(null)
   const itensRef = useRef(itens); itensRef.current = itens
@@ -33,7 +33,7 @@ export function usePlayer(itens: Item[], modo: ModoVideo) {
       for (const e of ['seeked', 'timeupdate', 'loadedmetadata']) v.removeEventListener(e, e === 'loadedmetadata' ? meta : sync)
       v.removeEventListener('play', play); v.removeEventListener('pause', pause); v.removeEventListener('ended', pause)
     }
-  }, [sync])
+  }, [sync, pronto])   // `pronto`: o <video> só existe depois que o editor carrega; religa os eventos quando ele aparece
 
   // Só gasta quadro de animação enquanto toca (parado, os eventos do vídeo bastam).
   useEffect(() => {

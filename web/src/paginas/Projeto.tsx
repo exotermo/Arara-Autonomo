@@ -4,7 +4,6 @@ import { etapas, posicao, progressoGeral, proximaAcao } from '../etapas'
 import { Icone } from '../componentes/Icones'
 import { Barra, LinhaEtapas, quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
-import { Editor } from '../editor/Editor'
 
 const TIPO: Record<string, string> = { TOPIC: 'Tema', PRODUCT: 'Produto', LINK: 'Link', SCRIPT: 'Roteiro', VIDEO: 'Vídeo', PUBLICATION: 'Publicação' }
 const STATUS: Record<string, string> = { PENDING: 'pendente', APPROVED: 'aprovado', REJECTED: 'rejeitado', EXPIRED: 'expirado' }
@@ -45,7 +44,10 @@ export function Projeto({ id }: { id: string }) {
         </div>
       </div>
 
-      {p.hasPreview && p.packageId && ['WAITING_VIDEO_APPROVAL', 'VIDEO_APPROVED', 'VIDEO_REJECTED'].includes(p.status) && <Editor projeto={p} />}
+      {p.hasPreview && p.packageId && ['WAITING_VIDEO_APPROVAL', 'VIDEO_APPROVED', 'VIDEO_REJECTED'].includes(p.status) && <section className="cartao editar-video">
+        <div><h2>Editar vídeo</h2><p>Música, cortes, zoom, texto e correções no 3D, numa tela de edição própria.</p></div>
+        <a className="botao primario" href={`#/projeto/${p.id}/editor`}>Abrir o editor</a>
+      </section>}
 
       <div className="colunas">
         <div className="bloco">

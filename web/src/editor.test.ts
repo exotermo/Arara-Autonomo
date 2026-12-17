@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { passosDaProducao, tempo, aparar, duracaoEditada, estadoNoTempo, Historico, mover, novoItem, pacoteRetencao, segmentos, type Item } from './editor'
+import { dividir, passosDaProducao, tempo, aparar, duracaoEditada, estadoNoTempo, Historico, mover, novoItem, pacoteRetencao, segmentos, type Item } from './editor'
 
 const DUR = 28
 
@@ -80,5 +80,35 @@ describe('editor', () => {
     expect(e({ statusProjeto: 'VIDEO_REJECTED' }).revisao).toBe('falhou')
     expect(e({ packageState: 'PRODUCTION_FAILED' }).cenas).toBe('falhou')
     expect(passosDaProducao({ ...base, rodadasUsadas: 1, marcadoresEnviados: 2 })[2].detalhe).toContain('rodada 1')
+  })
+})
+
+describe('dividir (tecla S)', () => {
+  const base: Item[] = [{ id: 'i1', tipo: 'zoom', de: 2, ate: 6, intensidade: 1.3 }]
+  it('divide o clipe sob a agulha em dois, com o mesmo estilo', () => {
+    const r = dividir(base, 4, 28)
+    expect(r.itens.map((i) => [i.de, i.ate])).toEqual([[2, 4], [4, 6]])
+    expect(r.itens.every((i) => i.intensidade === 1.3)).toBe(true)
+    expect(new Set(r.itens.map((i) => i.id)).size).toBe(2)
+    expect(r.sel).toBe(r.itens[1].id)
+  })
+  it('não divide perto demais da borda (cria corte)', () => {
+    const r = dividir(base, 2.1, 28)
+    expect(r.itens.length).toBe(2); expect(r.itens[1].tipo).toBe('corte')
+  })
+  it('sem clipe sob a agulha cria um corte de 1 s e o seleciona', () => {
+    const r = dividir([], 10, 28)
+    expect(r.itens).toEqual([{ id: 'i1', tipo: 'corte', de: 10, ate: 11 }]); expect(r.sel).toBe('i1')
+  })
+  it('na música apara o fim em vez de duplicar', () => {
+    const m: Item[] = [{ id: 'i1', tipo: 'musica', faixa: 'a', inicio: 0, fim: null, ganho_db: -18, ducking: true }]
+    expect(dividir(m, 12, 28).itens[1].tipo).toBe('corte')   // sem seleção, a música não é alvo
+    const r = dividir(m, 12, 28, 'i1')
+    expect(r.itens).toHaveLength(1); expect(r.itens[0].fim).toBe(12)
+  })
+  it('respeita o clipe selecionado', () => {
+    const dois: Item[] = [...base, { id: 'i2', tipo: 'texto', texto: 'A', de: 3, ate: 8, pos: 'topo', tamanho: 80 }]
+    expect(dividir(dois, 5, 28, 'i1').itens.filter((i) => i.tipo === 'zoom')).toHaveLength(2)
+    expect(dividir(dois, 5, 28).itens.filter((i) => i.tipo === 'texto')).toHaveLength(2)   // sem seleção: texto tem prioridade
   })
 })

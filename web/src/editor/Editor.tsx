@@ -16,7 +16,7 @@ const SALVAMENTO = { salvo: '✓ Rascunho salvo', pendente: 'Alterações não s
 export function Editor({ projeto }: { projeto: DetalheProjeto }) {
   const ed = useEditor(projeto.id)
   const [modo, setModo] = useState<ModoVideo>('original')
-  const pl = usePlayer(ed.itens, modo)
+  const pl = usePlayer(ed.itens, modo, !!ed.estado?.temPlaca)
   const [categoria, setCategoria] = useState<Categoria>('ia')
   const [selMarcador, setSelMarcador] = useState<string | null>(null)
   const [exportar, setExportar] = useState(false)
@@ -24,23 +24,43 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
   // Vídeo montado pronto: mostra automaticamente.
   useEffect(() => { if (ed.jobAtual?.state === 'DONE' && ed.exportando === null && ed.ultimoPronto && ed.aviso?.startsWith('Vídeo montado')) setModo('montado') }, [ed.jobAtual?.state, ed.exportando, ed.ultimoPronto, ed.aviso])
 
-  // Atalhos (não atrapalham quando o foco está num campo).
+  const [zoom, setZoom] = useState(100)
+  const [ajuda, setAjuda] = useState(false)
+  const FPS = 24
+
+  // Atalhos de editor (não valem quando o foco está num campo de texto).
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       const alvo = e.target as HTMLElement
-      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(alvo.tagName) || alvo.isContentEditable) return
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) ed.refazer(); else ed.desfazer() }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); ed.refazer() }
-      else if (e.key === ' ' && alvo.tagName !== 'BUTTON') { e.preventDefault(); pl.alternar() }
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(alvo.tagName) || alvo.isContentEditable || alvo.closest('dialog')) return
+      const k = e.key.toLowerCase()
+      const mod = e.ctrlKey || e.metaKey
+      const noClipe = !!alvo.closest('.ed-clip')
+      if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) ed.refazer(); else ed.desfazer() }
+      else if (mod && k === 'y') { e.preventDefault(); ed.refazer() }
+      else if (mod || e.altKey) return
+      else if (k === ' ' && alvo.tagName !== 'BUTTON') { e.preventDefault(); pl.alternar() }
+      else if (k === 's') { e.preventDefault(); ed.dividirEm(pl.t) }
+      else if ((k === 'delete' || k === 'backspace') && ed.sel && !noClipe) { e.preventDefault(); ed.remover(ed.sel) }
+      else if (k === 'k') { e.preventDefault(); pl.ref.current?.pause() }
+      else if (k === 'l') { e.preventDefault(); void pl.ref.current?.play() }
+      else if (k === 'j') { e.preventDefault(); pl.seek(pl.t - 2) }
+      else if (k === 'home') { e.preventDefault(); pl.seek(0) }
+      else if (k === 'end') { e.preventDefault(); pl.seek(ed.dur) }
+      else if (!noClipe && (k === 'arrowleft' || k === 'arrowright')) { e.preventDefault(); pl.seek(pl.t + (k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 1 : 1 / FPS)) }
+      else if (k === 'm') { e.preventDefault(); setCategoria('ia'); ed.setSel(null); document.getElementById('ed-msg')?.focus() }
+      else if (k === '+' || k === '=') { e.preventDefault(); setZoom((z) => Math.min(400, z + 40)) }
+      else if (k === '-') { e.preventDefault(); setZoom((z) => Math.max(100, z - 40)) }
+      else if (k === '?') { e.preventDefault(); setAjuda((a) => !a) }
     }
     addEventListener('keydown', tecla)
     return () => removeEventListener('keydown', tecla)
   })
 
-  if (ed.carregando && !ed.estado) return <div className="ed"><p className="ed-vazio" role="status">Carregando o editor…</p></div>
+  if (ed.carregando && !ed.estado) return <div className="ed ed-pagina ed-central"><a className="ed-voltar" href={`#/projeto/${projeto.id}`}>← Voltar ao projeto</a><p className="ed-vazio" role="status">Carregando o editor…</p></div>
   if (!ed.estado) {
     return (
-      <div className="ed"><div className="ed-bloco">
+      <div className="ed ed-pagina ed-central"><a className="ed-voltar" href={`#/projeto/${projeto.id}`}>← Voltar ao projeto</a><div className="ed-bloco">
         <p className="ed-erro" role="alert">{ed.erro ?? 'Não consegui abrir o editor.'}</p>
         <button onClick={() => void ed.recarregar()}>Tentar de novo</button>
       </div></div>
@@ -48,7 +68,7 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
   }
   if (!ed.estado.temPlaca) {
     return (
-      <div className="ed"><div className="ed-bloco">
+      <div className="ed ed-pagina ed-central"><a className="ed-voltar" href={`#/projeto/${projeto.id}`}>← Voltar ao projeto</a><div className="ed-bloco">
         <h2>Editor</h2>
         <p>Este vídeo foi produzido antes do editor e não guardou a placa 3D. Para editar, a produção precisa rodar de novo (o render leva cerca de 17 min). Os próximos vídeos já nascem editáveis.</p>
       </div></div>
@@ -66,24 +86,40 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
   const duracaoFinal = duracaoEditada(ed.itens, ed.dur)
 
   return (
-    <div className="ed">
-      <div className="ed-titlebar">
-        <div>
-          <h2>{projeto.titulo || projeto.topic}</h2>
-          <p>{projeto.origin === 'CLIENTE' ? 'Projeto de cliente' : 'Projeto de afiliado'} · {ed.dur.toFixed(0)} segundos · {duracaoFinal.toFixed(1).replace('.', ',')} s após edição</p>
+    <div className="ed ed-pagina">
+      <header className="ed-topbar">
+        <a className="ed-voltar" href={`#/projeto/${projeto.id}`}>← Voltar</a>
+        <div className="ed-titulo">
+          <h1>{projeto.titulo || projeto.topic}</h1>
+          <p>{ed.dur.toFixed(0)} s · {duracaoFinal.toFixed(1).replace('.', ',')} s após edição</p>
         </div>
-        <div className="ed-title-actions">
-          <span className={`ed-save ed-save-${ed.salvamento}`} role="status" aria-live="polite">
-            {SALVAMENTO[ed.salvamento]}
-            {ed.salvamento === 'erro' && <button className="ed-linkbtn" onClick={ed.salvarAgora}>Tentar de novo</button>}
-          </span>
-          <button onClick={ed.desfazer} disabled={!ed.podeDesfazer} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶ <span>Desfazer</span></button>
-          <button onClick={ed.refazer} disabled={!ed.podeRefazer} title="Refazer (Ctrl+Y)" aria-label="Refazer">↷</button>
-          <button className="ed-soft" onClick={ed.otimizarRetencao} title="Texto de gancho, impacto e zooms rítmicos, sem IA">✦ Otimizar retenção</button>
-          <button className="ed-primary" onClick={() => setExportar(true)}>⇩ Exportar vídeo</button>
-          {ed.ultimoPronto?.arquivoId && <a className="ed-baixar" href={`/api/v1/dashboard/files/${ed.ultimoPronto.arquivoId}/download`} download>Baixar vídeo montado</a>}
+        <div className="ed-spacer" />
+        <span className={`ed-save ed-save-${ed.salvamento}`} role="status" aria-live="polite">
+          {SALVAMENTO[ed.salvamento]}
+          {ed.salvamento === 'erro' && <button className="ed-linkbtn" onClick={ed.salvarAgora}>Tentar de novo</button>}
+        </span>
+        <button onClick={ed.desfazer} disabled={!ed.podeDesfazer} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶</button>
+        <button onClick={ed.refazer} disabled={!ed.podeRefazer} title="Refazer (Ctrl+Y)" aria-label="Refazer">↷</button>
+        <button className="ed-soft" onClick={ed.otimizarRetencao} title="Texto de gancho, impacto e zooms rítmicos, sem IA">✦ Retenção</button>
+        <button onClick={() => setAjuda((a) => !a)} aria-expanded={ajuda} title="Atalhos (?)">⌨ Atalhos</button>
+        {ed.ultimoPronto?.arquivoId && <a className="ed-baixar" href={`/api/v1/dashboard/files/${ed.ultimoPronto.arquivoId}/download`} download>⇩ Baixar</a>}
+        <button className="ed-primary" onClick={() => setExportar(true)}>Exportar</button>
+      </header>
+      {ajuda && (
+        <div className="ed-atalhos" role="dialog" aria-label="Atalhos do teclado">
+          <button className="ed-linkbtn ed-fechar" onClick={() => setAjuda(false)}>Fechar</button>
+          <dl>
+            <dt>S</dt><dd>Dividir o clipe na agulha</dd>
+            <dt>Espaço · K · L</dt><dd>Tocar/pausar · pausar · tocar</dd>
+            <dt>← →</dt><dd>Um quadro (Shift: 1 s)</dd>
+            <dt>J · Home · End</dt><dd>Voltar 2 s · início · fim</dd>
+            <dt>Delete</dt><dd>Apagar o clipe selecionado</dd>
+            <dt>Ctrl+Z · Ctrl+Y</dt><dd>Desfazer · refazer</dd>
+            <dt>M</dt><dd>Nova sugestão de ajuste no ponto atual</dd>
+            <dt>+ −</dt><dd>Zoom da linha do tempo</dd>
+          </dl>
         </div>
-      </div>
+      )}
       {ed.erro && ed.salvamento !== 'erro' && <p className="ed-erro" role="alert">{ed.erro} <button className="ed-linkbtn" onClick={() => ed.setErro(null)}>Fechar</button></p>}
       {ed.aviso && <p className="ed-aviso" role="status">{ed.aviso} <button className="ed-linkbtn" onClick={() => ed.setAviso(null)}>Fechar</button></p>}
       {ed.jobAtual?.state === 'FAILED' && <p className="ed-erro" role="alert">Não deu para montar o vídeo: {ed.jobAtual.error ?? 'erro no servidor'}.</p>}
@@ -104,14 +140,12 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
           <div className="ed-inspector-title">
             <span className="ed-ai-icon" aria-hidden="true">{cat.icone}</span>
             <h2>{cat.titulo}</h2>
-            <span className="ed-spacer" />
-            <span className="ed-pill ed-purple">Revisão</span>
           </div>
           <Painel ed={ed} categoria={categoria} t={pl.t} selMarcador={selMarcador} aoSelecionarMarcador={setSelMarcador} aoIr={pl.seek} />
         </aside>
       </section>
 
-      <LinhaDoTempo ed={ed} pl={pl} selMarcador={selMarcador} aoItem={escolher}
+      <LinhaDoTempo ed={ed} pl={pl} zoom={zoom} setZoom={setZoom} selMarcador={selMarcador} aoItem={escolher}
         aoMarcador={(id) => { setSelMarcador(id); setCategoria('ia'); ed.setSel(null) }} />
       <Exportar ed={ed} aberto={exportar} aoFechar={() => setExportar(false)} />
     </div>

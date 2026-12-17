@@ -83,6 +83,36 @@ export function aparar(i: Item, borda: 'esq' | 'dir', t: number, dur: number, mi
   return borda === 'esq' ? { ...i, de: arred(limitar(t, 0, ate - minimo)) } : { ...i, ate: arred(limitar(t, de + minimo, dur)) }
 }
 
+const PRIORIDADE_DIVISAO: TipoItem[] = ['texto', 'zoom', 'tremida', 'velocidade', 'corte']   // a música só divide quando está selecionada: ela costuma cobrir o vídeo todo
+export interface ResultadoDivisao { itens: Item[]; sel: string | null; nota: string }
+
+/**
+ * Tecla S: divide em dois o clipe selecionado (se a agulha estiver nele) ou o que estiver sob a agulha.
+ * Sem clipe sob a agulha, cria um Corte de 1 s ali (o vídeo-base não é um clipe; o corte é a forma de tirar um trecho).
+ * A EDL aceita uma só música: nela, S apara o que vem depois da agulha.
+ */
+export function dividir(itens: Item[], t: number, dur: number, selecionado?: string | null, minimo = 0.3): ResultadoDivisao {
+  const cabe = (i: Item) => {
+    if (!(TEM_INTERVALO(i.tipo) || i.tipo === 'musica')) return false
+    const [a, b] = inicioFim(i, dur)
+    return t - a >= minimo && b - t >= minimo
+  }
+  const alvo = itens.find((i) => i.id === selecionado && cabe(i))
+    ?? PRIORIDADE_DIVISAO.flatMap((tp) => itens.filter((i) => i.tipo === tp && cabe(i)))[0]
+  if (!alvo) {
+    if (t > dur - minimo) return { itens, sel: selecionado ?? null, nota: 'A agulha está no fim do vídeo.' }
+    const c = novoItem('corte', t, dur, itens)
+    return { itens: [...itens, c], sel: c.id, nota: 'Corte criado aqui. Arraste as bordas para escolher o trecho a tirar.' }
+  }
+  const corte = arred(t)
+  if (alvo.tipo === 'musica') {
+    return { itens: itens.map((i) => (i.id === alvo.id ? { ...i, fim: corte } : i)), sel: alvo.id, nota: 'A música foi aparada na agulha (só pode haver uma).' }
+  }
+  const direita: Item = { ...alvo, id: novoId(itens), de: corte }
+  const esquerda: Item = { ...alvo, ate: corte }
+  return { itens: itens.flatMap((i) => (i.id === alvo.id ? [esquerda, direita] : [i])), sel: direita.id, nota: `${ROTULO[alvo.tipo]} dividido em ${tempo(corte)}.` }
+}
+
 /** Segmentos que sobram do vídeo depois dos cortes e das velocidades (espelho de edl.segmentos). */
 export function segmentos(itens: Item[], dur: number): [number, number, number][] {
   const cortes = itens.filter((i) => i.tipo === 'corte').map((i) => [i.de ?? 0, i.ate ?? 0] as const)

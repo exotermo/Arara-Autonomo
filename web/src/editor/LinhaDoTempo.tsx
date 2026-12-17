@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { aparar, duracaoEditada, inicioFim, mover, ROTULO, tempo, TEM_INTERVALO, TRILHAS, type Item } from '../editor'
 import type { Ed } from './useEditor'
 import type { Player } from './usePlayer'
@@ -6,11 +6,13 @@ import type { Player } from './usePlayer'
 type Arrasto = { id: string; modo: 'mover' | 'esq' | 'dir'; x0: number; item: Item; largura: number }
 
 /** Linha do tempo em camadas, com zoom e rolagem horizontal; o cursor segue o vídeo real. */
-export function LinhaDoTempo({ ed, pl, selMarcador, aoMarcador, aoItem }: {
-  ed: Ed; pl: Player; selMarcador: string | null; aoMarcador: (id: string) => void; aoItem: (i: Item) => void
+export function LinhaDoTempo({ ed, pl, zoom, setZoom, selMarcador, aoMarcador, aoItem }: {
+  ed: Ed; pl: Player; zoom: number; setZoom: (z: number) => void; selMarcador: string | null; aoMarcador: (id: string) => void; aoItem: (i: Item) => void
 }) {
   const { dur } = ed
-  const [zoom, setZoom] = useState(100)
+  const rascunhoT = useRef<number | null>(null)
+  const quadro = useRef(0)
+  const varrendo = useRef(false)
   const rolagem = useRef<HTMLDivElement>(null)
   const conteudo = useRef<HTMLDivElement>(null)
   const arrasto = useRef<Arrasto | null>(null)
@@ -24,11 +26,23 @@ export function LinhaDoTempo({ ed, pl, selMarcador, aoMarcador, aoItem }: {
     if (x < r.scrollLeft + 20 || x > r.scrollLeft + r.clientWidth - 40) r.scrollLeft = Math.max(0, x - r.clientWidth / 3)
   }, [pl.t, pl.tocando, zoom, dur])
 
-  const procurar = (e: React.MouseEvent<HTMLElement>) => {
+  const tempoDoX = (x: number) => {
     const c = conteudo.current
-    if (!c) return
+    if (!c) return 0
     const r = c.getBoundingClientRect()
-    pl.seek(Math.max(0, Math.min(dur, ((e.clientX - r.left) / r.width) * dur)))
+    return Math.max(0, Math.min(dur, ((x - r.left) / r.width) * dur))
+  }
+  // Agulha: arrastar a régua, uma trilha vazia ou a cabeça move o vídeo continuamente (um seek por quadro de tela).
+  const irPara = (x: number) => {
+    rascunhoT.current = tempoDoX(x)
+    if (quadro.current) return
+    quadro.current = requestAnimationFrame(() => { quadro.current = 0; if (rascunhoT.current != null) pl.seek(rascunhoT.current) })
+  }
+  const comecarVarredura = (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    varrendo.current = true
+    conteudo.current?.setPointerCapture(e.pointerId)
+    pl.seek(tempoDoX(e.clientX))
   }
 
   const iniciar = (e: React.PointerEvent, i: Item, modo: Arrasto['modo']) => {
@@ -38,6 +52,7 @@ export function LinhaDoTempo({ ed, pl, selMarcador, aoMarcador, aoItem }: {
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
   const mexer = (e: React.PointerEvent) => {
+    if (varrendo.current) { irPara(e.clientX); return }
     const a = arrasto.current
     if (!a) return
     const dt = ((e.clientX - a.x0) / a.largura) * dur
@@ -45,7 +60,7 @@ export function LinhaDoTempo({ ed, pl, selMarcador, aoMarcador, aoItem }: {
       : aparar(a.item, a.modo, inicioFim(a.item, dur)[a.modo === 'esq' ? 0 : 1] + dt, dur)
     ed.aoVivo(novo)
   }
-  const soltar = () => { if (arrasto.current) { arrasto.current = null; ed.confirmarArrasto() } }
+  const soltar = () => { varrendo.current = false; if (arrasto.current) { arrasto.current = null; ed.confirmarArrasto() } }
   const teclas = (e: React.KeyboardEvent, i: Item) => {
     const passo = e.shiftKey ? 1 : 0.1
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const n = mover(i, e.key === 'ArrowLeft' ? -passo : passo, dur); ed.atualizar(i.id, n) }
@@ -65,6 +80,9 @@ export function LinhaDoTempo({ ed, pl, selMarcador, aoMarcador, aoItem }: {
       <div className="ed-tl-top">
         <h2>Linha do tempo</h2>
         <span className="ed-pill ed-purple">{ed.itens.length} {ed.itens.length === 1 ? 'item' : 'itens'}</span>
+        <button className="ed-dividir" onClick={() => ed.dividirEm(pl.t)} title="Dividir na agulha (S)" aria-label="Dividir na agulha">✂ Dividir <kbd>S</kbd></button>
+        <button onClick={() => ed.sel && ed.remover(ed.sel)} disabled={!ed.sel} title="Apagar clipe selecionado (Delete)" aria-label="Apagar clipe selecionado">🗑</button>
+        <span className="ed-agulha-tempo" aria-hidden="true">{tempo(pl.t)}</span>
         <div className="ed-spacer" />
         <span className="ed-muted ed-small ed-zoomlabel">Zoom</span>
         <input type="range" min={100} max={400} step={10} value={zoom} className="ed-zoom" onChange={(e) => setZoom(Number(e.target.value))} aria-label="Zoom da linha do tempo" />
@@ -77,11 +95,11 @@ export function LinhaDoTempo({ ed, pl, selMarcador, aoMarcador, aoItem }: {
         </div>
         <div className="ed-track-scroll" ref={rolagem}>
           <div className="ed-track-content" ref={conteudo} style={{ width: `${zoom}%` }} onPointerMove={mexer} onPointerUp={soltar} onPointerCancel={soltar}>
-            <div className="ed-ruler" onClick={procurar} role="presentation">
+            <div className="ed-ruler" onPointerDown={comecarVarredura} role="presentation">
               {marcas.map((s) => <span key={s} className="ed-tick" style={{ left: pct(s) }}>{tempo(s).slice(1, 5)}</span>)}
             </div>
             {TRILHAS.map((r) => (
-              <div key={r.id} className={`ed-track ed-track-${r.id}`} onClick={procurar} role="presentation">
+              <div key={r.id} className={`ed-track ed-track-${r.id}`} onPointerDown={comecarVarredura} role="presentation">
                 {r.id === 'cenas' && <div className="ed-base" style={{ left: 0, width: '100%' }} aria-hidden="true">Vídeo 3D</div>}
                 {r.id === 'texto' && !legendaOff && <div className="ed-base ed-base-leg" aria-hidden="true">Legendas ligadas</div>}
                 {ed.itens.filter((i) => r.tipos.includes(i.tipo)).map((i) => {
@@ -104,15 +122,15 @@ export function LinhaDoTempo({ ed, pl, selMarcador, aoMarcador, aoItem }: {
                 })}
               </div>
             ))}
-            <div className="ed-track ed-track-marcadores" onClick={procurar} role="presentation">
+            <div className="ed-track ed-track-marcadores" onPointerDown={comecarVarredura} role="presentation">
               {ed.marcadores.map((m) => (
                 <button key={m.id} className={`ed-clip ed-marker ${m.camada === 3 ? 'ed-m3' : ''} ${m.estado !== 'ABERTO' ? 'ed-feito' : ''} ${selMarcador === m.id ? 'ed-selected' : ''}`}
                   style={{ left: `min(${pct(m.tMs / 1000)}, calc(100% - 20px))`, width: 20 }} title={m.texto}
                   aria-label={`Sugestão em ${tempo(m.tMs / 1000)}: ${m.texto}`}
-                  onClick={(e) => { e.stopPropagation(); pl.seek(m.tMs / 1000); aoMarcador(m.id) }}>⚑</button>
+                  onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); pl.seek(m.tMs / 1000); aoMarcador(m.id) }}>⚑</button>
               ))}
             </div>
-            <div className="ed-playhead" style={{ left: pct(Math.min(pl.t, dur)) }} aria-hidden="true" />
+            <div className="ed-playhead" style={{ left: pct(Math.min(pl.t, dur)) }} aria-hidden="true"><i className="ed-head" onPointerDown={comecarVarredura} /></div>
           </div>
         </div>
       </div>

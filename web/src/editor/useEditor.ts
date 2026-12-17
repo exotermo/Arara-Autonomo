@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type CatalogoEditor, type EdicaoEstado, type JobEdicao, type Marcador } from '../api'
-import { Historico, novoItem, pacoteRetencao, type Item, type TipoItem } from '../editor'
+import { dividir, Historico, novoItem, pacoteRetencao, type Item, type TipoItem } from '../editor'
 
 export type Salvamento = 'salvo' | 'pendente' | 'salvando' | 'erro'
 
@@ -61,6 +61,12 @@ export function useEditor(projetoId: string) {
     const novo = { ...base, ...extra, id: base.id } as Item
     aplicar([...itensRef.current, novo]); setSel(novo.id)
     return novo
+  }
+  /** Tecla S / botão Dividir: divide o clipe sob a agulha (ou cria um corte ali). */
+  const dividirEm = (t: number) => {
+    const r = dividir(itensRef.current, t, dur, sel)
+    if (r.itens !== itensRef.current) { aplicar(r.itens); setSel(r.sel) }
+    setAviso(r.nota)
   }
   const otimizarRetencao = () => { aplicar(pacoteRetencao(dur, catalogo?.musicas[0]?.id)); setSel(null) }
 
@@ -131,7 +137,7 @@ export function useEditor(projetoId: string) {
 
   return {
     estado, catalogo, carregando, erro, setErro, aviso, setAviso, recarregar: carregar, dur,
-    itens, sel, setSel, aplicar, atualizar, remover, adicionar, otimizarRetencao, desfazer, refazer,
+    itens, sel, setSel, aplicar, atualizar, remover, adicionar, dividirEm, otimizarRetencao, desfazer, refazer,
     podeDesfazer: hist.current.podeDesfazer, podeRefazer: hist.current.podeRefazer, aoVivo, confirmarArrasto,
     salvamento, salvarAgora,
     marcadores, rodadas, marcar, estadoMarcador, apagarMarcador, pedirCorrecoes,

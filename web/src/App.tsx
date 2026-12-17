@@ -5,6 +5,7 @@ import { frenteDa, useRota, type Rota } from './rota'
 import { Inicio } from './paginas/Inicio'
 import { Estudio } from './paginas/Estudio'
 import { NovoVideo } from './paginas/NovoVideo'
+import { EditorPagina } from './editor/EditorPagina'
 import { Projeto } from './paginas/Projeto'
 import { Link } from './paginas/Link'
 import { Radar } from './paginas/Radar'
@@ -19,6 +20,8 @@ import { Termos } from './paginas/Termos'
 import { Demo } from './paginas/Demo'
 import { Previa } from './paginas/Previa'
 import { Icone, type NomeIcone } from './componentes/Icones'
+import { Configuracoes } from './paginas/Configuracoes'
+import { Lateral } from './componentes/Lateral'
 
 const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) => boolean; frente?: string; grupo: string; contrato?: Frente }[] = [
   { href: '#/', rotulo: 'Início', icone: 'inicio', ativa: (r) => r.pagina === 'inicio', grupo: '' },
@@ -29,6 +32,7 @@ const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) =>
   { href: '#/presets', rotulo: 'Presets', icone: 'presets', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'presets' },
   { href: '#/arquivos', rotulo: 'Arquivos', icone: 'pasta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'arquivos' },
   { href: '#/integracoes', rotulo: 'Integrações', icone: 'conta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'integracoes' },
+  { href: '#/configuracoes', rotulo: 'Configurações', icone: 'engrenagem', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'configuracoes' },
   { href: '#/conta', rotulo: 'Minha conta', icone: 'usuario', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'conta' },
 ]
 
@@ -65,32 +69,34 @@ export function App() {
   if (sessao.fase === 'anonimo') return <Login aoEntrar={recarregar} />
   const sair = () => api.sair().finally(() => { location.hash = '#/'; recarregar() })
   let grupo = '__'
+  if (rota.pagina === 'editor') return <EditorPagina id={rota.id} />
   return (
     <div className="app" data-frente={frenteDa(rota)}>
       <a className="pular" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus() }}>Pular para o conteúdo</a>
-      <aside className="lateral">
-        <a href="#/" className="marca"><img src="/icone.svg" alt="" width="30" height="30" /> <span>Arara</span><small>estúdio 3D</small></a>
-        <a href="#/novo" className="botao primario novo"><Icone nome="mais" tamanho={16} /> Novo vídeo</a>
-        <nav aria-label="Principal">
+      <Lateral pagina={rota.pagina}>
+        <a href="#/novo" className="botao primario novo" aria-label="Novo vídeo" title="Novo vídeo"><Icone nome="mais" /><span>Novo vídeo</span></a>
+        <nav id="nav-principal" aria-label="Principal">
           {NAV.map((n) => {
             const cabeca = n.grupo !== grupo ? (grupo = n.grupo, n.grupo) : null
+            const bloqueada = n.contrato && !sessao.usuario.frentes.includes(n.contrato)
+            const nome = bloqueada ? n.rotulo + ' (não contratada)' : n.rotulo
             return (
               <div key={n.href} className="nav-item-grupo">
                 {cabeca && <p className="nav-grupo">{cabeca}</p>}
-                <a href={n.href} data-frente={n.frente} className={n.ativa(rota) ? 'ativo' : ''} aria-current={n.ativa(rota) ? 'page' : undefined}>
-                  <span className="nav-ico"><Icone nome={n.icone} /></span>{n.rotulo}
-                  {n.contrato && !sessao.usuario.frentes.includes(n.contrato) && <small className="nav-trava">não contratada</small>}
+                <a href={n.href} aria-label={nome} title={nome} data-frente={n.frente} className={n.ativa(rota) ? 'ativo' : ''} aria-current={n.ativa(rota) ? 'page' : undefined}>
+                  <span className="nav-ico"><Icone nome={n.icone} /></span><span className="nav-rotulo">{n.rotulo}</span>
+                  {bloqueada && <small className="nav-trava">não contratada</small>}
                 </a>
               </div>
             )
           })}
         </nav>
         <div className="lateral-usuario">
-          <a href="#/conta" className="usuario-chip"><span className="avatar" aria-hidden="true">{sessao.usuario.nome.slice(0, 1).toUpperCase()}</span>
+          <a href="#/conta" className="usuario-chip" aria-label={`Minha conta, ${sessao.usuario.nome}`} title={sessao.usuario.nome}><span className="avatar" aria-hidden="true">{sessao.usuario.nome.slice(0, 1).toUpperCase()}</span>
             <span><strong>{sessao.usuario.nome}</strong><small>{sessao.usuario.role === 'ADMIN' ? 'Administrador' : 'Usuário'}</small></span></a>
-          <button className="botao pequeno" onClick={sair}>Sair</button>
+          <button className="botao pequeno" aria-label="Sair" title="Sair" onClick={sair}><Icone nome="sair" /><span>Sair</span></button>
         </div>
-      </aside>
+      </Lateral>
       <main id="conteudo" tabIndex={-1}>
         {rota.pagina === 'inicio' && <Inicio />}
         {rota.pagina === 'estudio' && <Contratada u={sessao.usuario} f="VIDEO3D"><Estudio /></Contratada>}
@@ -101,6 +107,7 @@ export function App() {
         {rota.pagina === 'presets' && <Presets />}
         {rota.pagina === 'arquivos' && <Arquivos />}
         {rota.pagina === 'integracoes' && <Integracoes />}
+        {rota.pagina === 'configuracoes' && <Configuracoes />}
         {(rota.pagina === 'conta' || rota.pagina === 'entrar') && <Conta usuario={sessao.usuario} aoSair={sair} />}
       </main>
     </div>
