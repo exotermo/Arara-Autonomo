@@ -346,3 +346,9 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - **Exportação:** diálogo com o que o renderizador realmente faz (MP4 9:16 720×1280). Abas Editando/Montado depois da montagem.
 - **Verificação:** vitest (20), Chromium com a API simulada em 1440, 820 e 390 px (autosave, arrastar, desfazer, adicionar, exportar). A rolagem horizontal em tablet e celular vem do menu lateral antigo do painel, não do editor.
 - **Depende de backend (não existe ainda):** baixar/receber o arquivo final editado em qualidade total (hoje fica na máquina do worker; o painel mostra a prévia 360p montada); destino por plataforma, proporções 1:1 e 16:9 e qualidade; importar música própria; andamento da correção 3D depois de "enviado" (hoje só avisa o operador); legendas editáveis e estilos; lista de cenas/beats do roteiro para a faixa Cenas; nota de utilidade da Lumi nas etapas.
+
+## Marco 098 — vídeo montado pelo editor vai para Arquivos
+
+- O worker, depois de montar, envia o MP4 em qualidade total (streaming, SHA-256 conferido) para `PUT /api/v1/editor/jobs/{id}/final-file` (só serviço, só com o job `RUNNING`). Guarda em **Arquivos** do dono do projeto como `VIDEO_EDITADO` (V32), respeitando a cota (413 `COTA_EXCEDIDA` vira falha do job com a mensagem). Uma exportação nova **substitui** a anterior do mesmo pacote.
+- O editor mostra "Baixar vídeo montado" (mesma rota de download de Arquivos, com dono e sem cache); a prévia 360p continua servindo o player.
+- Testes: `editor_lifecycle.py` (só serviço, SHA errado, cota, download do dono e 404 para outro usuário, substituição) e `test_editar.py`.

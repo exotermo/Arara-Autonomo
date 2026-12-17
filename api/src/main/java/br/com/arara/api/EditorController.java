@@ -62,7 +62,8 @@ class EditorController {
         out.put("edl", d.isEmpty() ? json.readTree("{\"versao\":1,\"itens\":[]}") : json.readTree((String) d.getFirst().get("edl")));
         out.put("hash", d.isEmpty() ? null : d.getFirst().get("hash"));
         var j = db.queryForList("""
-            SELECT id, edl_hash AS hash, state, attempts, error, bytes, (preview IS NOT NULL) AS "temVideo", updated_at AS "atualizadoEm"
+            SELECT id, edl_hash AS hash, state, attempts, error, bytes, (preview IS NOT NULL) AS "temVideo",
+                   (SELECT f.id FROM user_file f WHERE f.id=edit_job.file_id AND f.excluido_em IS NULL) AS "arquivoId", updated_at AS "atualizadoEm"
             FROM edit_job WHERE package_id=? ORDER BY updated_at DESC LIMIT 5""", pid);
         out.put("jobs", j);
         out.put("marcadores", db.queryForList("""

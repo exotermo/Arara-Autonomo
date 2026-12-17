@@ -81,6 +81,7 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
           <button onClick={ed.refazer} disabled={!ed.podeRefazer} title="Refazer (Ctrl+Y)" aria-label="Refazer">↷</button>
           <button className="ed-soft" onClick={ed.otimizarRetencao} title="Texto de gancho, impacto e zooms rítmicos, sem IA">✦ Otimizar retenção</button>
           <button className="ed-primary" onClick={() => setExportar(true)}>⇩ Exportar vídeo</button>
+          {ed.ultimoPronto?.arquivoId && <a className="ed-baixar" href={`/api/v1/dashboard/files/${ed.ultimoPronto.arquivoId}/download`} download>Baixar vídeo montado</a>}
         </div>
       </div>
       {ed.erro && ed.salvamento !== 'erro' && <p className="ed-erro" role="alert">{ed.erro} <button className="ed-linkbtn" onClick={() => ed.setErro(null)}>Fechar</button></p>}

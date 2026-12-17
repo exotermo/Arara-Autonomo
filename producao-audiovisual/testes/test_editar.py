@@ -117,6 +117,9 @@ class ApiFalsa:
     def editor_video(self, jid, conteudo):
         self.video = conteudo
 
+    def editor_arquivo(self, jid, caminho, sha, tamanho):
+        self.arquivo = (Path(caminho).name, sha, tamanho)
+
     def editor_resultado(self, jid, ok, erro=None, tamanho=None):
         self.resultado = (ok, erro, tamanho)
 
@@ -145,6 +148,8 @@ class WorkerEdicaoTest(unittest.TestCase):
             W.processar_edicao(api, {"jobId": "j1", "packageId": pid, "hash": "ab" * 32, "duracao": DUR, "edl": edl}, tmp, logs.append)
             self.assertTrue(api.resultado[0], api.resultado)
             self.assertGreater(len(api.video), 1000)
+            self.assertEqual(api.arquivo[2], (saida / ('editado-' + 'ab' * 6 + '.mp4')).stat().st_size)
+            self.assertEqual(len(api.arquivo[1]), 64)
             self.assertTrue((saida / ("editado-" + "ab" * 6 + ".mp4")).is_file())
 
     def test_sem_placa_falha_com_mensagem_clara_e_edl_invalida_tambem(self):

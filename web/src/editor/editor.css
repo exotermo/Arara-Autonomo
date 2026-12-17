@@ -87,3 +87,4 @@
 .ed-stage-head{height:auto;min-height:49px;padding:8px 14px;flex-wrap:wrap}
 @media(max-width:1000px){.ed-editor{grid-template-columns:74px minmax(250px,1fr) 300px}.ed-tool{font-size:10.5px}}
 @media(max-width:760px){.ed-editor{grid-template-columns:1fr}}
+.ed-baixar{display:inline-flex;align-items:center;padding:9px 13px;border:1px solid var(--purple);border-radius:8px;color:var(--purple);font-weight:650;text-decoration:none}.ed-baixar:hover{background:var(--violet)}

@@ -17,7 +17,7 @@ export function Exportar({ ed, aberto, aoFechar }: { ed: Ed; aberto: boolean; ao
   return (
     <dialog ref={ref} onClose={aoFechar} aria-labelledby="ed-exp-titulo">
       <h2 id="ed-exp-titulo">Exportar vídeo</h2>
-      <p>O servidor monta o vídeo com as suas edições. Costuma levar alguns segundos e não gasta IA.</p>
+      <p>O servidor monta o vídeo com as suas edições. Costuma levar alguns segundos e não gasta IA. O arquivo em qualidade total fica em Arquivos (e substitui a montagem anterior deste vídeo).</p>
       <dl className="ed-spec">
         <dt>Formato</dt><dd>MP4 · 9:16 vertical · 720×1280 · 24 quadros</dd>
         <dt>Duração</dt><dd>{duracaoEditada(ed.itens, ed.dur).toFixed(1).replace('.', ',')} s</dd>

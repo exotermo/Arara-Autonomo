@@ -87,7 +87,21 @@ def cenario():
     assert bruto(f"/api/v1/editor/jobs/{job['jobId']}/video", 'PUT', b'', bearer=True, tipo='video/mp4')[0] == 400
     video = os.urandom(5000)
     assert bruto(f"/api/v1/editor/jobs/{job['jobId']}/video", 'PUT', video, bearer=True, tipo='video/mp4')[0] == 200
+    import hashlib
+    final = os.urandom(20000); sha = hashlib.sha256(final).hexdigest()
+    ff = f"/api/v1/editor/jobs/{job['jobId']}/final-file?sha256="
+    assert bruto(ff + sha, 'PUT', final, cookie=dono, tipo='video/mp4')[0] in (401, 403), 'só o serviço envia'
+    assert bruto(ff + 'a' * 64, 'PUT', final, bearer=True, tipo='video/mp4')[0] == 422, 'sha errado'
+    assert bruto(ff + sha, 'PUT', final, bearer=True, tipo='video/mp4')[0] == 200
+    assert sql("select tipo||'|'||bytes from user_file where excluido_em is null") == f'VIDEO_EDITADO|{len(final)}'
     assert bruto(f"/api/v1/editor/jobs/{job['jobId']}/result", 'POST', json.dumps({'ok': True, 'bytes': 1234}).encode(), bearer=True)[0] == 200
+    st, ed, _ = http(base, cookie=dono); aid = ed['jobs'][0]['arquivoId']; assert aid, ed['jobs']
+    st, corpo = bruto(f'/api/v1/dashboard/files/{aid}/download', 'GET', None, cookie=dono); assert st == 200 and corpo == final
+    assert bruto(f'/api/v1/dashboard/files/{aid}/download', 'GET', None, cookie=outro)[0] == 404
+    # cota: arquivo maior que o espaço do dono é recusado (413) e nada fica gravado
+    sql("update app_user set quota_bytes=10000 where email='dono@exemplo.com'")
+    assert bruto(f"/api/v1/editor/jobs/{job['jobId']}/final-file?sha256=" + sha, 'PUT', final, bearer=True, tipo='video/mp4')[0] == 409, 'job já concluído não recebe arquivo'
+    sql("update app_user set quota_bytes=5368709120 where email='dono@exemplo.com'")
     assert sql("select state from edit_job") == 'DONE'
     # o painel baixa o vídeo editado; outro usuário não
     st, corpo = bruto(base + '/video', 'GET', None, cookie=dono); assert st == 200 and corpo == video
@@ -99,6 +113,12 @@ def cenario():
     http(base, nova, cookie=dono, method='PUT'); st, e2, _ = http(base + '/exportar', {}, cookie=dono); assert e2['jobId'] not in jobs
     for tentativa in range(3):
         st, corpo = bruto('/api/v1/editor/jobs/next?worker=w1', 'POST', b'{}', bearer=True); assert st == 200, (tentativa, st)
+        if tentativa == 0:
+            sql("update app_user set quota_bytes=10000 where email='dono@exemplo.com'")
+            assert bruto(f"/api/v1/editor/jobs/{e2['jobId']}/final-file?sha256=" + sha, 'PUT', final, bearer=True, tipo='video/mp4')[0] == 413, 'sem cota'
+            sql("update app_user set quota_bytes=5368709120 where email='dono@exemplo.com'")
+            assert bruto(f"/api/v1/editor/jobs/{e2['jobId']}/final-file?sha256=" + sha, 'PUT', final, bearer=True, tipo='video/mp4')[0] == 200
+            assert sql("select count(*) from user_file where tipo='VIDEO_EDITADO' and excluido_em is null") == '1', 'exportação nova substitui a antiga'
         assert bruto(f"/api/v1/editor/jobs/{e2['jobId']}/result", 'POST', json.dumps({'ok': False, 'erro': 'SEM_PLACA: teste'}).encode(), bearer=True)[0] == 200
         st, r, _ = http(base + '/exportar', {}, cookie=dono)
         assert st == 200 and r['state'] == ('PENDING' if tentativa < 2 else 'FAILED'), (tentativa, r)

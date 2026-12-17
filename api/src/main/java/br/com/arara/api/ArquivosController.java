@@ -83,6 +83,51 @@ class ArquivosController {
         }
     }
 
+    /**
+     * Vídeo montado pelo editor (marco 098): o worker envia o arquivo em qualidade total, em streaming, enquanto o job está RUNNING.
+     * Guarda em Arquivos do dono do projeto (cota), substituindo a exportação anterior do mesmo pacote.
+     */
+    @PutMapping(value = "/api/v1/editor/jobs/{id}/final-file", consumes = "video/mp4")
+    Map<String, Object> receberEditado(@PathVariable UUID id, @RequestParam @Pattern(regexp = "[a-f0-9]{64}") String sha256,
+                                       @RequestAttribute(Principal.ATRIBUTO) Principal who, HttpServletRequest req) throws Exception {
+        if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var rows = db.queryForList("""
+            SELECT j.package_id,k.project_id,p.owner_id FROM edit_job j JOIN production_package k ON k.id=j.package_id
+            JOIN content_project p ON p.id=k.project_id WHERE j.id=? AND j.state='RUNNING'""", id);
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "A montagem não está em andamento");
+        var r = rows.getFirst();
+        long bytes = req.getContentLengthLong();
+        if (bytes <= 0 || bytes > MAX_BYTES) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tamanho do arquivo inválido");
+        Object owner = r.get("owner_id");
+        UUID pacote = (UUID) r.get("package_id");
+        if (owner != null) {
+            long usados = db.queryForObject("SELECT coalesce(sum(bytes),0) FROM user_file WHERE user_id=? AND excluido_em IS NULL AND NOT (package_id=? AND tipo='VIDEO_EDITADO')", Long.class, owner, pacote);
+            long cota = db.queryForObject("SELECT quota_bytes FROM app_user WHERE id=?", Long.class, owner);
+            if (usados + bytes > cota) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "COTA_EXCEDIDA: sem espaço para guardar o vídeo montado; exclua arquivos antigos em Arquivos");
+        }
+        Path tmp = Files.createTempFile(base.resolve(".tmp"), "ed-", ".part");
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            long lidos;
+            try (InputStream in = new DigestInputStream(req.getInputStream(), md); var out = Files.newOutputStream(tmp)) { lidos = in.transferTo(out); }
+            if (lidos != bytes || !HexFormat.of().formatHex(md.digest()).equals(sha256))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Conteúdo não confere com o tamanho e o SHA-256 informados");
+            String rel = (owner == null ? "sem-dono" : owner.toString()) + "/" + pacote + "/editado-" + sha256.substring(0, 8) + ".mp4";
+            Path destino = resolver(rel);
+            Files.createDirectories(destino.getParent());
+            var antigos = db.queryForList("SELECT id,caminho FROM user_file WHERE package_id=? AND tipo='VIDEO_EDITADO' AND excluido_em IS NULL", pacote);
+            db.update("UPDATE user_file SET excluido_em=now() WHERE package_id=? AND tipo='VIDEO_EDITADO' AND excluido_em IS NULL", pacote);
+            Files.move(tmp, destino, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            UUID arquivo = db.queryForObject("INSERT INTO user_file(user_id,project_id,package_id,tipo,bytes,sha256,caminho) VALUES(?,?,?,'VIDEO_EDITADO',?,?,?) RETURNING id",
+                UUID.class, owner, r.get("project_id"), pacote, bytes, sha256, rel);
+            db.update("UPDATE edit_job SET file_id=? WHERE id=?", arquivo, id);
+            for (var a : antigos) if (!rel.equals(a.get("caminho"))) Files.deleteIfExists(resolver((String) a.get("caminho")));
+            return Map.of("arquivoId", arquivo, "bytes", bytes);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
     // ---------- painel ----------
 
     @GetMapping("/api/v1/dashboard/files")

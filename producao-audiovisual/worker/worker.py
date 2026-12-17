@@ -116,6 +116,18 @@ class Api:
     def editor_video(self, job_id, conteudo):
         return self._req("PUT", f"/api/v1/editor/jobs/{job_id}/video", binario=(conteudo, "video/mp4"), tempo_limite=120)
 
+    def editor_arquivo(self, job_id, caminho, sha, tamanho):
+        """Vídeo montado em qualidade total para Arquivos do dono, em streaming."""
+        with open(caminho, "rb") as f:
+            req = urllib.request.Request(self.base + f"/api/v1/editor/jobs/{job_id}/final-file?sha256={sha}", data=f, method="PUT",
+                                         headers={"Authorization": "Bearer " + self.token, "Content-Type": "video/mp4",
+                                                  "Content-Length": str(tamanho), "Accept": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=600) as r:
+                    return json.loads(r.read().decode() or "null")
+            except urllib.error.HTTPError as e:
+                raise ErroApi(e.code, e.read().decode(errors="replace")) from None
+
     def editor_resultado(self, job_id, ok, erro=None, tamanho=None):
         return self._req("POST", f"/api/v1/editor/jobs/{job_id}/result", {"ok": ok, "erro": erro, "bytes": tamanho})
 
@@ -509,6 +521,11 @@ def processar_edicao(api, job, trabalho, log=print):
         pre = saida / f"editado-{job['hash'][:12]}_previa.mp4"
         m_montagem.previa(destino, pre)
         api.editor_video(jid, pre.read_bytes())
+        sha = hashlib.sha256(destino.read_bytes()).hexdigest()
+        try:
+            api.editor_arquivo(jid, destino, sha, destino.stat().st_size)
+        except ErroApi as e:
+            raise RuntimeError(f"não consegui guardar o vídeo em Arquivos ({e.status}): {str(e.corpo)[:200]}") from None
         api.editor_resultado(jid, True, None, destino.stat().st_size)
         log(f"edição {jid}: pronta em {time.time() - t0:.1f} s ({reg['duracao_s']} s de vídeo, {destino.name})")
         # só as 3 edições mais recentes ficam em disco
