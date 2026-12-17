@@ -150,6 +150,19 @@ def cenario():
     assert bruto(base, 'PUT', json.dumps({'versao': 1, 'itens': [{'id': 'a', 'tipo': 'legenda_texto', 'bloco': 1, 'texto': 'x'}, {'id': 'b', 'tipo': 'legenda_texto', 'bloco': 1, 'texto': 'y'}]}).encode(), cookie=dono)[0] == 400
     http(base, {'versao': 1, 'itens': []}, cookie=dono, method='PUT')
     st, ed2, _ = http(f'/api/v1/dashboard/projects/{pid}/edicao', cookie=outro); assert st == 404
+    # amostras de áudio (marco 101): só o serviço envia; qualquer usuário logado toca; ids e SHA conferidos
+    import hashlib
+    mp3 = os.urandom(5000); sh = hashlib.sha256(mp3).hexdigest()
+    am = f'/api/v1/editor/amostras/musica/lofi-01?sha256={sh}'
+    assert bruto(am, 'PUT', mp3, cookie=dono, tipo='audio/mpeg')[0] in (401, 403)
+    assert bruto(f'/api/v1/editor/amostras/musica/lofi-01?sha256={"a" * 64}', 'PUT', mp3, bearer=True, tipo='audio/mpeg')[0] == 422
+    assert bruto(f'/api/v1/editor/amostras/musica/..%2Fetc?sha256={sh}', 'PUT', mp3, bearer=True, tipo='audio/mpeg')[0] in (400, 404)
+    assert bruto(f'/api/v1/editor/amostras/video/lofi-01?sha256={sh}', 'PUT', mp3, bearer=True, tipo='audio/mpeg')[0] == 400
+    assert bruto('/api/v1/dashboard/musicas/lofi-01/amostra', 'GET', None, cookie=dono)[0] == 404
+    assert bruto(am, 'PUT', mp3, bearer=True, tipo='audio/mpeg')[0] == 200
+    st, corpo = bruto('/api/v1/dashboard/musicas/lofi-01/amostra', 'GET', None, cookie=outro); assert st == 200 and corpo == mp3
+    assert bruto('/api/v1/dashboard/musicas/lofi-01/amostra', 'GET', None)[0] in (401, 403)
+    assert bruto('/api/v1/dashboard/efeitos/impacto/amostra', 'GET', None, cookie=dono)[0] == 404
     # projeto sem placa ou ainda não produzido
     p2, _ = projeto(dono, placa=False); st, ed, _ = http(f'/api/v1/dashboard/projects/{p2}/edicao', cookie=dono); assert ed['temPlaca'] is False
     http(f'/api/v1/dashboard/projects/{p2}/edicao', EDL, cookie=dono, method='PUT')

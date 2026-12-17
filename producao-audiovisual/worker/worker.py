@@ -135,6 +135,19 @@ class Api:
     def editor_midia(self, package_id, corpo):
         return self._req("PUT", f"/api/v1/editor/midia/{package_id}", corpo)
 
+    def editor_amostra(self, tipo, ident, caminho, sha, tamanho):
+        """Amostra de áudio para a prévia do editor (streaming, SHA-256 conferido)."""
+        ctype = "audio/mpeg" if tipo == "musica" else "audio/wav"
+        with open(caminho, "rb") as f:
+            req = urllib.request.Request(self.base + f"/api/v1/editor/amostras/{tipo}/{ident}?sha256={sha}", data=f, method="PUT",
+                                         headers={"Authorization": "Bearer " + self.token, "Content-Type": ctype,
+                                                  "Content-Length": str(tamanho), "Accept": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    return json.loads(r.read().decode() or "null")
+            except urllib.error.HTTPError as e:
+                raise ErroApi(e.code, e.read().decode(errors="replace")) from None
+
     def editor_catalogo(self, catalogo):
         return self._req("PUT", "/api/v1/editor/catalogo", catalogo)
 
@@ -518,6 +531,50 @@ def publicar_midia(api, trabalho, log=print):
     return n
 
 
+AMOSTRA_S = 90   # os vídeos têm até 60 s; a prévia toca no máximo isto de cada música
+
+
+def publicar_amostras(api, trabalho, log=print):
+    """Amostras leves (música: mp3 mono 64 kbps dos primeiros 90 s; efeitos: wav curto) para o editor tocar no navegador.
+    Só reenvia o que mudou (estado em `amostras_enviadas.json`)."""
+    import tempfile
+    base = Path(trabalho).expanduser()
+    estado_arq = base / "amostras_enviadas.json"
+    estado = json.loads(estado_arq.read_text()) if estado_arq.is_file() else {}
+    n = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        trabalhos = []
+        for f in m_editar.catalogo_musica(pasta_musicas()).values():
+            origem = Path(f["caminho"])
+            st = origem.stat()
+            trabalhos.append(("musica", f["id"], f"{st.st_size}-{int(st.st_mtime)}", origem))
+        for e in m_edl.EFEITOS:
+            trabalhos.append(("efeito", e, "v1", None))
+        for tipo, ident, versao, origem in trabalhos:
+            chave = f"{tipo}:{ident}"
+            if estado.get(chave) == versao:
+                continue
+            try:
+                saida = tmp / f"{tipo}-{ident}.{'mp3' if tipo == 'musica' else 'wav'}"
+                if tipo == "musica":
+                    subprocess.run(["nice", "-n", "10", "ffmpeg", "-v", "error", "-y", "-t", str(AMOSTRA_S), "-i", str(origem), "-vn", "-ac", "1", "-ar", "32000",
+                                    "-b:a", "64k", str(saida)], check=True, timeout=120)
+                else:
+                    import audio as m_audio
+                    m_audio.gravar_wav(saida, m_audio.sfx(ident, semente=1))
+                dados = saida.read_bytes()
+                api.editor_amostra(tipo, ident, saida, hashlib.sha256(dados).hexdigest(), len(dados))
+                estado[chave] = versao
+                n += 1
+            except Exception as ex:  # uma faixa ruim não impede as outras
+                log(f"amostra {chave}: {ex}")
+    if n:
+        base.mkdir(parents=True, exist_ok=True)
+        estado_arq.write_text(json.dumps(estado), encoding="utf-8")
+    return n
+
+
 def trocas_de_legenda(saida, edl):
     """Itens `legenda_texto` da EDL viram (ini, fim, texto) usando os mesmos blocos que o painel mostra."""
     itens = [i for i in edl["itens"] if i["tipo"] == "legenda_texto"]
@@ -588,7 +645,7 @@ class FilaEdicao(threading.Thread):
     def __init__(self, api, args, log=print, intervalo=4.0):
         super().__init__(daemon=True)
         self.api, self.args, self.log, self.intervalo = api, args, log, intervalo
-        self.parar, self._catalogo_em, self._midia_em = threading.Event(), 0.0, 0.0
+        self.parar, self._catalogo_em, self._midia_em, self._amostras_em = threading.Event(), 0.0, 0.0, 0.0
 
     def run(self):
         while not self.parar.is_set():
@@ -596,6 +653,9 @@ class FilaEdicao(threading.Thread):
                 if time.time() - self._catalogo_em > 300:
                     self.api.editor_catalogo(catalogo_editor())
                     self._catalogo_em = time.time()
+                if time.time() - self._amostras_em > 600:
+                    publicar_amostras(self.api, self.args.trabalho, self.log)
+                    self._amostras_em = time.time()
                 if time.time() - self._midia_em > 60:
                     publicar_midia(self.api, self.args.trabalho, self.log)
                     self._midia_em = time.time()

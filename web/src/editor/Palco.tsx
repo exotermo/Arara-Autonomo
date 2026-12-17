@@ -4,10 +4,11 @@ import type { ModoVideo, Player } from './usePlayer'
 interface Props {
   pl: Player; dur: number; previaUrl: string; montadoUrl: string | null
   modo: ModoVideo; aoMudarModo: (m: ModoVideo) => void
+  somExtra: boolean; aoSomExtra: (v: boolean) => void; avisoAudio: string | null
 }
 
 /** Prévia real (360p) com os ajustes suportados por cima, controles de reprodução e tela cheia. */
-export function Palco({ pl, dur, previaUrl, montadoUrl, modo, aoMudarModo }: Props) {
+export function Palco({ pl, dur, previaUrl, montadoUrl, modo, aoMudarModo, somExtra, aoSomExtra, avisoAudio }: Props) {
   const { vis } = pl
   const total = modo === 'original' ? dur : pl.duracaoVideo
   return (
@@ -39,8 +40,9 @@ export function Palco({ pl, dur, previaUrl, montadoUrl, modo, aoMudarModo }: Pro
             <div key={k} className={`ed-vidtext ed-pos-${x.pos}`} style={{ fontSize: `${Math.max(10, x.tamanho / 4)}px` }}>{x.texto}</div>
           ))}
         </div>
-        {modo === 'original' && <span className="ed-stage-note">Mostra câmera, texto, cortes e velocidade. Música e efeitos de som só no vídeo montado.</span>}
+        {modo === 'original' && <span className="ed-stage-note">Prévia aproximada: câmera, texto, cortes, velocidade, música e efeitos. O volume final é equilibrado ao montar.</span>}
       </div>
+      {avisoAudio && <p className="ed-aviso" role="alert">{avisoAudio}</p>}
       <div className="ed-transport">
         <button onClick={() => pl.seek(0)} aria-label="Voltar ao início" title="Voltar ao início">⏮</button>
         <button className="ed-play" onClick={pl.alternar} aria-label={pl.tocando ? 'Pausar' : 'Reproduzir'}>{pl.tocando ? 'Ⅱ' : '▶'}</button>
@@ -48,6 +50,7 @@ export function Palco({ pl, dur, previaUrl, montadoUrl, modo, aoMudarModo }: Pro
         <span className="ed-time">{tempo(pl.tv)}</span>
         <span className="ed-muted ed-small">/ {tempo(total)}</span>
         <input className="ed-scrub" type="range" min={0} max={total || 1} step={0.1} value={Math.min(pl.tv, total || 1)} onChange={(e) => pl.seek(Number(e.target.value))} aria-label="Posição do vídeo" />
+        {modo === 'original' && <button onClick={() => aoSomExtra(!somExtra)} aria-pressed={somExtra} title={somExtra ? 'Desligar música e efeitos na prévia' : 'Ligar música e efeitos na prévia'} aria-label="Música e efeitos na prévia">{somExtra ? '♫' : '♫̸'}</button>}
         <button onClick={pl.telaCheia} aria-label={pl.cheia ? 'Sair da tela cheia' : 'Tela cheia'} title="Tela cheia">⛶</button>
       </div>
     </div>

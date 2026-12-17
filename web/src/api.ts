@@ -185,6 +185,8 @@ export const api = {
   pedirCorrecoes: (id: string) => pedir<{ rodada: number; pedidos: number; restantes: number }>(`/api/v1/dashboard/projects/${id}/edicao/correcoes`, {}),
   videoEditado: (id: string, job: string) => `/api/v1/dashboard/projects/${id}/edicao/video?job=${job}`,
   musicas: () => pedir<{ catalogo: CatalogoEditor }>('/api/v1/dashboard/musicas').then((d) => d.catalogo),
+  amostraMusica: (id: string) => `/api/v1/dashboard/musicas/${encodeURIComponent(id)}/amostra`,
+  amostraEfeito: (id: string) => `/api/v1/dashboard/efeitos/${encodeURIComponent(id)}/amostra`,
   previa: (pacote: string) => `/api/v1/dashboard/packages/${pacote}/preview`,
 
   // ---- conta e login ----

@@ -91,3 +91,28 @@ class LegendaTextoTest(unittest.TestCase):
             (Path(t) / "legendas_eventos.json").write_text(json.dumps([{"ini": 0.4, "fim": 0.7, "texto": "Ufa,"}, {"ini": 0.7, "fim": 1.0, "texto": "Oi gente"}]))
             edl_ = {"itens": [{"id": "a", "tipo": "legenda_texto", "bloco": 1, "texto": "Fala, gente"}, {"id": "b", "tipo": "legenda_texto", "bloco": 9, "texto": "fora"}]}
             self.assertEqual(worker.trocas_de_legenda(t, edl_), [(0.7, 1.0, "Fala, gente")])
+
+
+class AmostrasTest(unittest.TestCase):
+    def test_publica_musicas_e_efeitos_uma_vez(self):
+        class Api:
+            def __init__(self): self.env = []
+            def editor_amostra(self, tipo, ident, caminho, sha, tamanho):
+                assert Path(caminho).stat().st_size == tamanho
+                self.env.append((tipo, ident, tamanho))
+        with tempfile.TemporaryDirectory() as t:
+            mus = Path(t) / "musica"; mus.mkdir()
+            wav_seno(mus / "a.wav", 3.0, 0.0)
+            (mus / "catalogo.json").write_text(json.dumps({"faixas": [{"id": "faixa-a", "nome": "A", "arquivo": "a.wav", "licenca": "teste"},
+                                                                       {"id": "sem-licenca", "nome": "B", "arquivo": "a.wav", "licenca": ""}]}))
+            original = worker.pasta_musicas
+            worker.pasta_musicas = lambda: mus
+            try:
+                api = Api()
+                n = worker.publicar_amostras(api, Path(t) / "prod", lambda *_: None)
+                self.assertEqual(n, 1 + 5)                                   # 1 música liberada + 5 efeitos; a sem licença fica de fora
+                self.assertEqual(sorted(x[1] for x in api.env if x[0] == "musica"), ["faixa-a"])
+                self.assertTrue(all(x[2] < 3 << 20 for x in api.env))
+                self.assertEqual(worker.publicar_amostras(api, Path(t) / "prod", lambda *_: None), 0)   # nada mudou: não reenvia
+            finally:
+                worker.pasta_musicas = original

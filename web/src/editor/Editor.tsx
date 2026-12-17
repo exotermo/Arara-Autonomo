@@ -7,6 +7,7 @@ import { Painel } from './Paineis'
 import { Palco } from './Palco'
 import { Passos } from './Passos'
 import { useEditor } from './useEditor'
+import { usePreviaAudio } from './audioPreview'
 import { usePlayer, type ModoVideo } from './usePlayer'
 import './editor.css'
 
@@ -17,6 +18,8 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
   const ed = useEditor(projeto.id)
   const [modo, setModo] = useState<ModoVideo>('original')
   const pl = usePlayer(ed.itens, modo, !!ed.estado?.temPlaca)
+  const [somExtra, setSomExtra] = useState(true)
+  const audio = usePreviaAudio({ itens: ed.itens, midia: ed.midia, catalogo: ed.catalogo, pl, dur: ed.dur, ativo: modo === 'original' && somExtra })
   const [categoria, setCategoria] = useState<Categoria>('ia')
   const [selMarcador, setSelMarcador] = useState<string | null>(null)
   const [exportar, setExportar] = useState(false)
@@ -135,7 +138,7 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
             </button>
           ))}
         </nav>
-        <Palco pl={pl} dur={ed.dur} previaUrl={api.previa(ed.estado.packageId)} montadoUrl={montadoUrl} modo={modo} aoMudarModo={setModo} />
+        <Palco pl={pl} dur={ed.dur} previaUrl={api.previa(ed.estado.packageId)} montadoUrl={montadoUrl} modo={modo} aoMudarModo={setModo} somExtra={somExtra} aoSomExtra={setSomExtra} avisoAudio={audio.erro} />
         <aside className="ed-inspector" aria-label={cat.titulo}>
           <div className="ed-inspector-title">
             <span className="ed-ai-icon" aria-hidden="true">{cat.icone}</span>

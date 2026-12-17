@@ -367,3 +367,10 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - **Timeline:** novas faixas **Fala** (forma de onda em SVG, escala sozinha com o zoom) e **Legendas** (um clipe por bloco; clicar leva a agulha ao trecho). Vídeos produzidos antes do editor mostram a faixa vazia com aviso.
 - **Texto da legenda editável:** novo item EDL `legenda_texto` (`bloco`, `texto` de até 120 caracteres, sem `{ } \` por causa do ASS; um por bloco), validado em `edl.py` e `EdlValidador`, aplicado em `editar.ass_com_textos` no montar. O bloco editado vira uma fala só (perde o destaque palavra a palavra). Painel Legendas lista os blocos com um campo por bloco.
 - Testes: `test_midia.py` (blocos, fala, picos, publicação única, ASS, EDL, trocas), `editor_lifecycle.py` (mídia e `legenda_texto`), navegador real com API simulada.
+
+## Marco 101 — música e efeitos tocam na prévia do editor
+
+- **Amostras leves:** o worker transcodifica (`nice`) os primeiros 90 s de cada música liberada em mp3 mono 64 kbps e sintetiza os 5 efeitos em wav, e envia por `PUT /api/v1/editor/amostras/{musica|efeito}/{id}` (só serviço, SHA-256 e tamanho conferidos, ≤ 3 MB, ids por regex). Estado em `amostras_enviadas.json`: só reenvia o que mudou. O painel toca por `GET /api/v1/dashboard/musicas|efeitos/{id}/amostra` (qualquer usuário logado, com Range).
+- **Prévia no navegador** (`web/src/editor/audioPreview.ts`): a música acompanha o vídeo (posição pelo tempo editado, corrige desvio > 0,35 s), o volume é o ganho do item, abaixado a 30 % durante a fala quando o ducking está ligado (trechos de fala do marco 100), e cada efeito toca quando a agulha passa pelo instante dele (não em saltos). Botão ♫ liga e desliga. É aproximação: o ducking real e o −16 LUFS continuam sendo do servidor, ao exportar.
+- Testes: `test_midia.py` (amostras), `editor_lifecycle.py` (envio, SHA, ids, leitura por outro usuário, 401), vitest (`tempoEditado`, `volumeMusica`) e navegador real (música tocando em sincronia, volume com ducking, pausa).
+- Fica de fora: onda da música como forma na timeline.

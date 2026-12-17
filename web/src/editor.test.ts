@@ -112,3 +112,18 @@ describe('dividir (tecla S)', () => {
     expect(dividir(dois, 5, 28).itens.filter((i) => i.tipo === 'texto')).toHaveLength(2)   // sem seleção: texto tem prioridade
   })
 })
+
+describe('prévia de áudio', () => {
+  it('tempoEditado desconta cortes e respeita a velocidade', async () => {
+    const { tempoEditado, volumeMusica } = await import('./editor/audioPreview')
+    const itens: Item[] = [{ id: 'c', tipo: 'corte', de: 2, ate: 4 }, { id: 'v', tipo: 'velocidade', de: 6, ate: 8, fator: 2 }]
+    expect(tempoEditado(itens, 28, 1)).toBeCloseTo(1)
+    expect(tempoEditado(itens, 28, 5)).toBeCloseTo(3)        // 2 s antes do corte + 1 s depois
+    expect(tempoEditado(itens, 28, 8)).toBeCloseTo(2 + 2 + 1) // trecho 6–8 acelerado dura 1 s
+    expect(tempoEditado([], 28, 10)).toBeCloseTo(10)
+    expect(volumeMusica(-18, true, false)).toBeCloseTo(0.126, 2)
+    expect(volumeMusica(-18, true, true)).toBeCloseTo(0.126 * 0.3, 2)
+    expect(volumeMusica(-18, false, true)).toBeCloseTo(0.126, 2)
+    expect(volumeMusica(6, false, false)).toBe(1)
+  })
+})

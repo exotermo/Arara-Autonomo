@@ -83,7 +83,7 @@ function PainelAudio({ ed }: { ed: Ed }) {
         else ed.adicionar('musica', 0, { faixa, ganho_db: db, ducking: duck })
       }}>{atual ? 'Atualizar música' : 'Aplicar música'}</button>
       {atual && <button className="ed-full" onClick={() => ed.remover(atual.id)}>Sem música</button>}
-      <div className="ed-tip">A música e os efeitos de som só aparecem no vídeo montado (botão Exportar).</div>
+      <div className="ed-tip">A música toca na prévia junto com o vídeo (aproximação). O volume final e o abaixar na fala são calculados de verdade ao exportar.</div>
     </div>
   )
 }
