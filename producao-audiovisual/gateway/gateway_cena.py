@@ -99,6 +99,23 @@ def registrar_uso_claude(api, pid, resumo, tentativa, log=print):
         log(f"{pid}: uso do Claude não registrado ({e})")
 
 
+def teto_ia(api, pid, log=print):
+    """Pergunta à API se o teto de gasto com IA (dia ou vídeo) permite chamar o Claude. Em caso de dúvida (API fora), libera:
+    o teto protege o bolso, não pode travar a produção por falha de rede."""
+    try:
+        r = api._req("GET", f"/api/v1/ia/gasto?pacote={pid}", tempo_limite=5)
+        if r.get("liberado", True):
+            return None
+        try:
+            api._req("POST", f"/api/v1/ia/teto-atingido?pacote={pid}&motivo={r['motivo']}", {}, tempo_limite=5)
+        except Exception as e:  # noqa: BLE001
+            log(f"{pid}: aviso do teto de IA não enviado ({e})")
+        return r
+    except Exception as e:  # noqa: BLE001
+        log(f"{pid}: teto de IA não consultado ({e})")
+        return None
+
+
 def registrar_falha(api, pid, codigo, mensagem):
     return api._req("POST", f"/api/v1/production-packages/{pid}/scene-failure",
                     {"code": codigo, "message": mensagem[:1900]})
@@ -281,6 +298,10 @@ def processar(api, item, args, log=print):
         if sha is None:
             if modo == "nunca":
                 raise Falha("PRESET_SEM_CLAUDE", "o preset não permite chamar o Claude e a cena não está pronta")
+            parado = teto_ia(api, pid, log)
+            if parado:
+                log(f"{pid}: teto de IA atingido ({parado['motivo']}: hoje US$ {parado['hojeUsd']}, vídeo US$ {parado['videoUsd']}); sem nova tentativa")
+                return "teto"
             avisar(api, pid, "cena", f"tentativa {tentativa}", det["package"], log, faixa=tentativa - 1)
             chamar_claude(pasta, rel, trabalho, args.turnos, args.tempo_claude, tentativa, log,
                           uso=lambda r: registrar_uso_claude(api, pid, r, tentativa, log))

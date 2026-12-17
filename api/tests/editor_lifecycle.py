@@ -12,6 +12,7 @@ import radar_lifecycle as R
 A.NAME = 'arara-edit-test-' + uuid.uuid4().hex[:10]
 A.PORT = 18105
 A.BASE = f'http://127.0.0.1:{A.PORT}'
+A.EXTRA_ENV = {'ARARA_IA_TETO_DIA_USD': '10', 'ARARA_IA_TETO_VIDEO_USD': '6'}
 http, sql = A.http, A.sql
 
 
@@ -141,7 +142,19 @@ def cenario():
     assert http(cor, {}, cookie=dono)[0] == 200
     http(mk, {'tMs': 6000, 'texto': 'mais uma', 'camada': 3}, cookie=dono)
     assert http(cor, {}, cookie=dono)[0] == 409, 'só 2 rodadas por vídeo'
-    print('OK: editor (EDL validada, rascunho, exportar idempotente, fila do worker, reserva vencida, catálogo, marcadores e rodadas de correção no 3D)')
+    # teto de gasto com IA (marco 096): só serviço; dia e vídeo; aviso uma vez por dia
+    assert http('/api/v1/ia/gasto', cookie=dono)[0] in (401, 403)
+    st, g, _ = http(f'/api/v1/ia/gasto?pacote={pkg}', bearer=True); assert st == 200 and g['liberado'] is True and float(g['hojeUsd']) == 0, g
+    def gastar(chave, usd): return http(f'/api/v1/production-packages/{pkg}/usage', {'fonte': 'claude-cena', 'chave': chave, 'kind': 'CLAUDE', 'quantidade': 10, 'unidade': 'turnos', 'custoUsd': usd}, bearer=True)[0]
+    assert gastar('t1', 3.6) == 200 and gastar('t2', 3.6) == 200
+    st, g, _ = http(f'/api/v1/ia/gasto?pacote={pkg}', bearer=True); assert g['liberado'] is False and g['motivo'] == 'VIDEO' and abs(float(g['videoUsd']) - 7.2) < .01, g
+    st, g, _ = http('/api/v1/ia/gasto', bearer=True); assert g['liberado'] is True, 'sem pacote só vale o teto do dia'
+    gastar('t3', 3.6)
+    st, g, _ = http('/api/v1/ia/gasto', bearer=True); assert g['liberado'] is False and g['motivo'] == 'DIA', g
+    assert http('/api/v1/ia/teto-atingido?motivo=DIA', {}, bearer=True)[1]['avisado'] is True
+    assert http('/api/v1/ia/teto-atingido?motivo=DIA', {}, bearer=True)[1]['avisado'] is False
+    assert http('/api/v1/ia/teto-atingido?motivo=OUTRO', {}, bearer=True)[0] == 400
+    print('OK: editor (EDL validada, rascunho, exportar idempotente, fila do worker, reserva vencida, catálogo, marcadores, rodadas de correção no 3D e teto de IA)')
 
 
 R.cenario = cenario

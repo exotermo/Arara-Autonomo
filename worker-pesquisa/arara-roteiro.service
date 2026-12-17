@@ -1,0 +1,21 @@
+# Unidade systemd --user do agente de roteiro. DOCUMENTADA, NÃO INSTALADA (use scripts/esteira.sh instalar).
+# Escreve o roteiro de cada projeto que teve o link aprovado (Claude escritor e revisor: consome uso da conta Claude).
+# Só propõe: o roteiro nunca avança sem o seu APROVAR no WhatsApp.
+[Unit]
+Description=Arara: agente de roteiro (propõe o roteiro dos projetos com link aprovado)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/videos-compras-afiliados
+EnvironmentFile=%h/.config/arara/roteiro.env
+Environment=PYTHONPATH=worker-pesquisa
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+Environment=ROTEIRO_INTERVALO_S=60
+ExecStart=%h/projects/videos-compras-afiliados/worker-pesquisa/.venv/bin/python -m arara_pesquisa.roteiro
+Restart=on-failure
+RestartSec=120
+Nice=10
+
+[Install]
+WantedBy=default.target

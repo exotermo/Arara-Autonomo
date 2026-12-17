@@ -134,3 +134,31 @@ class Conferir(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TetoIaTest(unittest.TestCase):
+    """O gateway só chama o Claude se o teto de gasto permitir; API fora libera (o teto não pode travar a produção)."""
+
+    class Api:
+        def __init__(self, resposta=None, falha=False):
+            self.resposta, self.falha, self.chamadas = resposta, falha, []
+
+        def _req(self, metodo, rota, corpo=None, **kw):
+            self.chamadas.append((metodo, rota))
+            if self.falha:
+                raise OSError("API fora")
+            return self.resposta if metodo == "GET" else {"avisado": True}
+
+    def test_liberado_nao_avisa(self):
+        api = self.Api({"liberado": True})
+        self.assertIsNone(G.teto_ia(api, "p1", lambda m: None))
+        self.assertEqual(len(api.chamadas), 1)
+
+    def test_teto_atingido_avisa_uma_vez_e_devolve_o_motivo(self):
+        api = self.Api({"liberado": False, "motivo": "DIA", "hojeUsd": 25, "videoUsd": 3})
+        r = G.teto_ia(api, "p1", lambda m: None)
+        self.assertEqual(r["motivo"], "DIA")
+        self.assertEqual(api.chamadas[1], ("POST", "/api/v1/ia/teto-atingido?pacote=p1&motivo=DIA"))
+
+    def test_api_fora_libera(self):
+        self.assertIsNone(G.teto_ia(self.Api(falha=True), "p1", lambda m: None))
