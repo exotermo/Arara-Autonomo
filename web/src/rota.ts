@@ -60,7 +60,7 @@ export function transicionar(origem: Rota, destino: Rota, atualizar: () => void)
 
   const abrir = origem.pagina === 'projeto' && destino.pagina === 'editor' && origem.id === destino.id
   const voltar = origem.pagina === 'editor' && destino.pagina === 'projeto' && origem.id === destino.id
-  html.dataset.nav = voltar ? 'voltar' : abrir ? 'abrir' : 'pagina'
+  html.dataset.nav = voltar ? 'voltar' : abrir ? 'abrir' : destino.pagina === 'radar' ? 'radar' : 'pagina'
   const transicao = document.startViewTransition(() => flushSync(atualizar))
   ativa = transicao
   // Uma navegação subsequente pode interromper a captura.

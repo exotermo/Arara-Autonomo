@@ -477,6 +477,12 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 /* Navegação. A raiz só pinta o fundo, sem misturar as duas laterais. */
 .editor-palco { position: fixed; inset: 0; overflow: auto; max-width: none; margin: 0; padding: 0; }
 #conteudo { view-transition-name: pagina; }
+/* A grade chega durante a captura. Mantenha a altura estável até o fim da
+   entrada para o navegador não comprimir a lista inteira no espaço inicial. */
+:root[data-nav=radar] .app[data-frente=radar] #conteudo {
+  height: 100dvh;
+  overflow: clip;
+}
 .lateral { view-transition-name: lateral; }
 :root:is([data-nav=abrir], [data-nav=voltar]) :is(.editar-video, .editor-palco) {
   view-transition-name: editor-palco;

@@ -1,3 +1,4 @@
+import { somAtivo, mudarSom } from '../som'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { api, NOME_FRENTE, type Usuario } from '../api'
 import { Icone } from '../componentes/Icones'
@@ -97,6 +98,7 @@ function Pagamento() {
 }
 
 function Preferencias() {
+  const [sons, definirSons] = useState(somAtivo)
   const [valor, definir] = useState(aparenciaAtual)
   const [aviso, avisar] = useState('')
   function escolher(novo: Aparencia) {
@@ -127,11 +129,24 @@ function Preferencias() {
         ))}
       </div>
     </fieldset>
+    <fieldset>
+      <legend>Som da interface</legend>
+      <div className="config-opcoes">
+        <label>
+          <input type="checkbox" checked={sons} onChange={e => {
+            const ativo = e.target.checked
+            definirSons(ativo)
+            avisar(mudarSom(ativo) ? 'Preferências salvas neste navegador.' : 'Som alterado apenas nesta sessão.')
+          }} />
+          Som ao clicar
+        </label>
+      </div>
+    </fieldset>
     <div className="config-previa">
       <span><Icone nome="check" /></span>
       <div><strong>Pré-visualização</strong><p>Veja como ficam as cores e o texto no painel.</p></div>
     </div>
-    <button className="botao" onClick={() => escolher(padrao)}>Restaurar padrão</button>
+    <button className="botao" onClick={() => { definirSons(true); mudarSom(true); escolher(padrao) }}>Restaurar padrão</button>
     <p role="status" className="nota">{aviso}</p>
   </div>
 }
