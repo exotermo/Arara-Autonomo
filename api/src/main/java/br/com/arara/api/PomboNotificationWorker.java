@@ -110,8 +110,10 @@ class PomboNotificationWorker {
             String text=detail+"\nResponda APROVAR "+approvalId+" ou REJEITAR "+approvalId+". Prazo: "+deadline+".";
             complete(id,attempt,send(text,"arara-approval-"+approvalId,attachment));
         } catch (Exception e) {
-            log.warn("Falha ao enfileirar notificação Pombo (job {}, tentativa {})",id,attempt);
-            db.update("UPDATE job SET status=CASE WHEN attempts>=5 THEN 'FAILED' ELSE 'READY' END,available_at=now()+interval '30 seconds',lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",id,attempt);
+            // O motivo vai ao log (classe e mensagem, nunca o corpo da mensagem). Espera crescente: 30 s, 2 min, 4,5 min, 8 min:
+            // uma queda curta do Pombo ou do túnel não esgota as tentativas em dois minutos.
+            log.warn("Falha ao enfileirar notificação Pombo (job {}, tentativa {}): {}",id,attempt,e.toString());
+            db.update("UPDATE job SET status=CASE WHEN attempts>=5 THEN 'FAILED' ELSE 'READY' END,available_at=now()+(?*30)*interval '1 second',lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",attempt*attempt,id,attempt);
         }
     }
     /** Envia ao Pombo; um anexo (a prévia mp4) vai como vídeo no WhatsApp. Devolve o id da mensagem no Pombo. */
