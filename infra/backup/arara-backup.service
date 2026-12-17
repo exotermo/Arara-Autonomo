@@ -1,0 +1,12 @@
+# Backup diário do banco do Arara. Instalar:
+#   cp infra/backup/arara-backup.{service,timer} ~/.config/systemd/user/ && systemctl --user daemon-reload
+#   systemctl --user enable --now arara-backup.timer
+[Unit]
+Description=Arara: backup do banco (pg_dump, guarda 7 dias)
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/videos-compras-afiliados
+ExecStart=%h/projects/videos-compras-afiliados/infra/backup/backup-banco.sh
+Nice=10

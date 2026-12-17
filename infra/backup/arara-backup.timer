@@ -1,0 +1,10 @@
+[Unit]
+Description=Arara: backup diário do banco às 04:00 (ou no boot, se o PC estava desligado)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
