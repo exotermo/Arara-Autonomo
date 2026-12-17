@@ -3,11 +3,20 @@ import { aparar, duracaoEditada, inicioFim, mover, ROTULO, tempo, TEM_INTERVALO,
 import type { Ed } from './useEditor'
 import type { Player } from './usePlayer'
 
+/** Contorno espelhado da narração (0–100) para um <svg> que escala sozinho com o zoom. */
+function ondaPath(d: number[]): string {
+  if (d.length === 0) return ''
+  const cima = d.map((v, i) => `${i} ${50 - v / 2}`)
+  const baixo = d.map((_, i) => `${d.length - 1 - i} ${50 + d[d.length - 1 - i] / 2}`)
+  return `M${cima.join(' L')} L${baixo.join(' L')} Z`
+}
+
 type Arrasto = { id: string; modo: 'mover' | 'esq' | 'dir'; x0: number; item: Item; largura: number }
 
 /** Linha do tempo em camadas, com zoom e rolagem horizontal; o cursor segue o vídeo real. */
-export function LinhaDoTempo({ ed, pl, zoom, setZoom, selMarcador, aoMarcador, aoItem }: {
+export function LinhaDoTempo({ ed, pl, zoom, setZoom, selMarcador, aoMarcador, aoItem, aoLegenda }: {
   ed: Ed; pl: Player; zoom: number; setZoom: (z: number) => void; selMarcador: string | null; aoMarcador: (id: string) => void; aoItem: (i: Item) => void
+  aoLegenda: (indice: number) => void
 }) {
   const { dur } = ed
   const rascunhoT = useRef<number | null>(null)
@@ -70,6 +79,9 @@ export function LinhaDoTempo({ ed, pl, zoom, setZoom, selMarcador, aoMarcador, a
   const final = duracaoEditada(ed.itens, dur)
   const selecionado = ed.itens.find((i) => i.id === ed.sel)
   const legendaOff = ed.itens.some((i) => i.tipo === 'legenda_estilo' && i.ligada === false)
+  const linhas = [...TRILHAS.slice(0, 3), { id: 'fala', rotulo: 'Fala', icone: '🎙', tipos: [] as Item['tipo'][] }, TRILHAS[3], { id: 'legendas', rotulo: 'Legendas', icone: '▤', tipos: [] as Item['tipo'][] }]
+  const midia = ed.midia
+  const textoDe = (k: number, original: string) => ed.itens.find((i) => i.tipo === 'legenda_texto' && i.bloco === k)?.texto ?? original
   const passoMarca = zoom > 220 ? 1 : dur > 40 ? 10 : 5
   const marcas = Array.from({ length: Math.floor(dur / passoMarca) + 1 }, (_, k) => k * passoMarca)
   const rotuloClipe = (i: Item) => i.tipo === 'texto' ? (i.texto ?? '') : i.tipo === 'sfx' ? (i.efeito ?? '') : i.tipo === 'musica'
@@ -90,7 +102,7 @@ export function LinhaDoTempo({ ed, pl, zoom, setZoom, selMarcador, aoMarcador, a
       <div className="ed-tl-body">
         <div className="ed-track-labels">
           <div>Tempo</div>
-          {TRILHAS.map((r) => <div key={r.id}><span aria-hidden="true">{r.icone}</span> {r.rotulo}</div>)}
+          {linhas.map((r) => <div key={r.id}><span aria-hidden="true">{r.icone}</span> {r.rotulo}</div>)}
           <div><span aria-hidden="true">⚑</span> Ajustes IA</div>
         </div>
         <div className="ed-track-scroll" ref={rolagem}>
@@ -98,10 +110,23 @@ export function LinhaDoTempo({ ed, pl, zoom, setZoom, selMarcador, aoMarcador, a
             <div className="ed-ruler" onPointerDown={comecarVarredura} role="presentation">
               {marcas.map((s) => <span key={s} className="ed-tick" style={{ left: pct(s) }}>{tempo(s).slice(1, 5)}</span>)}
             </div>
-            {TRILHAS.map((r) => (
+            {linhas.map((r) => (
               <div key={r.id} className={`ed-track ed-track-${r.id}`} onPointerDown={comecarVarredura} role="presentation">
                 {r.id === 'cenas' && <div className="ed-base" style={{ left: 0, width: '100%' }} aria-hidden="true">Vídeo 3D</div>}
-                {r.id === 'texto' && !legendaOff && <div className="ed-base ed-base-leg" aria-hidden="true">Legendas ligadas</div>}
+                {r.id === 'fala' && (midia
+                  ? <svg className="ed-onda" viewBox={`0 0 ${Math.max(1, Math.round(dur * midia.picos.por_s))} 100`} preserveAspectRatio="none" aria-label="Forma de onda da narração" role="img">
+                      <path d={ondaPath(midia.picos.dados)} />
+                    </svg>
+                  : <span className="ed-faixa-vazia">Sem dados da narração (vídeo produzido antes do editor)</span>)}
+                {r.id === 'legendas' && (midia
+                  ? midia.legendas.map((b, k) => (
+                      <button key={k} className={`ed-clip ed-leg ${legendaOff ? 'ed-off' : ''} ${pl.t >= b.ini && pl.t < b.fim ? 'ed-ativa' : ''}`}
+                        style={{ left: pct(b.ini), width: pct(Math.max(0.05, b.fim - b.ini)) }} title={textoDe(k, b.texto)}
+                        aria-label={`Legenda de ${tempo(b.ini)} a ${tempo(b.fim)}: ${textoDe(k, b.texto)}`}
+                        onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); pl.seek(b.ini); aoLegenda(k) }}>
+                        <span className="ed-clip-txt">{textoDe(k, b.texto)}</span>
+                      </button>))
+                  : <span className="ed-faixa-vazia">Sem legendas publicadas para este vídeo</span>)}
                 {ed.itens.filter((i) => r.tipos.includes(i.tipo)).map((i) => {
                   const [a, b] = inicioFim(i, dur)
                   const ponto = !TEM_INTERVALO(i.tipo) && i.tipo !== 'musica'

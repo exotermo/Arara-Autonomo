@@ -70,6 +70,8 @@ class EditorController {
             SELECT id, t_ms AS "tMs", texto, camada, estado, rodada FROM edit_marker WHERE package_id=? ORDER BY t_ms, created_at LIMIT 200""", pid));
         out.put("rodadasUsadas", db.queryForObject("SELECT count(*) FROM edit_correcao WHERE package_id=?", Integer.class, pid));
         out.put("rodadasMax", MAX_RODADAS);
+        var m = db.queryForList("SELECT conteudo::text FROM edit_midia WHERE package_id=?", String.class, pid);
+        out.put("midia", m.isEmpty() ? null : json.readTree(m.getFirst()));
         return out;
     }
 
@@ -264,6 +266,30 @@ class EditorController {
         String txt = json.writeValueAsString(corpo);
         if (txt.length() > 100_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         db.update("INSERT INTO editor_catalogo(id,conteudo) VALUES(1,?::jsonb) ON CONFLICT (id) DO UPDATE SET conteudo=EXCLUDED.conteudo, atualizado_em=now()", txt);
+        return Map.of("ok", true);
+    }
+
+    static final int MAX_BLOCOS = 400, MAX_PICOS = 6000;
+
+    /** O worker publica os blocos de legenda, os trechos de fala e os picos da narração de um pacote (idempotente). */
+    @PutMapping("/editor/midia/{pid}")
+    Map<String, Object> midia(@PathVariable UUID pid, @RequestBody JsonNode corpo, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var legendas = corpo.path("legendas");
+        var fala = corpo.path("fala");
+        var picos = corpo.path("picos").path("dados");
+        if (!legendas.isArray() || legendas.size() > MAX_BLOCOS || !fala.isArray() || fala.size() > MAX_BLOCOS || !picos.isArray() || picos.size() > MAX_PICOS)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mídia inválida");
+        for (var b : legendas) {
+            if (!b.path("ini").isNumber() || !b.path("fim").isNumber() || !b.path("texto").isTextual() || b.path("texto").asText().length() > 200 || b.path("fim").asDouble() < b.path("ini").asDouble())
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bloco de legenda inválido");
+        }
+        for (var f : fala) if (!f.isArray() || f.size() != 2 || !f.get(0).isNumber() || !f.get(1).isNumber()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Trecho de fala inválido");
+        for (var v : picos) if (!v.isInt() || v.asInt() < 0 || v.asInt() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pico inválido");
+        if (db.queryForObject("SELECT count(*) FROM production_package WHERE id=?", Integer.class, pid) == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        String txt = json.writeValueAsString(corpo);
+        if (txt.length() > 120_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        db.update("INSERT INTO edit_midia(package_id,conteudo) VALUES(?,?::jsonb) ON CONFLICT (package_id) DO UPDATE SET conteudo=EXCLUDED.conteudo, atualizado_em=now()", pid, txt);
         return Map.of("ok", true);
     }
 }

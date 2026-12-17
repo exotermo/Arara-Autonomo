@@ -360,3 +360,10 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - **Atalhos:** S divide o clipe sob a agulha (sem clipe cria um Corte de 1 s; na música, só se selecionada, apara o resto), Delete, Espaço/K/L, J, setas (1 quadro; Shift 1 s), Home/End, Ctrl+Z/Y, M, +/−, ? (lista). Botões Dividir e Apagar na timeline. `dividir()` em `web/src/editor.ts`, com testes.
 - **Bug corrigido:** o `usePlayer` registrava os eventos do `<video>` antes de ele existir; a agulha não acompanhava seek ou reprodução externos.
 - Verificado em Chromium (API simulada) em 1440, 1024 e 390 px: arrasto contínuo, S, desfazer, reprodução, sem rolagem horizontal.
+
+## Marco 100 — fala e legendas como clipes na timeline, com texto editável
+
+- **Mídia do editor** (V33 `edit_midia`, `PUT /api/v1/editor/midia/{pacote}` só serviço, `GET …/edicao` devolve `midia`): blocos de legenda, trechos de fala e picos da narração (50/s, 0–100). O worker (`esteira/midia.py`, `publicar_midia` no ciclo da fila de edição) lê `legendas_eventos.json`, `palavras.json` e `narracao.wav` de cada pacote com placa e publica uma vez (marcador `midia_enviada.json`).
+- **Timeline:** novas faixas **Fala** (forma de onda em SVG, escala sozinha com o zoom) e **Legendas** (um clipe por bloco; clicar leva a agulha ao trecho). Vídeos produzidos antes do editor mostram a faixa vazia com aviso.
+- **Texto da legenda editável:** novo item EDL `legenda_texto` (`bloco`, `texto` de até 120 caracteres, sem `{ } \` por causa do ASS; um por bloco), validado em `edl.py` e `EdlValidador`, aplicado em `editar.ass_com_textos` no montar. O bloco editado vira uma fala só (perde o destaque palavra a palavra). Painel Legendas lista os blocos com um campo por bloco.
+- Testes: `test_midia.py` (blocos, fala, picos, publicação única, ASS, EDL, trocas), `editor_lifecycle.py` (mídia e `legenda_texto`), navegador real com API simulada.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type CatalogoEditor, type EdicaoEstado, type JobEdicao, type Marcador } from '../api'
-import { dividir, Historico, novoItem, pacoteRetencao, type Item, type TipoItem } from '../editor'
+import { dividir, Historico, novoId, novoItem, pacoteRetencao, type Item, type TipoItem } from '../editor'
 
 export type Salvamento = 'salvo' | 'pendente' | 'salvando' | 'erro'
 
@@ -67,6 +67,14 @@ export function useEditor(projetoId: string) {
     const r = dividir(itensRef.current, t, dur, sel)
     if (r.itens !== itensRef.current) { aplicar(r.itens); setSel(r.sel) }
     setAviso(r.nota)
+  }
+  /** Troca o texto de um bloco de legenda; voltar ao texto original remove a troca. */
+  const textoLegenda = (bloco: number, texto: string, original: string) => {
+    const atual = itensRef.current.find((i) => i.tipo === 'legenda_texto' && i.bloco === bloco)
+    const limpo = texto.replace(/[{}\\]/g, '').slice(0, 120)
+    if (limpo.trim() === '' || limpo.trim() === original) { if (atual) remover(atual.id); return }
+    if (atual) atualizar(atual.id, { texto: limpo })
+    else aplicar([...itensRef.current, { id: novoId(itensRef.current), tipo: 'legenda_texto', bloco, texto: limpo }])
   }
   const otimizarRetencao = () => { aplicar(pacoteRetencao(dur, catalogo?.musicas[0]?.id)); setSel(null) }
 
@@ -136,8 +144,8 @@ export function useEditor(projetoId: string) {
   const ultimoPronto = useMemo(() => jobs.find((j) => j.state === 'DONE' && j.temVideo) ?? null, [jobs])
 
   return {
-    estado, catalogo, carregando, erro, setErro, aviso, setAviso, recarregar: carregar, dur,
-    itens, sel, setSel, aplicar, atualizar, remover, adicionar, dividirEm, otimizarRetencao, desfazer, refazer,
+    estado, midia: estado?.midia ?? null, catalogo, carregando, erro, setErro, aviso, setAviso, recarregar: carregar, dur,
+    itens, sel, setSel, aplicar, atualizar, remover, adicionar, dividirEm, textoLegenda, otimizarRetencao, desfazer, refazer,
     podeDesfazer: hist.current.podeDesfazer, podeRefazer: hist.current.podeRefazer, aoVivo, confirmarArrasto,
     salvamento, salvarAgora,
     marcadores, rodadas, marcar, estadoMarcador, apagarMarcador, pedirCorrecoes,

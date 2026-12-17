@@ -12,7 +12,7 @@ export function Painel({ ed, categoria, t, selMarcador, aoSelecionarMarcador, ao
   ed: Ed; categoria: Categoria; t: number; selMarcador: string | null; aoSelecionarMarcador: (id: string | null) => void; aoIr: (s: number) => void
 }) {
   if (categoria === 'ia') return <PainelIA ed={ed} t={t} sel={selMarcador} aoSel={aoSelecionarMarcador} aoIr={aoIr} />
-  if (categoria === 'legenda') return <PainelLegenda ed={ed} />
+  if (categoria === 'legenda') return <PainelLegenda ed={ed} t={t} aoIr={aoIr} />
   if (categoria === 'audio') return <PainelAudio ed={ed} />
   return <PainelItens ed={ed} categoria={categoria} t={t} />
 }
@@ -88,17 +88,35 @@ function PainelAudio({ ed }: { ed: Ed }) {
   )
 }
 
-function PainelLegenda({ ed }: { ed: Ed }) {
+function PainelLegenda({ ed, t, aoIr }: { ed: Ed; t: number; aoIr: (s: number) => void }) {
   const estilo = ed.itens.find((i) => i.tipo === 'legenda_estilo')
   const ligada = estilo?.ligada !== false
   const alternar = (liga: boolean) => {
     if (liga) { if (estilo) ed.remover(estilo.id) } else if (estilo) ed.atualizar(estilo.id, { ligada: false }); else ed.adicionar('legenda_estilo', 0, { ligada: false })
   }
+  const blocos = ed.midia?.legendas ?? []
   return (
     <div>
       <p>As legendas ajudam quem assiste sem som. Elas já nascem sincronizadas com a fala.</p>
       <label className="ed-checkrow"><input type="checkbox" checked={ligada} onChange={(e) => alternar(e.target.checked)} /> Exibir legendas no vídeo final</label>
-      <div className="ed-tip">A prévia de 360p já vem com as legendas gravadas, então o desligamento só aparece no vídeo montado. O estilo é fixo (palavra falada em destaque); mudar o texto da legenda é feito pelo roteiro.</div>
+      <div className="ed-req-head"><b>Texto das legendas</b><span>{blocos.length} blocos</span></div>
+      {blocos.length === 0 ? <p className="ed-vazio">Os blocos de legenda deste vídeo ainda não foram publicados pelo servidor de vídeo. Tente de novo em instantes.</p> : (
+        <ul className="ed-blocos">
+          {blocos.map((b, k) => {
+            const troca = ed.itens.find((i) => i.tipo === 'legenda_texto' && i.bloco === k)
+            const ativo = t >= b.ini && t < b.fim
+            return (
+              <li key={k} className={`ed-bloco-leg ${ativo ? 'ed-ativa' : ''}`}>
+                <button className="ed-linkbtn" onClick={() => aoIr(b.ini)} aria-label={`Ir para ${tempo(b.ini)}`}>{tempo(b.ini)}</button>
+                {troca && <span className="ed-pill ed-amber">editada</span>}
+                <input value={troca?.texto ?? b.texto} maxLength={120} aria-label={`Texto da legenda em ${tempo(b.ini)}`}
+                  onChange={(e) => ed.textoLegenda(k, e.target.value, b.texto)} />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div className="ed-tip">O texto editado vale no vídeo montado; na prévia de 360p a legenda original continua gravada. Um bloco editado perde o destaque palavra a palavra. O estilo é fixo.</div>
     </div>
   )
 }

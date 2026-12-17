@@ -23,10 +23,10 @@ import re
 MAX_ITENS = 200
 EFEITOS = ("impacto", "ploc", "bonk", "boing", "whoosh")
 POSICOES = {"topo": 0.14, "centro": 0.5, "base": 0.72}
-TIPOS = ("corte", "velocidade", "zoom", "tremida", "flash", "musica", "sfx", "texto", "legenda_estilo")
+TIPOS = ("corte", "velocidade", "zoom", "tremida", "flash", "musica", "sfx", "texto", "legenda_estilo", "legenda_texto")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 FAIXA_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,59}$")
-LIMITE_TIPO = {"zoom": 30, "tremida": 20, "flash": 30, "sfx": 60, "texto": 20, "corte": 40, "velocidade": 20}
+LIMITE_TIPO = {"zoom": 30, "tremida": 20, "flash": 30, "sfx": 60, "texto": 20, "corte": 40, "velocidade": 20, "legenda_texto": 120}
 MIN_SAIDA_S = 5.0          # o vídeo editado precisa ter pelo menos isto
 MAX_REMOVIDO = 0.6         # cortes não podem tirar mais de 60 % do vídeo
 
@@ -79,6 +79,7 @@ def validar(edl, duracao, faixas=None):
         raise ErroEDL(f"no máximo {MAX_ITENS} itens")
     ids, saida, cortes, vels, musicas = set(), [], [], [], 0
     ligada = None
+    blocos_vistos = set()
     for bruto in itens:
         if not isinstance(bruto, dict):
             problemas.append("item não é objeto")
@@ -165,6 +166,19 @@ def validar(edl, duracao, faixas=None):
                 problemas.append(f"{iid}: só um item legenda_estilo")
             else:
                 ligada = bruto["ligada"]; it["ligada"] = ligada
+        elif tipo == "legenda_texto":
+            b = bruto.get("bloco")
+            t = bruto.get("texto")
+            if isinstance(b, bool) or not isinstance(b, int) or not 0 <= b < 400:
+                problemas.append(f"{iid}: 'bloco' precisa ser um inteiro de 0 a 399")
+            elif b in blocos_vistos:
+                problemas.append(f"{iid}: o bloco {b} já tem texto trocado")
+            if not isinstance(t, str) or not (1 <= len(t.strip()) <= 120) or not t.isprintable() or any(c in t for c in "{}\\"):
+                problemas.append(f"{iid}: texto de 1 a 120 caracteres imprimíveis, sem chaves nem barra invertida")
+            if isinstance(b, int) and not isinstance(b, bool) and 0 <= b < 400 and b not in blocos_vistos and isinstance(t, str) \
+                    and 1 <= len(t.strip()) <= 120 and t.isprintable() and not any(c in t for c in "{}\\"):
+                blocos_vistos.add(b)
+                it.update(bloco=b, texto=" ".join(t.split()))
         if len(it) > 2:
             saida.append(it)
     _sobrepoe(cortes, "cortes", problemas)

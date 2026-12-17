@@ -34,6 +34,7 @@ sys.path.insert(0, str(PRODUCAO / "esteira"))
 import caminhos  # noqa: E402
 import edl as m_edl  # noqa: E402
 import editar as m_editar  # noqa: E402
+import midia as m_midia  # noqa: E402
 import montagem as m_montagem  # noqa: E402
 import progresso as m_progresso  # noqa: E402
 
@@ -130,6 +131,9 @@ class Api:
 
     def editor_resultado(self, job_id, ok, erro=None, tamanho=None):
         return self._req("POST", f"/api/v1/editor/jobs/{job_id}/result", {"ok": ok, "erro": erro, "bytes": tamanho})
+
+    def editor_midia(self, package_id, corpo):
+        return self._req("PUT", f"/api/v1/editor/midia/{package_id}", corpo)
 
     def editor_catalogo(self, catalogo):
         return self._req("PUT", "/api/v1/editor/catalogo", catalogo)
@@ -496,6 +500,34 @@ def catalogo_editor():
             "efeitos": [{"id": e} for e in m_edl.EFEITOS]}
 
 
+def publicar_midia(api, trabalho, log=print):
+    """Legendas, fala e forma de onda de cada pacote com placa, uma vez por pacote (marcador `midia_enviada.json`)."""
+    n = 0
+    for saida in sorted(Path(trabalho).expanduser().glob("*-v*/saida")):
+        marca = saida / "midia_enviada.json"
+        if marca.exists() or not (saida / "placa.mov").is_file():
+            continue
+        pid = saida.parent.name.rsplit("-v", 1)[0]
+        try:
+            pk = json.loads((saida.parent / "pacote.json").read_text(encoding="utf-8"))
+            api.editor_midia(pid, m_midia.montar(saida, pk))
+            marca.write_text(json.dumps({"em": datetime.now(timezone.utc).isoformat()}), encoding="utf-8")
+            n += 1
+        except Exception as e:  # um pacote com arquivo faltando não trava os outros
+            log(f"mídia do editor ({pid}): {e}")
+    return n
+
+
+def trocas_de_legenda(saida, edl):
+    """Itens `legenda_texto` da EDL viram (ini, fim, texto) usando os mesmos blocos que o painel mostra."""
+    itens = [i for i in edl["itens"] if i["tipo"] == "legenda_texto"]
+    if not itens:
+        return []
+    arq = Path(saida) / "legendas_eventos.json"
+    blocos = m_midia.blocos_legenda(json.loads(arq.read_text(encoding="utf-8"))) if arq.is_file() else []
+    return [(blocos[i["bloco"]]["ini"], blocos[i["bloco"]]["fim"], i["texto"]) for i in itens if i["bloco"] < len(blocos)]
+
+
 def pasta_da_placa(trabalho, package_id):
     """Pasta de saída mais recente do pacote que tem placa.mov."""
     cand = sorted(Path(trabalho).expanduser().glob(f"{package_id}-v*/saida"), key=lambda q: q.stat().st_mtime, reverse=True)
@@ -515,9 +547,10 @@ def processar_edicao(api, job, trabalho, log=print):
         edl = m_edl.validar(job["edl"], float(job["duracao"]), faixas=faixas)
         destino = saida / f"editado-{job['hash'][:12]}.mp4"
         t0 = time.time()
+        trocas = trocas_de_legenda(saida, edl)
         reg = m_editar.editar(saida / "placa.mov", saida / "trilha.wav", saida / "legendas.ass", edl, destino,
                               float(job["duracao"]), v["fps"], v["resolucao"][0], v["resolucao"][1], pasta_musicas(),
-                              pk.get("audio", {}).get("lufs", -16.0))
+                              pk.get("audio", {}).get("lufs", -16.0), trocas)
         pre = saida / f"editado-{job['hash'][:12]}_previa.mp4"
         m_montagem.previa(destino, pre)
         api.editor_video(jid, pre.read_bytes())
@@ -555,7 +588,7 @@ class FilaEdicao(threading.Thread):
     def __init__(self, api, args, log=print, intervalo=4.0):
         super().__init__(daemon=True)
         self.api, self.args, self.log, self.intervalo = api, args, log, intervalo
-        self.parar, self._catalogo_em = threading.Event(), 0.0
+        self.parar, self._catalogo_em, self._midia_em = threading.Event(), 0.0, 0.0
 
     def run(self):
         while not self.parar.is_set():
@@ -563,6 +596,9 @@ class FilaEdicao(threading.Thread):
                 if time.time() - self._catalogo_em > 300:
                     self.api.editor_catalogo(catalogo_editor())
                     self._catalogo_em = time.time()
+                if time.time() - self._midia_em > 60:
+                    publicar_midia(self.api, self.args.trabalho, self.log)
+                    self._midia_em = time.time()
                 if ciclo_edicao(self.api, self.args, self.log):
                     continue
             except Exception as e:

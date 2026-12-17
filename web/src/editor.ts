@@ -1,7 +1,7 @@
 // Lógica pura do editor de vídeo (marco 094): itens da EDL, mapa de tempo, estado visual no instante t, histórico.
 // O servidor (EdlValidador/edl.py) é quem manda; aqui só evitamos montar coisa que ele vai recusar.
 
-export type TipoItem = 'corte' | 'velocidade' | 'zoom' | 'tremida' | 'flash' | 'musica' | 'sfx' | 'texto' | 'legenda_estilo'
+export type TipoItem = 'corte' | 'velocidade' | 'zoom' | 'tremida' | 'flash' | 'musica' | 'sfx' | 'texto' | 'legenda_estilo' | 'legenda_texto'
 export interface Item {
   id: string
   tipo: TipoItem
@@ -11,17 +11,18 @@ export interface Item {
   faixa?: string; inicio?: number; fim?: number | null; ducking?: boolean
   texto?: string; pos?: 'topo' | 'centro' | 'base'; tamanho?: number
   ligada?: boolean
+  bloco?: number
 }
 export interface Edl { versao: 1; itens: Item[] }
 
 export const EFEITOS = ['impacto', 'ploc', 'bonk', 'boing', 'whoosh'] as const
 export const ROTULO: Record<TipoItem, string> = {
   corte: 'Corte', velocidade: 'Velocidade', zoom: 'Zoom', tremida: 'Tremida', flash: 'Flash',
-  musica: 'Música', sfx: 'Efeito', texto: 'Texto', legenda_estilo: 'Legenda',
+  musica: 'Música', sfx: 'Efeito', texto: 'Texto', legenda_estilo: 'Legenda', legenda_texto: 'Texto da legenda',
 }
 /** Faixa (linha) de cada tipo na timeline. */
 export const FAIXA: Record<TipoItem, 'camera' | 'ritmo' | 'audio' | 'texto'> = {
-  zoom: 'camera', tremida: 'camera', flash: 'camera', corte: 'ritmo', velocidade: 'ritmo', musica: 'audio', sfx: 'audio', texto: 'texto', legenda_estilo: 'texto',
+  zoom: 'camera', tremida: 'camera', flash: 'camera', corte: 'ritmo', velocidade: 'ritmo', musica: 'audio', sfx: 'audio', texto: 'texto', legenda_estilo: 'texto', legenda_texto: 'texto',
 }
 export const TEM_INTERVALO = (t: TipoItem) => ['corte', 'velocidade', 'zoom', 'tremida', 'texto'].includes(t)
 
@@ -49,6 +50,7 @@ export function novoItem(tipo: TipoItem, t: number, dur: number, itens: Item[], 
     case 'texto': return { id, tipo, texto: 'TEXTO', de: ini, ate: fim(2.5), pos: 'topo', tamanho: 80 }
     case 'musica': return { id, tipo, faixa: faixa ?? '', inicio: 0, fim: null, ganho_db: -18, ducking: true }
     case 'legenda_estilo': return { id, tipo, ligada: false }
+    case 'legenda_texto': return { id, tipo, bloco: 0, texto: '' }
   }
 }
 
@@ -56,7 +58,7 @@ export function inicioFim(i: Item, dur: number): [number, number] {
   if (i.tipo === 'flash') return [i.em ?? 0, Math.min(dur, (i.em ?? 0) + Math.max(0.3, i.dur ?? 0.12))]
   if (i.tipo === 'sfx') return [i.em ?? 0, Math.min(dur, (i.em ?? 0) + 0.6)]
   if (i.tipo === 'musica') return [i.inicio ?? 0, i.fim ?? dur]
-  if (i.tipo === 'legenda_estilo') return [0, dur]
+  if (i.tipo === 'legenda_estilo' || i.tipo === 'legenda_texto') return [0, dur]
   return [i.de ?? 0, i.ate ?? 0]
 }
 
@@ -68,7 +70,7 @@ export function mover(i: Item, dt: number, dur: number): Item {
   switch (i.tipo) {
     case 'flash': case 'sfx': return { ...i, em: arred(limitar(novo, 0, dur)) }
     case 'musica': return { ...i, inicio: arred(novo), fim: i.fim == null ? null : arred(novo + largura) }
-    case 'legenda_estilo': return i
+    case 'legenda_estilo': case 'legenda_texto': return i
     default: return { ...i, de: arred(novo), ate: arred(novo + largura) }
   }
 }
@@ -217,7 +219,7 @@ export const CATEGORIAS: { id: Categoria; rotulo: string; icone: string; titulo:
   { id: 'efeitos', rotulo: 'Efeitos', icone: '✧', titulo: 'Efeitos', tipos: ['tremida', 'flash', 'sfx'] },
 ]
 export const CATEGORIA_DO: Record<TipoItem, Categoria> = {
-  zoom: 'video', corte: 'video', velocidade: 'video', musica: 'audio', texto: 'texto', legenda_estilo: 'legenda', tremida: 'efeitos', flash: 'efeitos', sfx: 'efeitos',
+  zoom: 'video', corte: 'video', velocidade: 'video', musica: 'audio', texto: 'texto', legenda_estilo: 'legenda', legenda_texto: 'legenda', tremida: 'efeitos', flash: 'efeitos', sfx: 'efeitos',
 }
 /** Linhas da timeline e o que cada uma mostra. */
 export type Trilha = 'cenas' | 'camera' | 'audio' | 'texto'

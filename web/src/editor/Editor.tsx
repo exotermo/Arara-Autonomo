@@ -146,6 +146,7 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
       </section>
 
       <LinhaDoTempo ed={ed} pl={pl} zoom={zoom} setZoom={setZoom} selMarcador={selMarcador} aoItem={escolher}
+        aoLegenda={() => { setCategoria('legenda'); ed.setSel(null) }}
         aoMarcador={(id) => { setSelMarcador(id); setCategoria('ia'); ed.setSel(null) }} />
       <Exportar ed={ed} aberto={exportar} aoFechar={() => setExportar(false)} />
     </div>

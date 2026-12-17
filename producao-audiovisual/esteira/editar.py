@@ -62,6 +62,27 @@ def _ass_segundos(txt):
     return int(h) * 3600 + int(m) * 60 + float(s)
 
 
+def ass_com_textos(texto, trocas):
+    """Troca o texto de blocos de legenda. `trocas`: [(ini, fim, texto)] no tempo original. As falas do bloco viram uma só
+    (o destaque palavra a palavra se perde no trecho editado; estilo e posição são os da primeira fala do bloco)."""
+    linhas = texto.splitlines()
+    for ini, fim, novo in sorted(trocas):
+        modelo, restantes = None, []
+        for ln in linhas:
+            if ln.startswith("Dialogue:"):
+                campos = ln.split(",", 9)
+                if ini - 0.02 <= _ass_segundos(campos[1]) < fim - 0.001:
+                    modelo = modelo or campos
+                    continue
+            restantes.append(ln)
+        if modelo:
+            modelo[1], modelo[2] = _ass_tempo(ini), _ass_tempo(fim)
+            modelo[9] = novo.replace("\n", "\\N")
+            restantes.append(",".join(modelo))
+        linhas = restantes
+    return "\n".join(linhas) + "\n"
+
+
 def ass_remapeado(texto, seg):
     """Reescreve os tempos das falas para a linha do tempo editada; falas inteiras dentro de cortes somem."""
     saida = []
@@ -156,7 +177,7 @@ def filtro_audio(edl, seg, n_sfx, indice_musica, musica, dur_saida, entrada_voz=
     return ";".join(partes)
 
 
-def editar(placa, trilha, ass, edl, saida, duracao, fps=24, largura=720, altura=1280, musicas_dir=None, lufs=-16.0):
+def editar(placa, trilha, ass, edl, saida, duracao, fps=24, largura=720, altura=1280, musicas_dir=None, lufs=-16.0, trocas_legenda=()):  # trocas_legenda: [(ini, fim, texto)] no tempo original
     """Gera `saida` (mp4). `edl` já validada. Devolve um registro do que foi feito."""
     placa, trilha, saida = Path(placa), Path(trilha), Path(saida)
     if not placa.is_file() or not trilha.is_file():
@@ -199,7 +220,10 @@ def editar(placa, trilha, ass, edl, saida, duracao, fps=24, largura=720, altura=
         for nome, txt in textos.items():
             (tmp / nome).write_text(txt, encoding="utf-8")
         if tem_legenda:
-            (tmp / "legendas_edit.ass").write_text(ass_remapeado(Path(ass).read_text(encoding="utf-8"), seg), encoding="utf-8")
+            ass_txt = Path(ass).read_text(encoding="utf-8")
+            if trocas_legenda:
+                ass_txt = ass_com_textos(ass_txt, trocas_legenda)
+            (tmp / "legendas_edit.ass").write_text(ass_remapeado(ass_txt, seg), encoding="utf-8")
         mix = tmp / "mix.wav"
         # 1) áudio: mistura e loudness (duas passadas, como a trilha original)
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", THREADS, *entradas, "-filter_complex", fa, "-map", "[a]",

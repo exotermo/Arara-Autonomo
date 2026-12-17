@@ -12,8 +12,8 @@ final class EdlValidador {
     private static final Pattern FAIXA = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,59}$");
     private static final Set<String> EFEITOS = Set.of("impacto", "ploc", "bonk", "boing", "whoosh");
     private static final Set<String> POS = Set.of("topo", "centro", "base");
-    private static final Map<String, Integer> LIMITE = Map.of("zoom", 30, "tremida", 20, "flash", 30, "sfx", 60, "texto", 20, "corte", 40, "velocidade", 20);
-    private static final Set<String> TIPOS = Set.of("corte", "velocidade", "zoom", "tremida", "flash", "musica", "sfx", "texto", "legenda_estilo");
+    private static final Map<String, Integer> LIMITE = Map.of("zoom", 30, "tremida", 20, "flash", 30, "sfx", 60, "texto", 20, "corte", 40, "velocidade", 20, "legenda_texto", 120);
+    private static final Set<String> TIPOS = Set.of("corte", "velocidade", "zoom", "tremida", "flash", "musica", "sfx", "texto", "legenda_estilo", "legenda_texto");
 
     static List<String> validar(JsonNode edl, double duracao) {
         var p = new ArrayList<String>();
@@ -26,6 +26,7 @@ final class EdlValidador {
         var cont = new HashMap<String, Integer>();
         var cortes = new ArrayList<double[]>();
         int musicas = 0, estilos = 0;
+        var blocos = new HashSet<Integer>();
         double removido = 0;
         for (JsonNode it : itens) {
             if (!it.isObject()) { p.add("item não é objeto"); continue; }
@@ -63,6 +64,14 @@ final class EdlValidador {
                     num(it, "tamanho", 30, 140, id, p, false);
                 }
                 case "legenda_estilo" -> { estilos++; if (!it.path("ligada").isBoolean()) p.add(id + ": 'ligada' precisa ser verdadeiro ou falso"); }
+                case "legenda_texto" -> {
+                    JsonNode b = it.path("bloco");
+                    if (!b.isInt() || b.asInt() < 0 || b.asInt() >= 400) p.add(id + ": 'bloco' precisa ser um inteiro de 0 a 399");
+                    else if (!blocos.add(b.asInt())) p.add(id + ": o bloco " + b.asInt() + " já tem texto trocado");
+                    String t = it.path("texto").asText("");
+                    if (!it.path("texto").isTextual() || t.strip().isEmpty() || t.strip().length() > 120 || t.chars().anyMatch(Character::isISOControl) || t.contains("{") || t.contains("}") || t.contains("\\"))
+                        p.add(id + ": texto de 1 a 120 caracteres imprimíveis, sem chaves nem barra invertida");
+                }
                 default -> { }
             }
         }

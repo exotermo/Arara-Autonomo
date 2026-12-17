@@ -131,6 +131,25 @@ def cenario():
     assert bruto('/api/v1/editor/catalogo', 'PUT', json.dumps(cat).encode(), cookie=dono)[0] in (401, 403)
     assert bruto('/api/v1/editor/catalogo', 'PUT', json.dumps(cat).encode(), bearer=True)[0] == 200
     st, c, _ = http('/api/v1/dashboard/musicas', cookie=outro); assert st == 200 and c['catalogo']['musicas'][0]['id'] == 'lofi-01'
+    # mídia (marco 100): só o serviço publica; o dono lê junto da edição; outro usuário não vê; entradas inválidas são recusadas
+    midia = {'legendas': [{'ini': 0.4, 'fim': 0.7, 'texto': 'Ufa,'}], 'fala': [[0.4, 3.0]], 'picos': {'por_s': 50, 'dados': [0, 10, 100]}, 'atraso': 0.35}
+    mp = f'/api/v1/editor/midia/{pkg}'
+    assert bruto(mp, 'PUT', json.dumps(midia).encode(), cookie=dono)[0] in (401, 403)
+    assert bruto(mp, 'PUT', json.dumps(midia).encode(), bearer=True)[0] == 200
+    assert bruto(mp, 'PUT', json.dumps(midia).encode(), bearer=True)[0] == 200, 'idempotente'
+    for ruim in ({**midia, 'picos': {'por_s': 50, 'dados': [0, 101]}}, {**midia, 'legendas': [{'ini': 2, 'fim': 1, 'texto': 'x'}]},
+                 {**midia, 'fala': [[1]]}, {**midia, 'legendas': [{'ini': 0, 'fim': 1, 'texto': 'x' * 201}]}):
+        assert bruto(mp, 'PUT', json.dumps(ruim).encode(), bearer=True)[0] == 400, ruim
+    assert bruto('/api/v1/editor/midia/00000000-0000-0000-0000-000000000000', 'PUT', json.dumps(midia).encode(), bearer=True)[0] == 404
+    st, ed, _ = http(base, cookie=dono); assert ed['midia']['legendas'][0]['texto'] == 'Ufa,' and ed['midia']['picos']['dados'] == [0, 10, 100], ed.get('midia')
+    # texto de legenda trocado (legenda_texto): válido passa; chaves de ASS e bloco repetido são recusados
+    ok = {'versao': 1, 'itens': [{'id': 'l1', 'tipo': 'legenda_texto', 'bloco': 0, 'texto': 'Olá, pessoal'}]}
+    assert http(base, ok, cookie=dono, method='PUT')[0] == 200
+    for ruim in ({'id': 'l1', 'tipo': 'legenda_texto', 'bloco': 0, 'texto': '{\\an8}oi'}, {'id': 'l1', 'tipo': 'legenda_texto', 'bloco': 400, 'texto': 'x'}):
+        assert bruto(base, 'PUT', json.dumps({'versao': 1, 'itens': [ruim]}).encode(), cookie=dono)[0] == 400, ruim
+    assert bruto(base, 'PUT', json.dumps({'versao': 1, 'itens': [{'id': 'a', 'tipo': 'legenda_texto', 'bloco': 1, 'texto': 'x'}, {'id': 'b', 'tipo': 'legenda_texto', 'bloco': 1, 'texto': 'y'}]}).encode(), cookie=dono)[0] == 400
+    http(base, {'versao': 1, 'itens': []}, cookie=dono, method='PUT')
+    st, ed2, _ = http(f'/api/v1/dashboard/projects/{pid}/edicao', cookie=outro); assert st == 404
     # projeto sem placa ou ainda não produzido
     p2, _ = projeto(dono, placa=False); st, ed, _ = http(f'/api/v1/dashboard/projects/{p2}/edicao', cookie=dono); assert ed['temPlaca'] is False
     http(f'/api/v1/dashboard/projects/{p2}/edicao', EDL, cookie=dono, method='PUT')

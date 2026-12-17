@@ -53,7 +53,8 @@ export interface Brief {
 
 export interface JobEdicao { id: string; hash: string; state: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED'; attempts: number; error: string | null; bytes: number | null; temVideo: boolean; arquivoId: string | null; atualizadoEm: string }
 export interface Marcador { id: string; tMs: number; texto: string; camada: 1 | 3; estado: 'ABERTO' | 'APLICADO' | 'IGNORADO' | 'ENVIADO'; rodada: number | null }
-export interface EdicaoEstado { packageId: string; marcadores: Marcador[]; rodadasUsadas: number; rodadasMax: number; duracao: number; temPlaca: boolean; edl: { versao: 1; itens: import('./editor').Item[] }; hash: string | null; jobs: JobEdicao[] }
+export interface Midia { legendas: { ini: number; fim: number; texto: string }[]; fala: [number, number][]; picos: { por_s: number; dados: number[] }; atraso: number }
+export interface EdicaoEstado { midia?: Midia | null; packageId: string; marcadores: Marcador[]; rodadasUsadas: number; rodadasMax: number; duracao: number; temPlaca: boolean; edl: { versao: 1; itens: import('./editor').Item[] }; hash: string | null; jobs: JobEdicao[] }
 export interface CatalogoEditor { musicas: { id: string; nome: string; bpm?: number; duracao_s?: number; licenca: string }[]; efeitos: { id: string }[] }
 
 export interface DetalheProjeto extends ResumoProjeto {
