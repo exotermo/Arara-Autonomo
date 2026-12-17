@@ -312,3 +312,12 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - **Worker:** fila de edição própria (thread), separada da de render, um job por vez; publica o catálogo a cada 5 min; devolve a prévia 360p do vídeo editado ao painel.
 - **Testes:** `test_editar.py` (ffmpeg de verdade: duração, streams, LUFS, texto hostil, legenda remapeada, música sem licença, job do worker), `editor_lifecycle.py` (isolamento entre usuários, EDL inválida, rajada de exportações, reserva vencida, catálogo).
 - **Limite conhecido:** vídeos produzidos antes deste marco não têm placa (a API avisa; precisam de novo render). Ainda não há tela (marco 094).
+
+## Marco 094 — timeline do editor no painel (editor de vídeo, parte 2)
+
+- **Onde:** na página do projeto, em "Editar o vídeo", quando a prévia existe (`web/src/paginas/Editor.tsx`, lógica pura em `web/src/editor.ts`).
+- **Timeline:** régua com cabeça de reprodução, faixas Câmera (zoom, tremida, flash), Ritmo (corte, velocidade), Áudio (efeito, música) e Texto; arrastar para mover, puxar as bordas para aparar, inspetor com os números, Delete, Ctrl+Z/Ctrl+Y, espaço toca e pausa. Rascunho salvo sozinho 1,2 s depois da última mudança.
+- **Prévia sem servidor:** o vídeo de 360p já existente com zoom, tremida, flash, texto, cortes e velocidade aplicados no navegador (CSS e `playbackRate`). Música e efeitos você ouve no vídeo exportado. O servidor só trabalha em **Exportar** (job idempotente; o painel mostra "Na fila", "Montando" e o vídeo pronto).
+- **Pacote retenção** (um clique, sem IA): texto de gancho, flash e impacto na abertura, pulsos de zoom com whoosh a cada ~6 s e a primeira música do acervo, se houver.
+- **Música:** só as faixas do acervo curado (`producao-audiovisual/acervo/musica`); sem faixas, o botão explica como adicionar.
+- Testes: `editor.test.ts` (mapa de tempo igual ao do servidor, estado visual, limites, histórico). Verificação visual com o usuário (sem navegador automatizado nesta máquina).
