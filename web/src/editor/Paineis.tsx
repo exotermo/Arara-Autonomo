@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { Marcador } from '../api'
-import { CATEGORIAS, CATEGORIA_DO, ROTULO, tempo, type Categoria, type Item, type TipoItem } from '../editor'
+import { CATEGORIAS, CATEGORIA_DO, ROTULO, estadoCorrecao, tempo, type Categoria, type Item, type TipoItem } from '../editor'
 import { Campos } from './Campos'
 import type { Ed } from './useEditor'
 
 const ESTADO: Record<Marcador['estado'], string> = { ABERTO: 'Pendente', ENVIADO: 'Enviado', APLICADO: 'Aplicado', IGNORADO: 'Ignorado' }
 const COR: Record<Marcador['estado'], string> = { ABERTO: 'ed-amber', ENVIADO: 'ed-purple', APLICADO: 'ed-success', IGNORADO: 'ed-muted-pill' }
+const TOM = { espera: 'ed-amber', andamento: 'ed-purple', feito: 'ed-success', falhou: 'ed-danger', neutro: 'ed-muted-pill' } as const
 
 /** Conteúdo do painel lateral conforme a ferramenta escolhida. */
 export function Painel({ ed, categoria, t, selMarcador, aoSelecionarMarcador, aoIr }: {
@@ -127,6 +128,7 @@ function PainelIA({ ed, t, sel, aoSel, aoIr }: { ed: Ed; t: number; sel: string 
   const [ocupado, setOcupado] = useState(false)
   const abertos3 = ed.marcadores.filter((m) => m.camada === 3 && m.estado === 'ABERTO').length
   const esgotado = ed.rodadas.usadas >= ed.rodadas.max
+  const aguardando = ed.correcoes.some((c) => c.estado === 'AGUARDANDO_APROVACAO')
   const adicionar = async () => {
     if (!texto.trim()) { ed.setErro('Escreva a sugestão antes de adicionar.'); return }
     setOcupado(true)
@@ -134,7 +136,7 @@ function PainelIA({ ed, t, sel, aoSel, aoIr }: { ed: Ed; t: number; sel: string 
     setOcupado(false)
   }
   const enviar = async () => {
-    if (!confirm(`Enviar ${abertos3} pedido(s) de correção do 3D?\n\nCorrigir a cena usa IA (cerca de US$ 3–4) e um novo render de ~20 min, e vale como a rodada ${ed.rodadas.usadas + 1} de ${ed.rodadas.max}. Nada roda sozinho: o operador recebe o pedido no WhatsApp.`)) return
+    if (!confirm(`Enviar ${abertos3} pedido(s) de correção do 3D?\n\nVocê recebe no WhatsApp um pedido de aprovação com o custo estimado (IA para reescrever a cena e o tempo de render). Nada é gasto até você responder APROVAR; se rejeitar, a rodada ${ed.rodadas.usadas + 1} de ${ed.rodadas.max} volta para você.`)) return
     setOcupado(true); await ed.pedirCorrecoes(); setOcupado(false)
   }
   return (
@@ -166,10 +168,23 @@ function PainelIA({ ed, t, sel, aoSel, aoIr }: { ed: Ed; t: number; sel: string 
         ))}
       </ul>
       <div className="ed-round" style={{ marginTop: 12 }}><span>Rodada {Math.min(ed.rodadas.usadas + 1, ed.rodadas.max)} de {ed.rodadas.max}</span><span>Correções em 3D</span></div>
-      <button className="ed-primary ed-full" onClick={enviar} disabled={abertos3 === 0 || esgotado || ocupado}>
-        {esgotado ? 'Rodadas de correção esgotadas' : `Enviar pedido de correção 3D${abertos3 ? ` (${abertos3})` : ''}`}
+      {ed.correcoes.length > 0 && (
+        <ul className="ed-notes" aria-label="Rodadas de correção">
+          {ed.correcoes.map((c) => {
+            const e = estadoCorrecao(c)
+            return (
+              <li key={c.id} className="ed-note">
+                <div className="ed-note-top"><b>Rodada {c.rodada}</b><span className={`ed-pill ${TOM[e.tom]}`}>{e.texto}</span></div>
+                {c.custo && <p className="ed-muted">Estimativa: IA US$ {c.custo.iaMinUsd.toFixed(2)} a {c.custo.iaMaxUsd.toFixed(2)} · render ~{c.custo.renderMin} min</p>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <button className="ed-primary ed-full" onClick={enviar} disabled={abertos3 === 0 || esgotado || aguardando || ocupado}>
+        {esgotado ? 'Rodadas de correção esgotadas' : aguardando ? 'Aguardando sua aprovação no WhatsApp' : `Pedir aprovação da correção 3D${abertos3 ? ` (${abertos3})` : ''}`}
       </button>
-      <div className="ed-tip">O pedido chega ao operador pelo WhatsApp com o instante de cada sugestão. O acompanhamento mostra só o que o sistema sabe: pendente, enviado, aplicado ou ignorado.</div>
+      <div className="ed-tip">O pedido de aprovação chega no seu WhatsApp com o instante de cada sugestão e o custo estimado. Aprovado, a cena é refeita e a prévia nova chega para você aprovar.</div>
     </div>
   )
 }

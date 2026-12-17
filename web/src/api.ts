@@ -54,7 +54,12 @@ export interface Brief {
 export interface JobEdicao { id: string; hash: string; state: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED'; attempts: number; error: string | null; bytes: number | null; temVideo: boolean; arquivoId: string | null; atualizadoEm: string }
 export interface Marcador { id: string; tMs: number; texto: string; camada: 1 | 3; estado: 'ABERTO' | 'APLICADO' | 'IGNORADO' | 'ENVIADO'; rodada: number | null }
 export interface Midia { legendas: { ini: number; fim: number; texto: string }[]; fala: [number, number][]; picos: { por_s: number; dados: number[] }; atraso: number }
-export interface EdicaoEstado { midia?: Midia | null; packageId: string; marcadores: Marcador[]; rodadasUsadas: number; rodadasMax: number; duracao: number; temPlaca: boolean; edl: { versao: 1; itens: import('./editor').Item[] }; hash: string | null; jobs: JobEdicao[] }
+export interface CustoCorrecao { iaMinUsd: number; iaMaxUsd: number; cenaAtualUsd: number; renderMin: number; renderUsd: number; gastoVideoUsd: number; tetoVideoUsd: number; medido: boolean }
+export interface Correcao {
+  id: string; rodada: number; estado: 'AGUARDANDO_APROVACAO' | 'APROVADA' | 'REJEITADA'; pedidos: { tMs: number; texto: string }[]; custo: CustoCorrecao | null
+  criadaEm: string; decididaEm: string | null; venceEm: string | null; novaVersao: number | null; pacoteEstado: string | null; cenaEstado: string | null; videoAprovacao: string | null
+}
+export interface EdicaoEstado { correcoes?: Correcao[]; midia?: Midia | null; packageId: string; marcadores: Marcador[]; rodadasUsadas: number; rodadasMax: number; duracao: number; temPlaca: boolean; edl: { versao: 1; itens: import('./editor').Item[] }; hash: string | null; jobs: JobEdicao[] }
 export interface CatalogoEditor { musicas: { id: string; nome: string; bpm?: number; duracao_s?: number; licenca: string }[]; efeitos: { id: string }[] }
 
 export interface DetalheProjeto extends ResumoProjeto {
@@ -182,7 +187,7 @@ export const api = {
   marcar: (id: string, tMs: number, texto: string, camada: 1 | 3) => pedir<{ id: string }>(`/api/v1/dashboard/projects/${id}/edicao/marcadores`, { tMs, texto, camada }),
   estadoMarcador: (id: string, m: string, estado: 'ABERTO' | 'APLICADO' | 'IGNORADO') => pedir<{ id: string }>(`/api/v1/dashboard/projects/${id}/edicao/marcadores/${m}`, { estado }, 'PUT'),
   apagarMarcador: (id: string, m: string) => pedir<{ id: string }>(`/api/v1/dashboard/projects/${id}/edicao/marcadores/${m}`, undefined, 'DELETE'),
-  pedirCorrecoes: (id: string) => pedir<{ rodada: number; pedidos: number; restantes: number }>(`/api/v1/dashboard/projects/${id}/edicao/correcoes`, {}),
+  pedirCorrecoes: (id: string) => pedir<{ rodada: number; pedidos: number; restantes: number; approvalId: string; custo: CustoCorrecao; estado: string }>(`/api/v1/dashboard/projects/${id}/edicao/correcoes`, {}),
   videoEditado: (id: string, job: string) => `/api/v1/dashboard/projects/${id}/edicao/video?job=${job}`,
   musicas: () => pedir<{ catalogo: CatalogoEditor }>('/api/v1/dashboard/musicas').then((d) => d.catalogo),
   amostraMusica: (id: string) => `/api/v1/dashboard/musicas/${encodeURIComponent(id)}/amostra`,

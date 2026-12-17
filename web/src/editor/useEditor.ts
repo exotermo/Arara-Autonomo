@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, type CatalogoEditor, type EdicaoEstado, type JobEdicao, type Marcador } from '../api'
+import { api, type CatalogoEditor, type Correcao, type EdicaoEstado, type JobEdicao, type Marcador } from '../api'
 import { dividir, Historico, novoId, novoItem, pacoteRetencao, type Item, type TipoItem } from '../editor'
 
 export type Salvamento = 'salvo' | 'pendente' | 'salvando' | 'erro'
@@ -20,6 +20,7 @@ export function useEditor(projetoId: string) {
   const [sel, setSel] = useState<string | null>(null)
   const [marcadores, setMarcadores] = useState<Marcador[]>([])
   const [rodadas, setRodadas] = useState({ usadas: 0, max: 2 })
+  const [correcoes, setCorrecoes] = useState<Correcao[]>([])
   const [jobs, setJobs] = useState<JobEdicao[]>([])
   const [exportando, setExportando] = useState<string | null>(null)
 
@@ -28,7 +29,7 @@ export function useEditor(projetoId: string) {
     return Promise.all([api.edicao(projetoId), api.musicas().catch(() => ({ musicas: [], efeitos: [] }) as CatalogoEditor)])
       .then(([e, c]) => {
         setEstado(e); setCatalogo(c); setMarcadores(e.marcadores); setJobs(e.jobs)
-        setRodadas({ usadas: e.rodadasUsadas, max: e.rodadasMax })
+        setRodadas({ usadas: e.rodadasUsadas, max: e.rodadasMax }); setCorrecoes(e.correcoes ?? [])
         hist.current = new Historico(e.edl.itens); itensRef.current = e.edl.itens; setItens(e.edl.itens)
         setErro(null)
       })
@@ -100,7 +101,7 @@ export function useEditor(projetoId: string) {
 
   // Marcadores e correções
   const recarregarMarcadores = () => api.edicao(projetoId)
-    .then((e) => { setMarcadores(e.marcadores); setRodadas({ usadas: e.rodadasUsadas, max: e.rodadasMax }) })
+    .then((e) => { setMarcadores(e.marcadores); setRodadas({ usadas: e.rodadasUsadas, max: e.rodadasMax }); setCorrecoes(e.correcoes ?? []) })
     .catch((e: Error) => setErro(e.message))
   const marcar = async (tMs: number, texto: string, camada: 1 | 3) => {
     try { await api.marcar(projetoId, tMs, texto, camada); await recarregarMarcadores(); return true } catch (e) { setErro((e as Error).message); return false }
@@ -110,7 +111,7 @@ export function useEditor(projetoId: string) {
   const pedirCorrecoes = async () => {
     try {
       const r = await api.pedirCorrecoes(projetoId)
-      setAviso(`Rodada ${r.rodada} enviada com ${r.pedidos} pedido(s). Restam ${r.restantes}.`)
+      setAviso(`Rodada ${r.rodada} com ${r.pedidos} pedido(s) enviada ao seu WhatsApp com o custo estimado (IA US$ ${r.custo.iaMinUsd.toFixed(2)} a ${r.custo.iaMaxUsd.toFixed(2)}, render de ~${r.custo.renderMin} min). Nada é gasto até você responder APROVAR.`)
       await recarregarMarcadores()
     } catch (e) { setErro((e as Error).message) }
   }
@@ -148,7 +149,7 @@ export function useEditor(projetoId: string) {
     itens, sel, setSel, aplicar, atualizar, remover, adicionar, dividirEm, textoLegenda, otimizarRetencao, desfazer, refazer,
     podeDesfazer: hist.current.podeDesfazer, podeRefazer: hist.current.podeRefazer, aoVivo, confirmarArrasto,
     salvamento, salvarAgora,
-    marcadores, rodadas, marcar, estadoMarcador, apagarMarcador, pedirCorrecoes,
+    marcadores, rodadas, correcoes, marcar, estadoMarcador, apagarMarcador, pedirCorrecoes,
     exportar, exportando, jobAtual, ultimoPronto,
   }
 }

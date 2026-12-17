@@ -2,7 +2,8 @@
 
 Na raiz do repositório: python3 api/tests/editor_lifecycle.py   (Docker, Java 21 e porta 18105 livre)
 """
-import json, os, sys, time, urllib.error, urllib.request, uuid
+import hashlib, hmac, json, os, sys, threading, time, urllib.error, urllib.request, uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -12,8 +13,47 @@ import radar_lifecycle as R
 A.NAME = 'arara-edit-test-' + uuid.uuid4().hex[:10]
 A.PORT = 18105
 A.BASE = f'http://127.0.0.1:{A.PORT}'
-A.EXTRA_ENV = {'ARARA_IA_TETO_DIA_USD': '10', 'ARARA_IA_TETO_VIDEO_USD': '6'}
+SEGREDO = 'segredo-ficticio-editor'
+MENSAGENS = []
+
+
+class PomboFalso(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def do_POST(self):
+        corpo = self.rfile.read(int(self.headers.get('Content-Length', '0')))
+        if self.path == '/oauth/token': r, st = {'access_token': 'token-ficticio'}, 200
+        elif self.path == '/api/v1/messages': MENSAGENS.append(json.loads(corpo)); r, st = {'id': str(uuid.uuid5(uuid.NAMESPACE_URL, self.headers.get('Idempotency-Key')))}, 202
+        else: r, st = {}, 404
+        out = json.dumps(r).encode(); self.send_response(st); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(out)
+
+
+falso = ThreadingHTTPServer(('127.0.0.1', 0), PomboFalso)
+threading.Thread(target=falso.serve_forever, daemon=True).start()
+import tempfile
+# amostras e arquivos numa pasta só deste teste (em ./arquivos sobravam de uma execução anterior)
+A.EXTRA_ENV = {'ARARA_FILES_DIR': tempfile.mkdtemp(prefix='arara-editor-'), 'ARARA_IA_TETO_DIA_USD': '10', 'ARARA_IA_TETO_VIDEO_USD': '6',
+               'ARARA_POMBO_OUTBOUND_ENABLED': 'true', 'ARARA_POMBO_POLL_MS': '250', 'POMBO_BASE_URL': f'http://127.0.0.1:{falso.server_port}',
+               'POMBO_CLIENT_ID': 'ficticio', 'POMBO_CLIENT_SECRET': 'ficticio', 'POMBO_OPERATOR_PHONE': '5511999999999', 'POMBO_WEBHOOK_SECRET': SEGREDO,
+               'POMBO_TENANT_ID': 'tenant', 'POMBO_INTEGRATION_ID': 'integration', 'POMBO_CHANNEL_ID': 'channel', 'POMBO_OPERATOR_CONTACT_ID': 'contact'}
 http, sql = A.http, A.sql
+
+
+def dizer(texto):
+    ev = {'eventId': str(uuid.uuid4()), 'eventType': 'MESSAGE_RECEIVED', 'tenantId': 'tenant', 'integrationId': 'integration',
+          'channel': {'id': 'channel', 'type': 'WHATSAPP'}, 'contact': {'id': 'contact'}, 'message': {'text': texto}}
+    corpo = json.dumps(ev).encode(); t = str(int(time.time()))
+    sig = hmac.new(SEGREDO.encode(), t.encode() + b'.' + corpo, hashlib.sha256).hexdigest()
+    req = urllib.request.Request(A.BASE + '/api/v1/pombo/webhook', data=corpo, headers={'Content-Type': 'application/json', 'X-Webhook-Id': ev['eventId'], 'X-Webhook-Timestamp': t, 'X-Signature': 'sha256=' + sig})
+    with urllib.request.urlopen(req, timeout=5) as r: return r.status
+
+
+def mensagem(trecho, seg=20):
+    for _ in range(seg * 5):
+        achou = [m['text'] for m in MENSAGENS if trecho in m.get('text', '')]
+        if achou: return achou[-1]
+        time.sleep(.2)
+    raise AssertionError(f'sem mensagem com "{trecho}": {MENSAGENS}')
 
 
 def bruto(caminho, metodo, corpo, cookie=None, bearer=False, tipo='application/json'):
@@ -181,19 +221,57 @@ def cenario():
     assert http(f"{mk}/{m2['id']}", {'estado': 'APLICADO'}, cookie=outro, method='PUT')[0] == 404
     assert http(f"{mk}/{m2['id']}", {'estado': 'APLICADO'}, cookie=dono, method='PUT')[0] == 200
     assert http(f"{mk}/{m2['id']}", {'estado': 'ENVIADO'}, cookie=dono, method='PUT')[0] == 400
-    # sem marcador de 3D aberto não há rodada; com, a rodada junta tudo, avisa o operador e trava os marcadores
+    # sem marcador de 3D aberto não há rodada; com, a rodada junta tudo e vira um pedido de aprovação com custo (marco 103)
     cor = base + '/correcoes'
     assert http(cor, {}, cookie=outro)[0] == 404
-    n_alertas = int(sql("select count(*) from job where kind='NOTIFY_ALERT'"))
-    st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and r['rodada'] == 1 and r['pedidos'] == 1 and r['restantes'] == 1, (st, r)
-    assert int(sql("select count(*) from job where kind='NOTIFY_ALERT'")) == n_alertas + 1
-    assert 'reagir mais' in sql("select payload->>'text' from job where dedupe_key like 'correcao3d:%'")
-    assert http(cor, {}, cookie=dono)[0] == 409
+    sql(f"insert into usage_event(project_id,package_id,kind,fonte,chave,quantidade,unidade,custo_usd) values('{pid}','{pkg}','CLAUDE','claude-cena','cena-1',20,'turnos',0.60),('{pid}','{pkg}','GPU','render','render-1',805.4,'segundos',0)")
+    st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and r['rodada'] == 1 and r['pedidos'] == 1 and r['restantes'] == 1 and r['estado'] == 'AGUARDANDO_APROVACAO', (st, r)
+    ap1 = r['approvalId']
+    assert sql(f"select kind||':'||status from approval_request where id='{ap1}'") == 'CORRECAO_3D:PENDING'
+    assert float(r['custo']['iaMinUsd']) == 0.6 and float(r['custo']['iaMaxUsd']) == 1.8 and int(r['custo']['renderMin']) == 14, r['custo']
+    txt = mensagem('aprovar correção no 3D')
+    for trecho in ('reagir mais', '0:03', 'US$ 0,60 a US$ 1,80', 'a cena atual custou US$ 0,60', '14 min de GPU', 'Teto de IA deste vídeo: US$ 6,00', f'APROVAR {ap1}', f'REJEITAR {ap1}', 'nasce a versão 2', 'nada é gasto'):
+        assert trecho in txt, (trecho, txt)
+    assert http(cor, {}, cookie=dono)[0] == 409, 'uma correção aguardando por vez'
     assert http(f"{mk}/{m1['id']}", cookie=dono, method='DELETE')[0] == 404
+    # REJEITAR: nada muda no pacote, a rodada volta e o marcador reabre
+    assert dizer(f'REJEITAR {ap1}') == 202
+    st, ed, _ = http(base, cookie=dono); assert ed['rodadasUsadas'] == 0 and [m['estado'] for m in ed['marcadores'] if m['camada'] == 3] == ['ABERTO'], ed
+    assert ed['correcoes'][0]['estado'] == 'REJEITADA'
+    assert sql(f"select count(*) from production_package where project_id='{pid}'") == '1'
+    # vencida também volta sozinha
+    st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and r['rodada'] == 1, r
+    sql(f"update approval_request set expires_at=now()-interval '1 second' where id='{r['approvalId']}'")
+    st, ed, _ = http(base, cookie=dono); assert ed['rodadasUsadas'] == 0 and ed['correcoes'][-1]['estado'] == 'REJEITADA', ed['correcoes']
+    # APROVAR: nasce a versão 2 com os pedidos, a cena volta ao gateway e a edição da timeline é copiada
+    sql(f"update content_project set status='WAITING_VIDEO_APPROVAL' where id='{pid}'")
+    vid = str(uuid.uuid4()); sql(f"insert into approval_request(id,project_id,project_version,status,expires_at,kind) values('{vid}','{pid}',1,'PENDING',now()+interval '1 hour','VIDEO')")
+    st, r, _ = http(cor, {}, cookie=dono); assert st == 200, r
+    ap2 = r['approvalId']; mensagem(f'APROVAR {ap2}')
+    assert dizer(f'APROVAR {ap2}') == 202
+    assert sql(f"select status||':'||version from content_project where id='{pid}'") == 'SCRIPT_APPROVED:2'
+    assert sql(f"select status from approval_request where id='{vid}'") == 'REJECTED', 'a prévia anterior deixa de valer'
+    novo = sql(f"select id from production_package where project_id='{pid}' and version=2")
+    assert sql(f"select scene_status||':'||(package->'correcao'->>'rodada')||':'||(package->>'versao')||':'||(package->>'id') from production_package where id='{novo}'") == f'NEEDS_SCENE:1:2:{novo}'
+    assert 'reagir mais' in sql(f"select scene_last_error from production_package where id='{novo}'")
+    assert sql(f"select edl_hash from edit_decision where package_id='{novo}'") == sql(f"select edl_hash from edit_decision where package_id='{pkg}'") != ''
+    st, det, _ = http(f'/api/v1/production-packages/{novo}', bearer=True); assert det['approvalStatus'] == 'APPROVED' and det['current'] and det['sceneStatus'] == 'NEEDS_SCENE', det
+    st, lst, _ = http('/api/v1/production-packages?status=NEEDS_SCENE&limit=10', bearer=True); assert novo in [x['id'] for x in lst['items']], lst
+    assert dizer(f'APROVAR {ap2}') == 202 and sql(f"select count(*) from production_package where project_id='{pid}'") == '2', 'decisão repetida não cria outra versão'
+    # durante o render o editor da versão nova não abre, mas as rodadas continuam visíveis
+    assert http(base, cookie=dono)[0] == 409
+    st, cs, _ = http(cor, cookie=dono); assert st == 200 and cs['rodadasUsadas'] == 1 and cs['correcoes'][-1]['estado'] == 'APROVADA' and cs['correcoes'][-1]['novaVersao'] == 2, cs
+    # versão 2 produzida: a 2ª rodada vale, a 3ª não (contadas no projeto)
+    sql(f"update production_package set state='PRODUCED', result='{{\"metadados\": {{\"duracao_s\": 28.0}}}}'::jsonb where id='{novo}'")
     http(mk, {'tMs': 5000, 'texto': 'trocar o produto de lado', 'camada': 3}, cookie=dono)
-    assert http(cor, {}, cookie=dono)[0] == 200
+    st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and r['rodada'] == 2 and r['restantes'] == 0, r
+    assert dizer(f"REJEITAR {r['approvalId']}") == 202
+    st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and r['rodada'] == 2, 'rejeitada não gasta a rodada'
+    dizer(f"APROVAR {r['approvalId']}")
+    sql(f"update production_package set state='PRODUCED', result='{{\"metadados\": {{\"duracao_s\": 28.0}}}}'::jsonb where project_id='{pid}' and version=3")
     http(mk, {'tMs': 6000, 'texto': 'mais uma', 'camada': 3}, cookie=dono)
     assert http(cor, {}, cookie=dono)[0] == 409, 'só 2 rodadas por vídeo'
+    sql(f"delete from usage_event where chave in ('cena-1','render-1')")
     # teto de gasto com IA (marco 096): só serviço; dia e vídeo; aviso uma vez por dia
     assert http('/api/v1/ia/gasto', cookie=dono)[0] in (401, 403)
     st, g, _ = http(f'/api/v1/ia/gasto?pacote={pkg}', bearer=True); assert st == 200 and g['liberado'] is True and float(g['hojeUsd']) == 0, g
@@ -206,7 +284,7 @@ def cenario():
     assert http('/api/v1/ia/teto-atingido?motivo=DIA', {}, bearer=True)[1]['avisado'] is True
     assert http('/api/v1/ia/teto-atingido?motivo=DIA', {}, bearer=True)[1]['avisado'] is False
     assert http('/api/v1/ia/teto-atingido?motivo=OUTRO', {}, bearer=True)[0] == 400
-    print('OK: editor (EDL validada, rascunho, exportar idempotente, fila do worker, reserva vencida, catálogo, marcadores, rodadas de correção no 3D e teto de IA)')
+    print('OK: editor (EDL validada, rascunho, exportar idempotente, fila do worker, reserva vencida, catálogo, marcadores, rodadas de correção no 3D aprovadas no WhatsApp e teto de IA)')
 
 
 R.cenario = cenario

@@ -230,6 +230,25 @@ export const TRILHAS: { id: Trilha; rotulo: string; icone: string; tipos: TipoIt
   { id: 'texto', rotulo: 'Texto', icone: 'T', tipos: ['texto'] },
 ]
 
+/** Como a rodada de correção no 3D está, em palavras (marco 103): só o que o sistema sabe de fato. */
+export function estadoCorrecao(c: { estado: string; venceEm: string | null; novaVersao: number | null; pacoteEstado: string | null; cenaEstado: string | null; videoAprovacao: string | null }): { texto: string; tom: 'espera' | 'andamento' | 'feito' | 'falhou' | 'neutro' } {
+  if (c.estado === 'AGUARDANDO_APROVACAO') {
+    const v = c.venceEm ? new Date(c.venceEm) : null
+    const prazo = v ? ` até ${String(v.getDate()).padStart(2, '0')}/${String(v.getMonth() + 1).padStart(2, '0')} ${String(v.getHours()).padStart(2, '0')}:${String(v.getMinutes()).padStart(2, '0')}` : ''
+    return { texto: `Aguardando sua aprovação no WhatsApp${prazo}`, tom: 'espera' }
+  }
+  if (c.estado === 'REJEITADA') return { texto: 'Não aprovada · a rodada voltou para você', tom: 'neutro' }
+  const v = c.novaVersao ? `versão ${c.novaVersao}` : 'versão nova'
+  if (c.pacoteEstado === 'PRODUCTION_FAILED') return { texto: `Aprovada · o render da ${v} falhou`, tom: 'falhou' }
+  if (c.cenaEstado === 'NEEDS_SCENE') return { texto: `Aprovada · refazendo a cena da ${v}`, tom: 'andamento' }
+  if (c.pacoteEstado === 'AVAILABLE') return { texto: `Aprovada · ${v} na fila do render`, tom: 'andamento' }
+  if (c.pacoteEstado === 'IN_PRODUCTION') return { texto: `Aprovada · renderizando a ${v}`, tom: 'andamento' }
+  if (c.videoAprovacao === 'PENDING') return { texto: `Prévia da ${v} no WhatsApp para aprovar`, tom: 'espera' }
+  if (c.videoAprovacao === 'APPROVED') return { texto: `${v[0].toUpperCase() + v.slice(1)} aprovada`, tom: 'feito' }
+  if (c.videoAprovacao === 'REJECTED') return { texto: `Prévia da ${v} rejeitada`, tom: 'falhou' }
+  return { texto: `Aprovada · ${v} produzida`, tom: 'feito' }
+}
+
 export type EstadoPasso = 'feito' | 'atual' | 'espera' | 'processando' | 'falhou' | 'pendente'
 export interface Passo { chave: string; rotulo: string; detalhe: string; estado: EstadoPasso; icone: string }
 export interface DadosPassos {

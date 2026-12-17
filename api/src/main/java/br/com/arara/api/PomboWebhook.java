@@ -80,7 +80,7 @@ class PomboWebhook {
         UUID approval;
         try { approval=UUID.fromString(parts[1]); } catch (IllegalArgumentException e) { return; }
         String status=action.equals("APROVAR") ? "APPROVED" : "REJECTED";
-        var rows=db.queryForList("UPDATE approval_request a SET status=?,decided_at=now(),decided_by=? FROM content_project p WHERE a.id=? AND a.project_id=p.id AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' WHEN 'PUBLICATION' THEN 'VIDEO_APPROVED' END RETURNING a.project_id,a.kind",status,contact,approval);
+        var rows=db.queryForList("UPDATE approval_request a SET status=?,decided_at=now(),decided_by=? FROM content_project p WHERE a.id=? AND a.project_id=p.id AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' WHEN 'PUBLICATION' THEN 'VIDEO_APPROVED' WHEN 'CORRECAO_3D' THEN p.status END RETURNING a.project_id,a.kind",status,contact,approval);
         if (rows.isEmpty()) return;
         UUID project=(UUID)rows.getFirst().get("project_id");
         String kind=(String)rows.getFirst().get("kind");
@@ -88,6 +88,12 @@ class PomboWebhook {
         if ("PUBLICATION".equals(kind)) {
             db.update("UPDATE publication SET state=?,updated_at=now() WHERE approval_id=? AND state='WAITING_APPROVAL'",status,approval);
             db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,?)",project,"PUBLICATION_"+status);
+            db.update("UPDATE pombo_inbox SET result=? WHERE webhook_id=?",status,delivery);
+            return;
+        }
+        // Correção no 3D: aprovada, nasce a versão seguinte do pacote; rejeitada, a rodada volta ao usuário (Correcao3D).
+        if ("CORRECAO_3D".equals(kind)) {
+            Correcao3D.decidir(db,mapper,approval,"APPROVED".equals(status),project);
             db.update("UPDATE pombo_inbox SET result=? WHERE webhook_id=?",status,delivery);
             return;
         }

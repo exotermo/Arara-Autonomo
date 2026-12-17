@@ -34,7 +34,7 @@
 .ed input[type=checkbox]{accent-color:var(--ed-roxo);width:16px;height:16px}
 .ed label{display:block;font-size:12px;font-weight:600;color:var(--ed-suave);margin:12px 0 5px}
 .ed-pill{display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--ed-p3);color:var(--ed-texto)}
-.ed-purple{background:#3a2f78;color:#d6ccff}.ed-amber{background:#4a3a14;color:#ffd98a}.ed-success{background:#16382d;color:#8be8c0}.ed-muted-pill{background:var(--ed-p3);color:var(--ed-suave)}
+.ed-purple{background:#3a2f78;color:#d6ccff}.ed-amber{background:#4a3a14;color:#ffd98a}.ed-success{background:#16382d;color:#8be8c0}.ed-muted-pill{background:var(--ed-p3);color:var(--ed-suave)}.ed-danger{background:#3b1d1f;color:#ffb4ae}
 .ed-erro{background:#3b1d1f;color:#ffb4ae;border:1px solid #6b2f2f;border-radius:8px;padding:8px 12px;margin:6px 14px;font-size:13px}
 .ed-aviso{background:#241f45;color:#d6ccff;border:1px solid #473d8c;border-radius:8px;padding:8px 12px;margin:6px 14px;font-size:13px}
 .ed-tip{background:var(--ed-p2);border-radius:8px;padding:9px 11px;margin-top:12px;font-size:12px;color:var(--ed-suave)}

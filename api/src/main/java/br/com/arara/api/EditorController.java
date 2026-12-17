@@ -25,8 +25,36 @@ class EditorController {
     private final JdbcTemplate db;
     private final Acesso acesso;
     private final ObjectMapper json;
+    private final java.math.BigDecimal tetoVideo;
 
-    EditorController(JdbcTemplate db, Acesso acesso, ObjectMapper json) { this.db = db; this.acesso = acesso; this.json = json; }
+    EditorController(JdbcTemplate db, Acesso acesso, ObjectMapper json,
+                     @org.springframework.beans.factory.annotation.Value("${ARARA_IA_TETO_VIDEO_USD:12}") java.math.BigDecimal tetoVideo) {
+        this.db = db; this.acesso = acesso; this.json = json; this.tetoVideo = tetoVideo;
+    }
+
+    private int rodadasUsadas(UUID projeto) {
+        return db.queryForObject("SELECT count(*) FROM edit_correcao WHERE project_id=? AND estado<>'REJEITADA'", Integer.class, projeto);
+    }
+
+    /** Rodadas de correção do projeto com pedidos e custo já como JSON. */
+    private List<Map<String, Object>> correcoes(UUID projeto) throws Exception {
+        Correcao3D.devolverVencidas(db, projeto);
+        var out = new ArrayList<Map<String, Object>>();
+        for (var r : Correcao3D.listar(db, projeto)) {
+            var m = new LinkedHashMap<String, Object>(r);
+            m.put("pedidos", json.readTree((String) r.get("pedidos")));
+            m.put("custo", r.get("custo") == null ? null : json.readTree((String) r.get("custo")));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** Estado das rodadas mesmo quando a versão atual ainda não foi produzida (correção em andamento). */
+    @GetMapping("/dashboard/projects/{id}/edicao/correcoes")
+    Map<String, Object> listarCorrecoes(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        acesso.exigirProjeto(who, id);
+        return Map.of("correcoes", correcoes(id), "rodadasUsadas", rodadasUsadas(id), "rodadasMax", MAX_RODADAS);
+    }
 
     /** Pacote da versão atual do projeto, a duração do vídeo e se existe placa para editar. */
     private Map<String, Object> pacote(UUID projeto) {
@@ -68,7 +96,8 @@ class EditorController {
         out.put("jobs", j);
         out.put("marcadores", db.queryForList("""
             SELECT id, t_ms AS "tMs", texto, camada, estado, rodada FROM edit_marker WHERE package_id=? ORDER BY t_ms, created_at LIMIT 200""", pid));
-        out.put("rodadasUsadas", db.queryForObject("SELECT count(*) FROM edit_correcao WHERE package_id=?", Integer.class, pid));
+        out.put("correcoes", correcoes(id));
+        out.put("rodadasUsadas", rodadasUsadas(id));
         out.put("rodadasMax", MAX_RODADAS);
         var m = db.queryForList("SELECT conteudo::text FROM edit_midia WHERE package_id=?", String.class, pid);
         out.put("midia", m.isEmpty() ? null : json.readTree(m.getFirst()));
@@ -117,34 +146,37 @@ class EditorController {
     }
 
     /**
-     * Junta os marcadores abertos de camada 3 numa rodada de correção do 3D (máximo 2 por vídeo). Corrigir a cena usa IA e
-     * um novo render, então nada roda sozinho: o pedido fica registrado e o operador é avisado no WhatsApp com o texto.
+     * Junta os marcadores abertos de camada 3 numa rodada de correção do 3D (máximo 2 por vídeo, contadas no projeto).
+     * Corrigir a cena usa IA e um novo render, então nada roda sem o OK: a rodada vira um pedido de aprovação CORRECAO_3D
+     * no WhatsApp com o custo estimado (Correcao3D). Aprovada, nasce a versão seguinte; rejeitada ou vencida, volta.
      */
     @PostMapping("/dashboard/projects/{id}/edicao/correcoes") @Transactional
     Map<String, Object> pedirCorrecoes(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
         acesso.exigirProjeto(who, id);
+        var proj = db.queryForMap("SELECT version FROM content_project WHERE id=? FOR UPDATE", id);
         var k = pacote(id);
         UUID pid = (UUID) k.get("id");
-        db.queryForList("SELECT id FROM production_package WHERE id=? FOR UPDATE", pid);
-        int usadas = db.queryForObject("SELECT count(*) FROM edit_correcao WHERE package_id=?", Integer.class, pid);
+        Correcao3D.devolverVencidas(db, id);
+        if (db.queryForObject("SELECT EXISTS(SELECT 1 FROM edit_correcao WHERE project_id=? AND estado='AGUARDANDO_APROVACAO')", Boolean.class, id))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe uma correção aguardando a sua aprovação no WhatsApp");
+        int usadas = rodadasUsadas(id);
         if (usadas >= MAX_RODADAS) throw new ResponseStatusException(HttpStatus.CONFLICT, "As " + MAX_RODADAS + " rodadas de correção deste vídeo já foram usadas");
         var abertos = db.queryForList("SELECT id, t_ms, texto FROM edit_marker WHERE package_id=? AND camada=3 AND estado='ABERTO' ORDER BY t_ms", pid);
         if (abertos.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Nenhum marcador de correção no 3D está aberto");
         int rodada = usadas + 1;
         var pedidos = new ArrayList<Map<String, Object>>();
-        var linhas = new StringBuilder();
-        for (var a : abertos) {
-            int ms = ((Number) a.get("t_ms")).intValue();
-            pedidos.add(Map.of("tMs", ms, "texto", a.get("texto")));
-            linhas.append(String.format("\n• %d:%02d  %s", ms / 60000, ms / 1000 % 60, a.get("texto")));
-        }
-        UUID cid = UUID.randomUUID();
-        db.update("INSERT INTO edit_correcao(id,package_id,rodada,pedidos,created_by) VALUES(?,?,?,?::jsonb,?)", cid, pid, rodada, json.writeValueAsString(pedidos), who.userId());
+        for (var a : abertos) pedidos.add(Map.of("tMs", ((Number) a.get("t_ms")).intValue(), "texto", a.get("texto")));
+        var custo = Correcao3D.estimar(db, pid, tetoVideo);
+        UUID cid = UUID.randomUUID(), approval = UUID.randomUUID();
+        db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) VALUES(?,?,?,'PENDING',now()+interval '24 hours','CORRECAO_3D')",
+            approval, id, proj.get("version"));
+        db.update("INSERT INTO edit_correcao(id,package_id,project_id,rodada,pedidos,created_by,approval_id,estado,custo_estimado) VALUES(?,?,?,?,?::jsonb,?,?,'AGUARDANDO_APROVACAO',?::jsonb)",
+            cid, pid, id, rodada, json.writeValueAsString(pedidos), who.userId(), approval, json.writeValueAsString(custo));
         db.update("UPDATE edit_marker SET estado='ENVIADO', rodada=? WHERE package_id=? AND camada=3 AND estado='ABERTO'", rodada, pid);
-        var proj = db.queryForObject("SELECT COALESCE(package #>> '{roteiro,titulo}','vídeo') FROM production_package WHERE id=?", String.class, pid);
-        ProductionController.alert(db, "correcao3d:" + cid, id, "🎬 Arara: pedido de correção no 3D (rodada " + rodada + "/" + MAX_RODADAS + ") do vídeo \"" + proj + "\":" + linhas);
+        db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))",
+            UUID.randomUUID(), "approval:" + approval, approval, id);
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'EDIT_CORRECTION_REQUESTED')", id);
-        return Map.of("rodada", rodada, "pedidos", pedidos.size(), "restantes", MAX_RODADAS - rodada);
+        return Map.of("rodada", rodada, "pedidos", pedidos.size(), "restantes", MAX_RODADAS - rodada, "approvalId", approval, "custo", custo, "estado", "AGUARDANDO_APROVACAO");
     }
 
     /** Guarda o rascunho (sem exportar). O corpo é a EDL; recusada com a lista de problemas se inválida. */

@@ -62,7 +62,7 @@ class PomboNotificationWorker {
                 complete(id,attempt,send(text,"arara-final-"+job.get("package_id"),anexo));
                 return;
             }
-            var rows=db.queryForList("SELECT a.kind,a.expires_at,a.project_id,a.project_version,p.topic,c.name,c.product_url,c.price_text,c.availability_text,c.source_url,l.url AS affiliate_url FROM approval_request a JOIN content_project p ON p.id=a.project_id LEFT JOIN product_candidate c ON c.project_id=p.id AND c.superseded_approval_id IS NULL LEFT JOIN affiliate_link l ON l.project_id=p.id WHERE a.id=?::uuid AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' WHEN 'PUBLICATION' THEN 'VIDEO_APPROVED' END",approvalId);
+            var rows=db.queryForList("SELECT a.kind,a.expires_at,a.project_id,a.project_version,p.topic,c.name,c.product_url,c.price_text,c.availability_text,c.source_url,l.url AS affiliate_url FROM approval_request a JOIN content_project p ON p.id=a.project_id LEFT JOIN product_candidate c ON c.project_id=p.id AND c.superseded_approval_id IS NULL LEFT JOIN affiliate_link l ON l.project_id=p.id WHERE a.id=?::uuid AND a.status='PENDING' AND a.expires_at>clock_timestamp() AND p.version=a.project_version AND p.status=CASE a.kind WHEN 'TOPIC' THEN 'WAITING_TOPIC_APPROVAL' WHEN 'PRODUCT' THEN 'WAITING_PRODUCT_APPROVAL' WHEN 'LINK' THEN 'WAITING_LINK_APPROVAL' WHEN 'SCRIPT' THEN 'WAITING_SCRIPT_APPROVAL' WHEN 'VIDEO' THEN 'WAITING_VIDEO_APPROVAL' WHEN 'PUBLICATION' THEN 'VIDEO_APPROVED' WHEN 'CORRECAO_3D' THEN p.status END",approvalId);
             if (rows.isEmpty()) { finish(id,attempt,"DONE"); return; }
             var item=rows.getFirst();
             Map<String,Object> attachment=null;
@@ -83,6 +83,10 @@ class PomboNotificationWorker {
                         "contentBase64",Base64.getEncoder().encodeToString(thumb));
                     yield publicationText(dest,(String)pub.get("visibility"),(Integer)pub.get("version"),mapper.readTree((String)pub.get("metadata")).path(dest));
                 }
+                case "CORRECAO_3D" -> Correcao3D.texto(mapper,db.queryForMap("""
+                    SELECT c.rodada,c.pedidos::text AS pedidos,c.custo_estimado::text AS custo,k.version AS versao,
+                           COALESCE(k.package #>> '{roteiro,titulo}','vídeo') AS titulo
+                    FROM edit_correcao c JOIN production_package k ON k.id=c.package_id WHERE c.approval_id=?::uuid""",approvalId));
                 case "PRODUCT" -> "Produto: "+item.get("name")+"\nPreço: "+item.get("price_text")+"\nDisponibilidade: "+item.get("availability_text")+"\nProduto: "+item.get("product_url")+"\nFonte: "+item.get("source_url");
                 case "LINK" -> "Link afiliado informado: "+item.get("affiliate_url")+"\nProduto: "+item.get("name")+"\nConfira o destino e a atribuição manualmente.";
                 default -> "Tema: "+item.get("topic");
@@ -103,7 +107,7 @@ class PomboNotificationWorker {
                 }
             }
             // O roteiro vai inteiro (até 1.400 caracteres de narração); os demais avisos são resumidos.
-            int limit=java.util.Set.of("SCRIPT","PUBLICATION").contains(item.get("kind"))?4000:1500;
+            int limit=java.util.Set.of("SCRIPT","PUBLICATION","CORRECAO_3D").contains(item.get("kind"))?4000:1500;
             if (detail.length()>limit) detail=detail.substring(0,limit)+"…";
             var expires=((java.sql.Timestamp)item.get("expires_at")).toInstant().atZone(java.time.ZoneId.of("America/Sao_Paulo"));
             String deadline=java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm z",java.util.Locale.forLanguageTag("pt-BR")).format(expires);

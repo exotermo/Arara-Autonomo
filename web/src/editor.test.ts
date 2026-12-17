@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dividir, passosDaProducao, tempo, aparar, duracaoEditada, estadoNoTempo, Historico, mover, novoItem, pacoteRetencao, segmentos, type Item } from './editor'
+import { dividir, estadoCorrecao, passosDaProducao, tempo, aparar, duracaoEditada, estadoNoTempo, Historico, mover, novoItem, pacoteRetencao, segmentos, type Item } from './editor'
 
 const DUR = 28
 
@@ -67,6 +67,17 @@ describe('editor', () => {
     expect(h.refazer()).toBe(false)
   })
 
+  it('rodada de correção 3D: estado em palavras, do pedido de aprovação à prévia nova', () => {
+    const b = { estado: 'APROVADA', venceEm: null, novaVersao: 3, pacoteEstado: 'AVAILABLE', cenaEstado: 'NEEDS_SCENE', videoAprovacao: null }
+    expect(estadoCorrecao({ ...b, estado: 'AGUARDANDO_APROVACAO', venceEm: '2026-12-18T15:30:00Z' }).texto).toMatch(/^Aguardando sua aprovação no WhatsApp até 18\/12 \d\d:30$/)
+    expect(estadoCorrecao({ ...b, estado: 'REJEITADA' }).texto).toContain('voltou para você')
+    expect(estadoCorrecao(b).texto).toBe('Aprovada · refazendo a cena da versão 3')
+    expect(estadoCorrecao({ ...b, cenaEstado: 'READY' }).texto).toContain('na fila do render')
+    expect(estadoCorrecao({ ...b, cenaEstado: 'READY', pacoteEstado: 'IN_PRODUCTION' }).texto).toContain('renderizando')
+    expect(estadoCorrecao({ ...b, cenaEstado: 'READY', pacoteEstado: 'PRODUCED', videoAprovacao: 'PENDING' }).tom).toBe('espera')
+    expect(estadoCorrecao({ ...b, cenaEstado: 'READY', pacoteEstado: 'PRODUCED', videoAprovacao: 'APPROVED' }).texto).toBe('Versão 3 aprovada')
+    expect(estadoCorrecao({ ...b, pacoteEstado: 'PRODUCTION_FAILED' }).tom).toBe('falhou')
+  })
   it('formata o tempo como o protótipo', () => { expect(tempo(5.43)).toBe('00:05.4'); expect(tempo(65)).toBe('01:05.0') })
 
   it('etapas refletem o estado real: revisão, exportação em andamento e falha', () => {
