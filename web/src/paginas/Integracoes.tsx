@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type IntegracaoGoogle } from '../api'
 import { parametros } from '../rota'
-import { SeloStatus } from '../componentes/Basicos'
+import { Icone } from '../componentes/Icones'
+import './integracoes.css'
 import { Automacao } from './Automacao'
 
 const ERROS: Record<string, string> = {
   negado: 'Você cancelou no Google. Nada foi conectado.',
   permissao: 'A permissão de postar vídeos não foi marcada. Conecte de novo e deixe-a marcada: sem ela não conseguimos publicar.',
-  expirado: 'A tentativa expirou. Clique em Conectar de novo.',
+  expirado: 'A tentativa expirou. Tente conectar novamente.',
   invalido: 'Não consegui concluir a conexão. Tente de novo.',
   falha: 'O Google não respondeu como esperado. Tente de novo em instantes.',
 }
@@ -42,11 +43,11 @@ const CATALOGO: { categoria: string; itens: Item[] }[] = [
 ]
 
 export function Integracoes() {
-  const [google, setGoogle] = useState<IntegracaoGoogle | null>(null)
+  const [google, setGoogle] = useState<IntegracaoGoogle | null>()
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
-  const carregar = useCallback(() => api.integracoes().then((r) => setGoogle(r.items[0] ?? null)).catch((e: Error) => setErro(e.message)), [])
+  const carregar = useCallback(() => api.integracoes().then((r) => setGoogle(r.items[0] ?? null)).catch((e: Error) => { setGoogle(null); setErro(e.message) }), [])
 
   useEffect(() => {
     const p = parametros(location.hash)   // o Google devolve o usuário para #/integracoes?conectado=google ou ?erro=…
@@ -67,51 +68,95 @@ export function Integracoes() {
       .catch((e: Error) => setErro(e.message)).finally(() => setOcupado(false))
   }
 
+  const revogada = google?.status === 'REVOGADA'
+  const estado = google === undefined ? 'Verificando…' : !google ? 'Indisponível'
+    : google.conectado ? 'Conectado' : !google.configurado ? 'Aguardando configuração'
+    : revogada ? 'Acesso revogado' : 'Não conectado'
+
   return (
-    <section>
+    <section className="integracoes">
       <header className="pagina-topo">
         <div>
-          <p className="sobretitulo">Biblioteca</p>
           <h1>Integrações</h1>
-          <p className="lide">Conecte as redes onde o Arara pode postar. Cada permissão é mínima e pode ser revogada em um clique.</p>
+          <p className="lide">Gerencie onde publicar seus vídeos e receber avisos.</p>
         </div>
       </header>
       {erro && <p className="erro" role="alert">{erro}</p>}
       {aviso && <p className="aviso-ok" role="status">{aviso}</p>}
-      <h2>Redes e avisos conectados</h2>
-      <div className="destinos">
-        <div className="bloco destino">
-          <strong>Google e YouTube {google?.conectado ? <SeloStatus status="disponivel" /> : google && !google.configurado ? <SeloStatus status="construcao" /> : null}</strong>
-          <p className="nota">Posta Shorts no seu canal. Pedimos só duas permissões: enviar vídeos e saber qual conta foi ligada. Não lemos nem apagamos nada do seu canal.</p>
-          {google?.conectado && <p>Conta: <b>{google.conta}</b>{google.desde && <span className="nota"> · desde {new Date(google.desde).toLocaleDateString('pt-BR')}</span>}</p>}
-          {google && google.status === 'REVOGADA' && <p className="erro">O acesso foi removido no Google. Conecte de novo para voltar a postar.</p>}
-          {google && !google.configurado && <p className="nota">A conexão com o Google ainda não foi configurada neste ambiente (falta o administrador cadastrar as credenciais).</p>}
-          {google?.conectado
-            ? <button className="botao" onClick={desconectar} disabled={ocupado}>Desconectar</button>
-            : <button className="botao primario" onClick={conectar} disabled={ocupado || !google?.configurado}>{ocupado ? 'Abrindo o Google…' : 'Conectar com Google'}</button>}
-        </div>
-        <div className="bloco destino">
-          <strong>WhatsApp (Pombo) <SeloStatus status="disponivel" /></strong>
-          <p className="nota">Aprovações e barra de progresso. Já funciona neste ambiente.</p>
-          <button className="botao" disabled>Conectado no servidor</button>
-        </div>
-      </div>
-      <Automacao />
-      {CATALOGO.map((c) => (
-        <section key={c.categoria} aria-label={c.categoria}>
-          <h2>{c.categoria}</h2>
-          <div className="destinos">
-            {c.itens.map((i) => (
-              <div key={i.nome} className="bloco destino">
-                <strong>{i.nome} {i.via ? <span className="selo">Via automação</span> : <SeloStatus status="breve" />}</strong>
-                <p className="nota">{i.texto}</p>
-                <button className="botao" disabled>{i.via ? 'Use Automação e API' : 'Em breve'}</button>
-              </div>
-            ))}
+
+      <h2>Canais</h2>
+      <div className="canais">
+        <article className="cartao canal">
+          <div className="canal-topo">
+            <svg aria-hidden="true" width="38" height="38" viewBox="0 0 40 40">
+              <rect x="1" y="7" width="38" height="26" rx="7" fill="#ef233c" />
+              <path fill="white" d="M17 14v12l10-6z" />
+            </svg>
+            <h3>YouTube</h3>
+            <span className="canal-estado" data-ativo={google?.conectado} role="status">{estado}</span>
           </div>
-        </section>
-      ))}
-      <p className="nota">Os acessos das suas contas ficam cifrados, nunca aparecem em tela nem em log, e login, 2FA e CAPTCHA são sempre feitos por você, no site da rede.</p>
+          <p>Publique Shorts no seu canal pelo Arara.</p>
+          {google?.conectado && <p className="nota"><strong>{google.conta}</strong>
+            {google.desde && <> · desde {new Date(google.desde).toLocaleDateString('pt-BR')}</>}</p>}
+          {google && !google.configurado && <p className="nota">O administrador precisa configurar as credenciais do Google para liberar a conexão.</p>}
+          {revogada && google?.configurado && <p className="nota">Reconecte sua conta para voltar a publicar.</p>}
+          <div className="canal-acoes">
+            {google?.conectado
+              ? <button className="botao" onClick={desconectar} disabled={ocupado}>{ocupado ? 'Desconectando…' : 'Desconectar'}</button>
+              : google?.configurado && <button className="botao primario" onClick={conectar} disabled={ocupado}>
+                {ocupado ? 'Abrindo o Google…' : revogada ? 'Reconectar com Google' : 'Conectar com Google'}
+              </button>}
+            {google === null && <button className="botao" onClick={() => { setErro(null); setGoogle(undefined); carregar() }}>Tentar novamente</button>}
+            <details>
+              <summary>Permissões</summary>
+              <p className="nota">O Arara pode identificar a conta e enviar vídeos. Não lê nem apaga o conteúdo do canal. Você pode revogar o acesso a qualquer momento.</p>
+            </details>
+          </div>
+        </article>
+
+        <article className="cartao canal">
+          <div className="canal-topo">
+            <svg aria-hidden="true" width="38" height="38" viewBox="0 0 40 40">
+              <path fill="#16ad60" d="M4 36l2-8a17 17 0 1 1 6 6z" />
+              <path fill="white" d="M14 11q-4 2-2 7 4 8 12 10 5 1 6-5l-6-3-2 3q-4-2-6-6l2-2-2-4z" />
+            </svg>
+            <h3>WhatsApp</h3>
+            <span className="canal-estado" data-ativo="true">Conectado</span>
+          </div>
+          <p>Acompanhe o progresso dos vídeos e responda a pedidos de aprovação.</p>
+          <div className="canal-origem"><Icone nome="check" /> Gerenciado pelo servidor via Pombo</div>
+        </article>
+      </div>
+
+      <Automacao />
+      <h2>Outras integrações</h2>
+      <div className="grupo-integracoes">
+        <Catalogo via />
+        <Catalogo via={false} />
+      </div>
     </section>
+  )
+}
+
+function Catalogo({ via }: { via: boolean }) {
+  const grupos = CATALOGO.map(c => ({ ...c, itens: c.itens.filter(i => !!i.via === via) }))
+  const total = grupos.reduce((n, c) => n + c.itens.length, 0)
+  return (
+    <details>
+      <summary>
+        <span className="integracao-icone"><Icone nome={via ? 'conta' : 'relogio'} /></span>
+        <span>{via ? 'Disponíveis por automação' : 'Em breve'}</span>
+        <span className="integracao-quantidade">{total}</span>
+      </summary>
+      <div className="integracao-conteudo">
+        {via && <p className="nota">Use as chaves de API ou os webhooks acima. Os modelos para n8n ficam em <code>docs/integracoes/n8n</code> no projeto.</p>}
+        {grupos.filter(c => c.itens.length > 0).map(c => (
+          <section key={c.categoria} className="catalogo-grupo">
+            <h3>{c.categoria}</h3>
+            {c.itens.map(i => <div key={i.nome}><strong>{i.nome}</strong><p className="nota">{i.texto}</p></div>)}
+          </section>
+        ))}
+      </div>
+    </details>
   )
 }
