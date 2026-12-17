@@ -1,4 +1,625 @@
 {
- "_ajuda": "Coloque aqui as faixas licenciadas (mp3/wav/ogg) e registre cada uma em 'faixas'. Só entram no editor as faixas com 'licenca' preenchida e o arquivo presente nesta pasta. Os arquivos de áudio não vão para o Git.",
- "faixas": []
+ "_ajuda": "Coloque aqui as faixas (mp3/wav/ogg), em qualquer subpasta de acervo/musica, e registre cada uma em 'faixas'. Só entram no editor as faixas com 'licenca' preenchida e o arquivo presente. Os arquivos de áudio não vão para o Git. Faixas com 'licenca' vazia estão cadastradas mas bloqueadas: preencha o campo só depois de confirmar o direito de uso da gravação.",
+ "faixas": [
+  {
+   "id": "11-the-nutcracker-ballet-suite-op-71a-viii-waltz-of-the-",
+   "nome": "11 The Nutcracker Ballet Suite, Op. 71a: VIII. Waltz of the flowers",
+   "arquivo": "musicas_mp3/11 The Nutcracker Ballet Suite, Op. 71a： VIII. Waltz of the flowers.mp3",
+   "bpm": null,
+   "duracao_s": 430.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "1905-regina-music-box-classical-overture",
+   "nome": "1905 Regina Music Box: Classical Overture",
+   "arquivo": "musicas_mp3/1905 Regina Music Box： Classical Overture.mp3",
+   "bpm": null,
+   "duracao_s": 63.9,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+  },
+  {
+   "id": "5-pieces-op-75-the-trees-no-5-granen-the-spruce",
+   "nome": "5 Pieces, Op. 75, \"The Trees\": No. 5 Granen (The Spruce)",
+   "arquivo": "musicas_mp3/5 Pieces, Op. 75, ＂The Trees＂： No. 5 Granen (The Spruce).mp3",
+   "bpm": null,
+   "duracao_s": 218.3,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "a-spy-in-versailles",
+   "nome": "A Spy in Versailles",
+   "arquivo": "musicas_mp3/A Spy in Versailles.mp3",
+   "bpm": null,
+   "duracao_s": 23.0,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+  },
+  {
+   "id": "also-sprach-zarathustra-op-30-strauss",
+   "nome": "Also Sprach Zarathustra, Op. 30 - Strauss",
+   "arquivo": "musicas_mp3/Also Sprach Zarathustra, Op. 30 - Strauss.mp3",
+   "bpm": null,
+   "duracao_s": 107.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "andre-rieu-o-fortuna-carmina-burana-carl-orff",
+   "nome": "André Rieu - O Fortuna (Carmina Burana - Carl Orff)",
+   "arquivo": "musicas_mp3/André Rieu - O Fortuna (Carmina Burana - Carl Orff).mp3",
+   "bpm": null,
+   "duracao_s": 218.5,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+  },
+  {
+   "id": "astor-piazzolla-oblivion",
+   "nome": "Astor Piazzolla - Oblivion",
+   "arquivo": "musicas_mp3/Astor Piazzolla - Oblivion.mp3",
+   "bpm": null,
+   "duracao_s": 215.6,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+  },
+  {
+   "id": "bbc-prom-13-verdi-requiem-dies-irae-e-tuba-mirum",
+   "nome": "BBC Prom 13 - Verdi Requiem - Dies Irae e Tuba Mirum",
+   "arquivo": "musicas_mp3/BBC Prom 13 - Verdi Requiem - Dies Irae e Tuba Mirum.mp3",
+   "bpm": null,
+   "duracao_s": 300.0,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+  },
+  {
+   "id": "beethoven-fur-elise-piano-version",
+   "nome": "Beethoven - Für Elise (Piano Version)",
+   "arquivo": "musicas_mp3/Beethoven - Für Elise (Piano Version).mp3",
+   "bpm": null,
+   "duracao_s": 173.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "beethoven-moonlight-sonata-3rd-movement",
+   "nome": "Beethoven - Moonlight Sonata (3rd Movement)",
+   "arquivo": "musicas_mp3/Beethoven - Moonlight Sonata (3rd Movement).mp3",
+   "bpm": null,
+   "duracao_s": 454.6,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "beethoven-moonlight-sonata-full",
+   "nome": "Beethoven - Moonlight Sonata (FULL)",
+   "arquivo": "musicas_mp3/Beethoven - Moonlight Sonata (FULL).mp3",
+   "bpm": null,
+   "duracao_s": 900.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "beethoven-moonlight-sonata-1st-movement",
+   "nome": "Beethoven - Moonlight Sonata 1st Movement",
+   "arquivo": "musicas_mp3/Beethoven - Moonlight Sonata 1st Movement.mp3",
+   "bpm": null,
+   "duracao_s": 356.2,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "bizet-carmen-overture",
+   "nome": "Bizet - Carmen - Overture",
+   "arquivo": "musicas_mp3/Bizet - Carmen - Overture.mp3",
+   "bpm": null,
+   "duracao_s": 211.3,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "chopin-fantaisie-impromptu-op-66-rubinstein",
+   "nome": "Chopin - Fantaisie Impromptu, Op. 66 (Rubinstein)",
+   "arquivo": "musicas_mp3/Chopin - Fantaisie Impromptu, Op. 66 (Rubinstein).mp3",
+   "bpm": null,
+   "duracao_s": 307.6,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+  },
+  {
+   "id": "chopin-nocturne-op-9-no-2",
+   "nome": "Chopin - Nocturne op.9 No.2",
+   "arquivo": "musicas_mp3/Chopin - Nocturne op.9 No.2.mp3",
+   "bpm": null,
+   "duracao_s": 269.3,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "chopin-revolutionary-etude-op-10-no-12",
+   "nome": "Chopin - Revolutionary Etude (Op. 10 No. 12)",
+   "arquivo": "musicas_mp3/Chopin - Revolutionary Etude (Op. 10 No. 12).mp3",
+   "bpm": null,
+   "duracao_s": 181.6,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "chopin-waltz-in-a-minor-b-150-op-posth",
+   "nome": "Chopin, Waltz in A minor, B 150, Op. Posth",
+   "arquivo": "musicas_mp3/Chopin, Waltz in A minor, B 150, Op. Posth.mp3",
+   "bpm": null,
+   "duracao_s": 157.9,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "chopin-nocturne-no-20-in-c-sharp-minor-kk-iva16",
+   "nome": "Chopin: Nocturne No. 20 in C-Sharp Minor, KK IVa/16",
+   "arquivo": "musicas_mp3/Chopin： Nocturne No. 20 in C-Sharp Minor, KK IVa⧸16.mp3",
+   "bpm": null,
+   "duracao_s": 239.4,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "debussy-chopin-satie-classical-piano-music",
+   "nome": "Debussy, Chopin, Satie (Classical Piano Music)",
+   "arquivo": "musicas_mp3/Debussy, Chopin, Satie (Classical Piano Music).mp3",
+   "bpm": null,
+   "duracao_s": 2100.1,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "eine-kleine-nachtmusik-mozart",
+   "nome": "Eine Kleine Nachtmusik - Mozart",
+   "arquivo": "musicas_mp3/Eine Kleine Nachtmusik - Mozart.mp3",
+   "bpm": null,
+   "duracao_s": 347.6,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "erik-satie-gymnopedie-no-1",
+   "nome": "Erik Satie - Gymnopédie No.1",
+   "arquivo": "musicas_mp3/Erik Satie - Gymnopédie No.1.mp3",
+   "bpm": null,
+   "duracao_s": 216.9,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "famous-melodies-from-opera-carmen-that-you-ve-heard",
+   "nome": "Famous melodies from opera Carmen that you've heard",
+   "arquivo": "musicas_mp3/Famous melodies from opera Carmen that you've heard.mp3",
+   "bpm": null,
+   "duracao_s": 310.4,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "felix-mendelssohn-wedding-march",
+   "nome": "Felix Mendelssohn - Wedding March",
+   "arquivo": "musicas_mp3/Felix Mendelssohn - Wedding March.mp3",
+   "bpm": null,
+   "duracao_s": 290.1,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "four-seasons-vivaldi",
+   "nome": "Four Seasons ~ Vivaldi",
+   "arquivo": "musicas_mp3/Four Seasons ~ Vivaldi.mp3",
+   "bpm": null,
+   "duracao_s": 2519.7,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "french-accordion-traditionell-musette",
+   "nome": "French Accordion - Traditionell Musette.",
+   "arquivo": "musicas_mp3/French Accordion - Traditionell Musette..mp3",
+   "bpm": null,
+   "duracao_s": 144.4,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "georges-bizet-les-toreadors-from-carmen-suite-no-1",
+   "nome": "Georges Bizet - \"Les Toreadors\" from Carmen Suite No. 1",
+   "arquivo": "musicas_mp3/Georges Bizet - ＂Les Toreadors＂ from Carmen Suite No. 1.mp3",
+   "bpm": null,
+   "duracao_s": 141.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "grieg-in-the-hall-of-the-mountain-king",
+   "nome": "Grieg - In the Hall of the Mountain King",
+   "arquivo": "musicas_mp3/Grieg - In the Hall of the Mountain King.mp3",
+   "bpm": null,
+   "duracao_s": 161.9,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "grieg-peer-gynt-suite-no-1-op-46-i-morning-mood",
+   "nome": "Grieg: Peer Gynt Suite No. 1, Op. 46: I. Morning Mood",
+   "arquivo": "musicas_mp3/Grieg： Peer Gynt Suite No. 1, Op. 46： I. Morning Mood.mp3",
+   "bpm": null,
+   "duracao_s": 253.4,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "howl-s-moving-castle-ost-theme-song",
+   "nome": "Howl's Moving Castle [OST - Theme Song]",
+   "arquivo": "musicas_mp3/Howl's Moving Castle [OST - Theme Song].mp3",
+   "bpm": null,
+   "duracao_s": 309.3,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+  },
+  {
+   "id": "johann-sebastian-bach-prelude-in-c-major",
+   "nome": "Johann Sebastian Bach ~ Prelude in C Major",
+   "arquivo": "musicas_mp3/Johann Sebastian Bach ~ Prelude in C Major.mp3",
+   "bpm": null,
+   "duracao_s": 131.4,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "johann-strauss-ii-the-blue-danube-waltz",
+   "nome": "Johann Strauss II - The Blue Danube Waltz",
+   "arquivo": "musicas_mp3/Johann Strauss II - The Blue Danube Waltz.mp3",
+   "bpm": null,
+   "duracao_s": 660.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "la-petite-fille-de-la-mer-remastered",
+   "nome": "La petite fille de la mer (Remastered)",
+   "arquivo": "musicas_mp3/La petite fille de la mer (Remastered).mp3",
+   "bpm": null,
+   "duracao_s": 354.9,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+  },
+  {
+   "id": "ludwig-van-beethoven-s-5th-symphony-in-c-minor-full",
+   "nome": "Ludwig Van Beethoven's 5th Symphony in C Minor (Full)",
+   "arquivo": "musicas_mp3/Ludwig Van Beethoven's 5th Symphony in C Minor (Full).mp3",
+   "bpm": null,
+   "duracao_s": 2180.7,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "ludwig-van-beethoven-ode-an-die-freudeode-to-joy-1",
+   "nome": "Ludwig van Beethoven: Ode an die Freude/Ode to Joy 1",
+   "arquivo": "musicas_mp3/Ludwig van Beethoven： Ode an die Freude⧸Ode to Joy 1.mp3",
+   "bpm": null,
+   "duracao_s": 492.1,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "luigi-boccherini-minuetto-classical",
+   "nome": "Luigi Boccherini: Minuetto (classical)",
+   "arquivo": "musicas_mp3/Luigi Boccherini： Minuetto (classical).mp3",
+   "bpm": null,
+   "duracao_s": 214.7,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "married-life",
+   "nome": "Married Life",
+   "arquivo": "musicas_mp3/Married Life.mp3",
+   "bpm": null,
+   "duracao_s": 250.6,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+  },
+  {
+   "id": "merry-go-round-of-life-howl-s-moving-castle-joe-hisaishi",
+   "nome": "Merry Go Round of Life - Howl's Moving Castle (Joe Hisaishi)",
+   "arquivo": "musicas_mp3/Merry Go Round of Life - Howl's Moving Castle (Joe Hisaishi).mp3",
+   "bpm": null,
+   "duracao_s": 312.8,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+  },
+  {
+   "id": "mischa-maisky-plays-bach-cello-suite-no-1-in-g-full",
+   "nome": "Mischa Maisky plays Bach Cello Suite No.1 in G (full)",
+   "arquivo": "musicas_mp3/Mischa Maisky plays Bach Cello Suite No.1 in G (full).mp3",
+   "bpm": null,
+   "duracao_s": 1167.8,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+  },
+  {
+   "id": "mozart-lacrimosa",
+   "nome": "Mozart - Lacrimosa",
+   "arquivo": "musicas_mp3/Mozart - Lacrimosa.mp3",
+   "bpm": null,
+   "duracao_s": 200.5,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "nocturne-in-b-flat-minor-op-9-no-1",
+   "nome": "Nocturne in B flat minor, Op. 9 no. 1",
+   "arquivo": "musicas_mp3/Nocturne in B flat minor, Op. 9 no. 1.mp3",
+   "bpm": null,
+   "duracao_s": 345.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "nocturne-in-b-flat-minor-op-9-no-1-a-madame-camille-pley",
+   "nome": "Nocturne in B Flat Minor, Op. 9 No. 1: \"A Madame Camille Pleyel\"",
+   "arquivo": "musicas_mp3/Nocturne in B Flat Minor, Op. 9 No. 1： ＂A Madame Camille Pleyel＂.mp3",
+   "bpm": null,
+   "duracao_s": 382.2,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "offenbach-can-can-music",
+   "nome": "Offenbach - Can Can Music",
+   "arquivo": "musicas_mp3/Offenbach - Can Can Music.mp3",
+   "bpm": null,
+   "duracao_s": 131.9,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "pachelbel-canon-in-d-major-best-version",
+   "nome": "Pachelbel - Canon In D Major. Best version.",
+   "arquivo": "musicas_mp3/Pachelbel - Canon In D Major. Best version..mp3",
+   "bpm": null,
+   "duracao_s": 376.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "pokemon-black-white-music-unwavering-emotions",
+   "nome": "Pokemon Black & White Music: Unwavering Emotions",
+   "arquivo": "musicas_mp3/Pokemon Black & White Music： Unwavering Emotions.mp3",
+   "bpm": null,
+   "duracao_s": 106.9,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+  },
+  {
+   "id": "pollini-plays-chopin-etude-op-25-no-11-winter-wind",
+   "nome": "Pollini plays Chopin Etude Op.25 No.11 'Winter Wind'",
+   "arquivo": "musicas_mp3/Pollini plays Chopin Etude Op.25 No.11 'Winter Wind'.mp3",
+   "bpm": null,
+   "duracao_s": 212.8,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+  },
+  {
+   "id": "r-strauss-also-sprach-zarathustra-op-30-i-prelude-sonnen",
+   "nome": "R. Strauss: Also sprach Zarathustra, Op. 30: I. Prelude. Sonnenaufgang",
+   "arquivo": "musicas_mp3/R. Strauss： Also sprach Zarathustra, Op. 30： I. Prelude. Sonnenaufgang.mp3",
+   "bpm": null,
+   "duracao_s": 115.3,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "requiem-1-giuseppe-verdi-dies-irae-libera-me",
+   "nome": "Requiem 1 Giuseppe Verdi - Dies irae, Libera me",
+   "arquivo": "musicas_mp3/Requiem 1 Giuseppe Verdi - Dies irae, Libera me.mp3",
+   "bpm": null,
+   "duracao_s": 557.4,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "requiem-dies-irae-mozart-avi",
+   "nome": "Requiem Dies Irae - Mozart.avi",
+   "arquivo": "musicas_mp3/Requiem Dies Irae - Mozart.avi.mp3",
+   "bpm": null,
+   "duracao_s": 109.8,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "richard-wagner-ride-of-the-valkyries",
+   "nome": "Richard Wagner - Ride of The Valkyries",
+   "arquivo": "musicas_mp3/Richard Wagner - Ride of The Valkyries.mp3",
+   "bpm": null,
+   "duracao_s": 300.1,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "rick-astley-never-gonna-give-you-up-for-orchestra-by-wal",
+   "nome": "Rick Astley 'Never Gonna Give You Up' For Orchestra by Walt Ribeiro",
+   "arquivo": "musicas_mp3/Rick Astley 'Never Gonna Give You Up' For Orchestra by Walt Ribeiro.mp3",
+   "bpm": null,
+   "duracao_s": 218.3,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+  },
+  {
+   "id": "rimsky-korsakov-flight-of-the-bumblebee",
+   "nome": "Rimsky Korsakov - Flight of the Bumblebee",
+   "arquivo": "musicas_mp3/Rimsky Korsakov - Flight of the Bumblebee.mp3",
+   "bpm": null,
+   "duracao_s": 205.1,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "rondo-alla-turca-mozart",
+   "nome": "Rondo Alla Turca- Mozart",
+   "arquivo": "musicas_mp3/Rondo Alla Turca- Mozart.mp3",
+   "bpm": null,
+   "duracao_s": 208.9,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "rossini-william-tell-overture-final",
+   "nome": "Rossini: William Tell Overture: Final",
+   "arquivo": "musicas_mp3/Rossini： William Tell Overture： Final.mp3",
+   "bpm": null,
+   "duracao_s": 203.7,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "schubert-ave-maria",
+   "nome": "Schubert - Ave Maria",
+   "arquivo": "musicas_mp3/Schubert - Ave Maria.mp3",
+   "bpm": null,
+   "duracao_s": 376.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "strauss-the-blue-danube-waltz",
+   "nome": "Strauss ~ The Blue Danube Waltz",
+   "arquivo": "musicas_mp3/Strauss ~ The Blue Danube Waltz.mp3",
+   "bpm": null,
+   "duracao_s": 563.1,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "tchaikovsky-1812-overture-full-with-cannons",
+   "nome": "Tchaikovsky - 1812 Overture (Full with Cannons)",
+   "arquivo": "musicas_mp3/Tchaikovsky - 1812 Overture (Full with Cannons).mp3",
+   "bpm": null,
+   "duracao_s": 908.0,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "tchaikovsky-the-nutcracker-suite-op-71a",
+   "nome": "Tchaikovsky - The Nutcracker Suite, Op 71a",
+   "arquivo": "musicas_mp3/Tchaikovsky - The Nutcracker Suite, Op 71a.mp3",
+   "bpm": null,
+   "duracao_s": 1294.5,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "tchaikovsky-waltz-of-the-flowers",
+   "nome": "Tchaikovsky - Waltz of the Flowers",
+   "arquivo": "musicas_mp3/Tchaikovsky - Waltz of the Flowers.mp3",
+   "bpm": null,
+   "duracao_s": 450.1,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "tchaikovsky-dance-of-the-sugar-plum-fairy",
+   "nome": "Tchaikovsky ~ Dance of the Sugar Plum Fairy",
+   "arquivo": "musicas_mp3/Tchaikovsky ~ Dance of the Sugar Plum Fairy.mp3",
+   "bpm": null,
+   "duracao_s": 140.5,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "tchaikovsky-s-1812-overture-that-good-part",
+   "nome": "Tchaikovsky's 1812 Overture - That Good Part",
+   "arquivo": "musicas_mp3/Tchaikovsky's 1812 Overture - That Good Part.mp3",
+   "bpm": null,
+   "duracao_s": 76.7,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "the-flower-duet-lakme",
+   "nome": "The Flower Duet (Lakmé)",
+   "arquivo": "musicas_mp3/The Flower Duet (Lakmé).mp3",
+   "bpm": null,
+   "duracao_s": 305.4,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "the-price-is-right-theme-song",
+   "nome": "The Price is Right theme song",
+   "arquivo": "musicas_mp3/The Price is Right theme song.mp3",
+   "bpm": null,
+   "duracao_s": 63.8,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+  },
+  {
+   "id": "toccata-and-fugue-in-d-minor-best-version-ever",
+   "nome": "Toccata and Fugue in D Minor (Best Version Ever)",
+   "arquivo": "musicas_mp3/Toccata and Fugue in D Minor (Best Version Ever).mp3",
+   "bpm": null,
+   "duracao_s": 560.7,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "verdis-requiem-dies-irae",
+   "nome": "Verdi’s Requiem: “Dies irae”",
+   "arquivo": "musicas_mp3/Verdi’s Requiem： “Dies irae”.mp3",
+   "bpm": null,
+   "duracao_s": 125.1,
+   "licenca": "Composição em domínio público; gravação do YouTube sem licença verificada",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "vivaldi-concerto-in-e-minor-for-bassoon-rv-484-klaudia-a",
+   "nome": "Vivaldi – Concerto in E minor for Bassoon, RV 484 ｜ Klaudia Abramczuk – bassoon",
+   "arquivo": "musicas_mp3/Vivaldi – Concerto in E minor for Bassoon, RV 484 ｜ Klaudia Abramczuk – bassoon.mp3",
+   "bpm": null,
+   "duracao_s": 727.6,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+  },
+  {
+   "id": "winter-vivaldi-copyright-free",
+   "nome": "Winter - Vivaldi [COPYRIGHT FREE]",
+   "arquivo": "musicas_mp3/Winter - Vivaldi [COPYRIGHT FREE].mp3",
+   "bpm": null,
+   "duracao_s": 222.6,
+   "licenca": "Composição em domínio público; gravação marcada como \"copyright free\" pelo canal (não verificado)",
+   "fonte": "YouTube (playlist do operador)"
+  },
+  {
+   "id": "yo-yo-ma-bach-cello-suite-no-1-in-g-major-prelude-offici",
+   "nome": "Yo-Yo Ma - Bach: Cello Suite No. 1 in G Major, Prélude (Official Video)",
+   "arquivo": "musicas_mp3/Yo-Yo Ma - Bach： Cello Suite No. 1 in G Major, Prélude (Official Video).mp3",
+   "bpm": null,
+   "duracao_s": 195.3,
+   "licenca": "",
+   "fonte": "YouTube (playlist do operador)",
+   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+  }
+ ]
 }

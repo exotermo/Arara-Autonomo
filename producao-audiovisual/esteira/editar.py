@@ -47,7 +47,7 @@ def catalogo_musica(pasta):
     for f in json.loads(cat.read_text(encoding="utf-8")).get("faixas", []):
         arq = pasta / str(f.get("arquivo", ""))
         if re.match(r"^[a-z0-9][a-z0-9_-]{0,59}$", str(f.get("id", ""))) and f.get("licenca") and arq.is_file() \
-                and arq.resolve().parent == pasta.resolve():
+                and arq.resolve().is_relative_to(pasta.resolve()):
             out[f["id"]] = {**f, "caminho": str(arq)}
     return out
 
