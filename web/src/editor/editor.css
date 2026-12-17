@@ -175,3 +175,15 @@
 .ed-blocos{display:grid;gap:6px;margin-top:8px}.ed-bloco-leg{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--ed-p2);border:1px solid var(--ed-linha);border-radius:8px;padding:6px 8px}
 .ed-bloco-leg.ed-ativa{border-color:#ffd98a}.ed-bloco-leg input{flex:1 1 100%}
 .ed input,.ed select,.ed textarea,.ed button{letter-spacing:inherit;word-spacing:inherit}
+
+.ed .ed-carga { display: block; width: 48px; height: 48px; margin: 0 auto 12px; color: var(--ed-roxo); }
+.ed .ed-check { width: 16px; height: 16px; }
+.ed :is(button, a):focus-visible { outline: 2px solid var(--ed-roxo); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ed-pagina :is(.ed-topbar, .ed-workspace, .ed-tools, .ed-inspector, .ed-timeline) {
+    animation: revelar var(--mov-base) var(--curva) backwards;
+  }
+  .ed-pagina .ed-workspace { animation-delay: var(--passo); }
+  .ed-pagina :is(.ed-tools, .ed-inspector) { animation-delay: calc(2 * var(--passo)); }
+  .ed-pagina .ed-timeline { animation-delay: calc(3 * var(--passo)); }
+}

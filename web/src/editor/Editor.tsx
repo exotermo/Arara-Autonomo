@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api, type DetalheProjeto } from '../api'
 import { CATEGORIAS, CATEGORIA_DO, duracaoEditada, passosDaProducao, type Categoria, type Item } from '../editor'
+import { CarregandoEditor } from './CarregandoEditor'
+import { Lottie } from '../componentes/Lottie'
+import check from '../animacoes/check.json'
 import { Exportar } from './Exportar'
 import { LinhaDoTempo } from './LinhaDoTempo'
 import { Painel } from './Paineis'
@@ -11,11 +14,15 @@ import { usePreviaAudio } from './audioPreview'
 import { usePlayer, type ModoVideo } from './usePlayer'
 import './editor.css'
 
-const SALVAMENTO = { salvo: '✓ Rascunho salvo', pendente: 'Alterações não salvas…', salvando: 'Salvando…', erro: '⚠ Não salvou' }
+const SALVAMENTO = { salvo: 'Rascunho salvo', pendente: 'Alterações não salvas…', salvando: 'Salvando…', erro: '⚠ Não salvou' }
 
 /** Editor de vídeo do Arara Studio: prévia real, ferramentas por categoria, ajustes com IA e linha do tempo em camadas. */
 export function Editor({ projeto }: { projeto: DetalheProjeto }) {
   const ed = useEditor(projeto.id)
+  const [houveEdicao, marcarEdicao] = useState(false)
+  useEffect(() => {
+    if (ed.salvamento === 'salvando') marcarEdicao(true)
+  }, [ed.salvamento])
   const [modo, setModo] = useState<ModoVideo>('original')
   const pl = usePlayer(ed.itens, modo, !!ed.estado?.temPlaca)
   const [somExtra, setSomExtra] = useState(true)
@@ -60,7 +67,7 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
     return () => removeEventListener('keydown', tecla)
   })
 
-  if (ed.carregando && !ed.estado) return <div className="ed ed-pagina ed-central"><a className="ed-voltar" href={`#/projeto/${projeto.id}`}>← Voltar ao projeto</a><p className="ed-vazio" role="status">Carregando o editor…</p></div>
+  if (ed.carregando && !ed.estado) return <div className="ed ed-pagina ed-central"><a className="ed-voltar" href={`#/projeto/${projeto.id}`}>← Voltar ao projeto</a><CarregandoEditor /></div>
   if (!ed.estado) {
     return (
       <div className="ed ed-pagina ed-central"><a className="ed-voltar" href={`#/projeto/${projeto.id}`}>← Voltar ao projeto</a><div className="ed-bloco">
@@ -91,13 +98,14 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
   return (
     <div className="ed ed-pagina">
       <header className="ed-topbar">
-        <a className="ed-voltar" href={`#/projeto/${projeto.id}`}>← Voltar</a>
+        <a className="ed-voltar" href={`#/projeto/${projeto.id}`}>← Voltar ao projeto</a>
         <div className="ed-titulo">
           <h1>{projeto.titulo || projeto.topic}</h1>
           <p>{ed.dur.toFixed(0)} s · {duracaoFinal.toFixed(1).replace('.', ',')} s após edição</p>
         </div>
         <div className="ed-spacer" />
         <span className={`ed-save ed-save-${ed.salvamento}`} role="status" aria-live="polite">
+          {ed.salvamento === 'salvo' && (houveEdicao ? <Lottie src={check} className="ed-check" /> : '✓')}
           {SALVAMENTO[ed.salvamento]}
           {ed.salvamento === 'erro' && <button className="ed-linkbtn" onClick={ed.salvarAgora}>Tentar de novo</button>}
         </span>

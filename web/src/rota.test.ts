@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { frenteDa, lerRota, parametros } from './rota'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { frenteDa, lerRota, parametros, transicionar } from './rota'
 
 describe('rotas', () => {
   it('lê as páginas simples e cai no início', () => {
@@ -43,5 +43,31 @@ describe('parâmetros no hash', () => {
     expect(lerRota('#/novo?produto=Pote&radar=abc')).toEqual({ pagina: 'novo' })
     expect(parametros('#/novo?produto=Pote%20X&radar=abc').get('produto')).toBe('Pote X')
     expect(parametros('#/novo').get('produto')).toBeNull()
+  })
+})
+
+describe('transições de rota', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    { suporte: true, reduzir: false, animar: true },
+    { suporte: false, reduzir: false, animar: false },
+    { suporte: true, reduzir: true, animar: false },
+  ])('suporte=$suporte, movimento reduzido=$reduzir', async ({ suporte, reduzir, animar }) => {
+    const dataset: DOMStringMap = {}
+    const atualizar = vi.fn()
+    const start = vi.fn((trocar: () => void) => {
+      expect(dataset.nav).toBe('voltar')
+      expect(atualizar).not.toHaveBeenCalled()
+      trocar()
+      return { ready: Promise.resolve(), finished: Promise.resolve() }
+    })
+    vi.stubGlobal('document', { documentElement: { dataset }, startViewTransition: suporte ? start : undefined })
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: reduzir }) })
+    transicionar({ pagina: 'editor', id: 'a' }, { pagina: 'projeto', id: 'a' }, atualizar)
+    expect(start).toHaveBeenCalledTimes(animar ? 1 : 0)
+    expect(atualizar).toHaveBeenCalledOnce()
+    await Promise.resolve()
+    expect(dataset.nav).toBeUndefined()
   })
 })

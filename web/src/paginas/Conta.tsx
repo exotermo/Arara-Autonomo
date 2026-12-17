@@ -1,3 +1,4 @@
+import { Esqueleto } from '../componentes/Basicos'
 import { useState } from 'react'
 import { api, NOME_FRENTE, type ContaAdmin, type PedidoAdmin, type Frente, type SessaoInfo, type Uso, type Usuario } from '../api'
 import { BarraCota } from './Arquivos'
@@ -50,7 +51,7 @@ export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => voi
         <Recuperacao restantes={usuario.recuperacaoRestantes} />
         <div className="bloco">
           <h2>Onde você está conectado</h2>
-          {!sessoes && <p className="nota">Carregando…</p>}
+          {!sessoes && <Esqueleto n={1} />}
           <ul className="aprovacoes">
             {(sessoes ?? []).map((s) => <LinhaSessao key={s.id} s={s} aoEncerrar={() => setRodada((r) => r + 1)} />)}
           </ul>

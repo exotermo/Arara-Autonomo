@@ -1,3 +1,4 @@
+import { Esqueleto } from '../componentes/Basicos'
 import { useCallback, useEffect, useState } from 'react'
 import { api, type PreviaVisao } from '../api'
 
@@ -49,7 +50,7 @@ function Acompanhar({ token }: { token: string }) {
   useEffect(() => { localStorage.setItem(GUARDA, token); carregar(); const t = setInterval(carregar, 15000); return () => clearInterval(t) }, [token, carregar])
   const iniciar = () => { setOcupado(true); api.previaIniciar(token).then(setV).catch((e: Error) => setErro(e.message)).finally(() => setOcupado(false)) }
   if (erro && !v) return <div className="bloco"><p className="erro" role="alert">Link inválido ou vencido. Peça uma nova prévia.</p><p><a className="botao" href="#/previa">Pedir prévia</a></p></div>
-  if (!v) return <p className="nota">Carregando…</p>
+  if (!v) return <Esqueleto n={1} />
   const validade = v.expiraEm ? new Date(v.expiraEm).toLocaleDateString('pt-BR') : null
   return (
     <div className="bloco">

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Icone, type NomeIcone } from './Icones'
 
 export type StatusFrente = 'disponivel' | 'construcao' | 'breve'
@@ -36,10 +36,10 @@ export function Metrica({ valor, rotulo, tom }: { valor: number | string; rotulo
   )
 }
 
-export function Vazio({ icone, titulo, texto, acao }: { icone: NomeIcone; titulo: string; texto?: string; acao?: ReactNode }) {
+export function Vazio({ icone, titulo, texto, acao }: { icone: NomeIcone | ReactElement; titulo: string; texto?: string; acao?: ReactNode }) {
   return (
     <div className="vazio-card">
-      <span className="vazio-ico"><Icone nome={icone} tamanho={26} /></span>
+      <span className="vazio-ico">{typeof icone === 'string' ? <Icone nome={icone} tamanho={26} /> : icone}</span>
       <h3>{titulo}</h3>
       {texto && <p>{texto}</p>}
       {acao}

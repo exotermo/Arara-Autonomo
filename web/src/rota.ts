@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { useEffect, useState } from 'react'
 
 // Rotas por hash. As três frentes do produto têm página própria:
@@ -45,13 +46,47 @@ export function frenteDa(r: Rota): Frente {
   }
 }
 
+let ativa: ViewTransition | undefined
+
+export function transicionar(origem: Rota, destino: Rota, atualizar: () => void) {
+  const html = document.documentElement
+  ativa?.skipTransition()
+  ativa = undefined
+  delete html.dataset.nav
+  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    atualizar()
+    return
+  }
+
+  const abrir = origem.pagina === 'projeto' && destino.pagina === 'editor' && origem.id === destino.id
+  const voltar = origem.pagina === 'editor' && destino.pagina === 'projeto' && origem.id === destino.id
+  html.dataset.nav = voltar ? 'voltar' : abrir ? 'abrir' : 'pagina'
+  const transicao = document.startViewTransition(() => flushSync(atualizar))
+  ativa = transicao
+  // Uma navegação subsequente pode interromper a captura.
+  void transicao.ready.catch(() => {})
+  void transicao.finished.finally(() => {
+    if (ativa === transicao) {
+      ativa = undefined
+      delete html.dataset.nav
+    }
+  })
+}
+
 export function useRota(): Rota {
   const [rota, setRota] = useState(() => lerRota(location.hash))
   useEffect(() => {
-    const f = () => { setRota(lerRota(location.hash)); window.scrollTo(0, 0) }
+    const f = () => {
+      const destino = lerRota(location.hash)
+      document.documentElement.classList.toggle('sem-transicao', typeof document.startViewTransition !== 'function')
+      transicionar(rota, destino, () => {
+        setRota(destino)
+        window.scrollTo(0, 0)
+      })
+    }
     addEventListener('hashchange', f)
     return () => removeEventListener('hashchange', f)
-  }, [])
+  }, [rota])
   return rota
 }
 

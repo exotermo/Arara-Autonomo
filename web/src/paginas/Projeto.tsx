@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Esqueleto } from '../componentes/Basicos'
+import { useEffect, useState } from 'react'
 import { api, type Aprovacao, type DetalheProjeto } from '../api'
 import { etapas, posicao, progressoGeral, proximaAcao } from '../etapas'
 import { Icone } from '../componentes/Icones'
@@ -8,11 +9,13 @@ import { useSondagem } from '../rota'
 const TIPO: Record<string, string> = { TOPIC: 'Tema', PRODUCT: 'Produto', LINK: 'Link', SCRIPT: 'Roteiro', VIDEO: 'Vídeo', PUBLICATION: 'Publicação' }
 const STATUS: Record<string, string> = { PENDING: 'pendente', APPROVED: 'aprovado', REJECTED: 'rejeitado', EXPIRED: 'expirado' }
 
-export function Projeto({ id }: { id: string }) {
+export function Projeto({ id, anterior, lembrar }: { id: string; anterior?: DetalheProjeto; lembrar: (p: DetalheProjeto) => void }) {
   const [versao, setVersao] = useState(0)
-  const { dados: p, erro } = useSondagem(() => api.projeto(id), 4000, [id, versao])
+  const { dados, erro } = useSondagem(() => api.projeto(id), 4000, [id, versao])
+  useEffect(() => { if (dados) lembrar(dados) }, [dados, lembrar])
+  const p = dados ?? (erro ? undefined : anterior)
   if (erro && !p) return <p className="erro">{erro}</p>
-  if (!p) return <p className="vazio">Carregando…</p>
+  if (!p) return <Esqueleto n={3} />
   const rejeitado = p.status === 'REJECTED' ? p.approvals.find((a) => a.status === 'REJECTED')?.kind : undefined
   const pos = posicao(p, rejeitado)
   const recarregar = () => setVersao((v) => v + 1)
@@ -46,7 +49,7 @@ export function Projeto({ id }: { id: string }) {
 
       {p.hasPreview && p.packageId && ['WAITING_VIDEO_APPROVAL', 'VIDEO_APPROVED', 'VIDEO_REJECTED'].includes(p.status) && <section className="cartao editar-video">
         <div><h2>Editar vídeo</h2><p>Música, cortes, zoom, texto e correções no 3D, numa tela de edição própria.</p></div>
-        <a className="botao primario" href={`#/projeto/${p.id}/editor`}>Abrir o editor</a>
+        <a className="botao primario" href={`#/projeto/${p.id}/editor`}>Abrir o editor <span aria-hidden="true">→</span></a>
       </section>}
 
       <div className="colunas">

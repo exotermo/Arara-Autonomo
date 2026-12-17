@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { api, type ResumoProjeto } from '../api'
 import { posicao, precisaAcao } from '../etapas'
 import { Cartao } from '../componentes/Projetos'
+import { Lottie } from '../componentes/Lottie'
+import pasta from '../animacoes/pasta.json'
 import { Esqueleto, Vazio } from '../componentes/Basicos'
 import { Icone } from '../componentes/Icones'
 import { useSondagem } from '../rota'
@@ -57,7 +59,7 @@ export function Estudio() {
       {erro && <p className="erro">Não consegui ler a API: {erro}</p>}
       {!dados && !erro && <Esqueleto />}
       {dados && lista.length === 0 && (
-        <Vazio icone="roteiro" titulo={busca || filtro !== 'todos' ? 'Nada com esse filtro' : 'Nenhum vídeo ainda'}
+        <Vazio icone={<Lottie src={pasta} />} titulo={busca || filtro !== 'todos' ? 'Nada com esse filtro' : 'Nenhum vídeo ainda'}
           texto="Crie o primeiro e acompanhe cada etapa por aqui e pelo WhatsApp."
           acao={<a className="botao primario" href="#/novo">Criar vídeo</a>} />
       )}

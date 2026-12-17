@@ -1,3 +1,4 @@
+import { Esqueleto } from '../componentes/Basicos'
 import { useEffect, useState } from 'react'
 import { api, type PedidoPublico, type PlanoPublico } from '../api'
 
@@ -47,7 +48,7 @@ export function Comprar() {
           <h2>Escolha o plano</h2>
           <p className="nota">Quer ver o resultado antes de pagar? <a href="#/demo">Veja exemplos</a> ou <a href="#/previa">peça uma prévia grátis do seu produto</a>.</p>
           {vagas && <p className={vagas.restantes === 0 ? 'erro' : 'nota'} role="status">{vagas.restantes === 0 ? 'As vagas de hoje acabaram. Você pode entrar na lista de espera e voltar amanhã.' : `Vagas hoje: ${vagas.restantes} de ${vagas.dia}`}</p>}
-          {!planos && !erro && <p className="nota">Carregando…</p>}
+          {!planos && !erro && <Esqueleto n={1} />}
           <div className="planos" role="radiogroup" aria-label="Planos">
             {(planos ?? []).map((p) => (
               <label key={p.code} className={`plano ${plano === p.code ? 'ativo' : ''}`}>

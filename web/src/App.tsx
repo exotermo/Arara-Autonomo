@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { api, EVENTO_SEM_SESSAO, NOME_FRENTE, type Frente, type Usuario } from './api'
-import { Vazio } from './componentes/Basicos'
+import { api, EVENTO_SEM_SESSAO, NOME_FRENTE, type Frente, type DetalheProjeto, type Usuario } from './api'
+import { Esqueleto, Vazio } from './componentes/Basicos'
 import { frenteDa, useRota, type Rota } from './rota'
 import { Inicio } from './paginas/Inicio'
 import { Estudio } from './paginas/Estudio'
@@ -60,16 +60,23 @@ function useSessao() {
 export function App() {
   const rota = useRota()
   const { sessao, recarregar } = useSessao()
+  // Na volta, o navegador precisa medir o cartão antes de terminar a nova consulta.
+  const [ultimo, lembrar] = useState<DetalheProjeto>()
+  useEffect(() => {
+    if (sessao.fase !== 'logado' || (rota.pagina !== 'editor' && rota.pagina !== 'projeto')) lembrar(undefined)
+  }, [rota, sessao])
   if (rota.pagina === 'comprar') return <Comprar />
   if (rota.pagina === 'termos') return <Termos />
   if (rota.pagina === 'demo') return <Demo />
   if (rota.pagina === 'previa') return <Previa token={rota.token} />
   if (rota.pagina === 'convite') return <Convite codigo={rota.codigo} aoConcluir={recarregar} />
-  if (sessao.fase === 'carregando') return <main className="auth" aria-busy="true"><p className="lide">Carregando…</p></main>
+  if (sessao.fase === 'carregando') return <main className="auth" aria-busy="true"><Esqueleto n={1} /></main>
   if (sessao.fase === 'anonimo') return <Login aoEntrar={recarregar} />
   const sair = () => api.sair().finally(() => { location.hash = '#/'; recarregar() })
   let grupo = '__'
-  if (rota.pagina === 'editor') return <EditorPagina id={rota.id} />
+  if (rota.pagina === 'editor') return (
+    <main className="editor-palco"><EditorPagina key={rota.id} id={rota.id} lembrar={lembrar} /></main>
+  )
   return (
     <div className="app" data-frente={frenteDa(rota)}>
       <a className="pular" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus() }}>Pular para o conteúdo</a>
@@ -97,11 +104,11 @@ export function App() {
           <button className="botao pequeno" aria-label="Sair" title="Sair" onClick={sair}><Icone nome="sair" /><span>Sair</span></button>
         </div>
       </Lateral>
-      <main id="conteudo" tabIndex={-1}>
+      <main key={rota.pagina === 'projeto' ? rota.id : rota.pagina} id="conteudo" tabIndex={-1}>
         {rota.pagina === 'inicio' && <Inicio />}
         {rota.pagina === 'estudio' && <Contratada u={sessao.usuario} f="VIDEO3D"><Estudio /></Contratada>}
         {rota.pagina === 'novo' && <Contratada u={sessao.usuario} f="VIDEO3D"><NovoVideo /></Contratada>}
-        {rota.pagina === 'projeto' && <Projeto id={rota.id} />}
+        {rota.pagina === 'projeto' && <Projeto id={rota.id} anterior={ultimo?.id === rota.id ? ultimo : undefined} lembrar={lembrar} />}
         {rota.pagina === 'link' && <Contratada u={sessao.usuario} f="LINK"><Link /></Contratada>}
         {rota.pagina === 'radar' && <Contratada u={sessao.usuario} f="RADAR"><Radar /></Contratada>}
         {rota.pagina === 'presets' && <Presets />}

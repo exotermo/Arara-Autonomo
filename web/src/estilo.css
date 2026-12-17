@@ -6,6 +6,8 @@
 
 /* 1 · tokens */
 :root {
+  --mov-rapido: 140ms; --mov-base: 240ms; --mov-entrada: 320ms;
+  --curva: cubic-bezier(.2,.8,.2,1); --passo: calc(var(--mov-entrada) / 8);
   --fundo: #f6f4ef; --cartao: #fff; --tinta: #19162d; --suave: #5f5b70; --linha: #e6e2d8; --linha-forte: #cfc9ba;
   --verde: #12805c; --verde-claro: #e0f4eb; --amarelo: #9a5b00; --amarelo-claro: #fdf0d3;
   --vermelho: #b3261e; --vermelho-claro: #fbe4e1; --azul: #3b4fd8; --azul-claro: #e8ebfd;
@@ -470,4 +472,79 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 .acoes { display: flex; gap: .4rem; flex-wrap: wrap; }
 .codigo { background: #f3f3f8; padding: .6rem; border-radius: 6px; overflow-x: auto; font-size: .8rem; }
 
-.editar-video{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px 20px;margin:0 0 16px}.editar-video h2{margin:0 0 4px;font-size:18px}.editar-video p{margin:0;color:var(--suave)}
+.cartao.editar-video{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px 20px;margin:0 0 16px}.editar-video h2{margin:0 0 4px;font-size:18px}.editar-video p{margin:0;color:var(--suave)}
+
+/* Navegação. A raiz só pinta o fundo, sem misturar as duas laterais. */
+.editor-palco { position: fixed; inset: 0; overflow: auto; max-width: none; margin: 0; padding: 0; }
+#conteudo { view-transition-name: pagina; }
+.lateral { view-transition-name: lateral; }
+:root:is([data-nav=abrir], [data-nav=voltar]) :is(.editar-video, .editor-palco) {
+  view-transition-name: editor-palco;
+}
+::view-transition-group(root), ::view-transition-group(lateral),
+::view-transition-new(root), ::view-transition-new(lateral) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root), ::view-transition-old(lateral) { display: none; }
+::view-transition-group(pagina) { animation: none; }
+::view-transition-old(pagina) {
+  animation: pagina-sai calc(var(--mov-rapido) + var(--passo)) var(--curva) both;
+}
+::view-transition-new(pagina) {
+  animation: pagina-entra calc(var(--mov-entrada) - var(--passo) * 1.5) var(--curva) both;
+}
+:root[data-nav=voltar] { --deslocamento: -6px; }
+/* A imagem do cartão preserva a proporção mesmo quando o grupo ocupa a tela. */
+:root[data-nav=abrir]::view-transition-old(editor-palco),
+:root[data-nav=voltar]::view-transition-new(editor-palco) {
+  object-fit: contain;
+  background: var(--cartao);
+}
+::view-transition-group(editor-palco) {
+  animation-duration: var(--mov-entrada);
+  animation-timing-function: var(--curva);
+  overflow: clip;
+  z-index: 2;
+}
+::view-transition-old(editor-palco), ::view-transition-new(editor-palco) {
+  height: 100%; object-fit: cover; animation-timing-function: var(--curva);
+}
+@keyframes pagina-sai {
+  from { opacity: 1; filter: blur(0); transform: scale(1); }
+  to { opacity: 0; filter: blur(8px); transform: scale(.985); }
+}
+@keyframes pagina-entra {
+  from { opacity: 0; filter: blur(8px); transform: translateY(var(--deslocamento, 6px)); }
+  to { opacity: 1; filter: blur(0); transform: translateY(0); }
+}
+@keyframes surgir { from { opacity: 0; } }
+@keyframes revelar { from { opacity: 0; translate: 0 4px; } }
+@media (prefers-reduced-motion: no-preference) {
+  #conteudo :is(.cartao, .cartao-frente, .lista-producao, ul):not(.esqueleto) {
+    animation: revelar var(--mov-base) var(--curva) backwards;
+  }
+  .sem-transicao :is(#conteudo, .editor-palco) { animation: surgir var(--mov-rapido) var(--curva); }
+  .editar-video .botao {
+    position: relative; overflow: hidden;
+    transition: transform var(--mov-rapido) var(--curva), box-shadow var(--mov-base) var(--curva);
+  }
+  .editar-video .botao::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(110deg, transparent 25%, #ffffff30, transparent 75%);
+    transform: translateX(-100%);
+  }
+  .editar-video .botao span { transition: translate var(--mov-rapido) var(--curva); }
+  .editar-video .botao:hover { transform: translateY(-2px); box-shadow: var(--sombra-alta); }
+  .editar-video .botao:hover::after { transform: translateX(100%); transition: transform var(--mov-entrada) var(--curva); }
+  .editar-video .botao:hover span { translate: 2px; }
+  .editar-video .botao:active { transform: scale(.98); }
+}
+:is(button, a):focus-visible { outline: 2px solid var(--destaque, var(--marca)); outline-offset: 2px; }
+.lottie { display: inline-block; width: 30px; height: 30px; pointer-events: none; }
+.lottie svg [stroke] { stroke: currentColor; }
+
+:is(#conteudo, .ed-pagina) :is(.cartao, .cartao-frente, .lista-producao, ul,
+  .ed-topbar, .ed-workspace, .ed-inspector, .ed-tools, .ed-timeline):focus-within {
+  opacity: 1 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .botao:active:not(:disabled), a.cartao:hover, .cartao-frente:hover { transform: none; }
+}

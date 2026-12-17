@@ -1,3 +1,4 @@
+import { Esqueleto } from '../componentes/Basicos'
 import { useEffect, useState } from 'react'
 import { api, type DemoNicho, type DemoProduto, type DemoVideo } from '../api'
 
@@ -29,7 +30,7 @@ export function Demo() {
 
       <section className="bloco" aria-labelledby="demo-videos">
         <h2 id="demo-videos">1. O vídeo 3D</h2>
-        {videos === null && <p className="nota">Carregando…</p>}
+        {videos === null && <Esqueleto n={1} />}
         {videos?.length === 0 && <p className="nota">Os vídeos de exemplo entram aqui em breve. Enquanto isso, peça a prévia do seu produto abaixo.</p>}
         <div className="demo-videos">
           {(videos ?? []).map((v) => (

@@ -1,16 +1,19 @@
-import { api } from '../api'
+import { useEffect } from 'react'
+import { CarregandoEditor } from './CarregandoEditor'
+import { api, type DetalheProjeto } from '../api'
 import { useSondagem } from '../rota'
 import { Editor } from './Editor'
 
 /** Página do editor em tela cheia (#/projeto/<id>/editor): sem menu lateral, só o editor. */
-export function EditorPagina({ id }: { id: string }) {
+export function EditorPagina({ id, lembrar }: { id: string; lembrar: (p: DetalheProjeto) => void }) {
   const { dados: p, erro } = useSondagem(() => api.projeto(id), 5000, [id])
+  useEffect(() => { if (p) lembrar(p) }, [p, lembrar])
   const voltar = <a className="ed-voltar" href={`#/projeto/${id}`}>← Voltar ao projeto</a>
   if (!p) {
     return (
       <div className="ed ed-pagina ed-central">
         {voltar}
-        {erro ? <p className="ed-erro" role="alert">{erro}</p> : <p className="ed-vazio" role="status">Abrindo o editor…</p>}
+        {erro ? <p className="ed-erro" role="alert">{erro}</p> : <CarregandoEditor />}
       </div>
     )
   }
