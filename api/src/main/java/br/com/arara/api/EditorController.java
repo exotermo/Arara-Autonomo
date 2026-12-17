@@ -65,7 +65,83 @@ class EditorController {
             SELECT id, edl_hash AS hash, state, attempts, error, bytes, (preview IS NOT NULL) AS "temVideo", updated_at AS "atualizadoEm"
             FROM edit_job WHERE package_id=? ORDER BY updated_at DESC LIMIT 5""", pid);
         out.put("jobs", j);
+        out.put("marcadores", db.queryForList("""
+            SELECT id, t_ms AS "tMs", texto, camada, estado, rodada FROM edit_marker WHERE package_id=? ORDER BY t_ms, created_at LIMIT 200""", pid));
+        out.put("rodadasUsadas", db.queryForObject("SELECT count(*) FROM edit_correcao WHERE package_id=?", Integer.class, pid));
+        out.put("rodadasMax", MAX_RODADAS);
         return out;
+    }
+
+    static final int MAX_RODADAS = 2;
+    static final int MAX_MARCADORES = 100;
+    record Marcador(@jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(3600000) int tMs,
+                    @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 300) String texto,
+                    @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(3) int camada) {}
+
+    /** Marca um ponto da timeline. Camada 1: ajuste de edição; camada 3: pedido de correção no 3D (a camada 2 ainda não existe). */
+    @PostMapping("/dashboard/projects/{id}/edicao/marcadores") @Transactional
+    Map<String, Object> marcar(@PathVariable UUID id, @jakarta.validation.Valid @RequestBody Marcador m, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        acesso.exigirProjeto(who, id);
+        if (m.camada() == 2) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A camada 2 (correção de cena por parâmetros) ainda não existe");
+        var k = pacote(id);
+        UUID pid = (UUID) k.get("id");
+        if (db.queryForObject("SELECT count(*) FROM edit_marker WHERE package_id=?", Integer.class, pid) >= MAX_MARCADORES)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No máximo " + MAX_MARCADORES + " marcadores por vídeo");
+        if (m.tMs() > ((Number) k.get("duracao")).doubleValue() * 1000 + 500) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Marcador depois do fim do vídeo");
+        UUID novo = UUID.randomUUID();
+        db.update("INSERT INTO edit_marker(id,package_id,t_ms,texto,camada,created_by) VALUES(?,?,?,?,?,?)", novo, pid, m.tMs(), m.texto().strip(), m.camada(), who.userId());
+        return Map.of("id", novo);
+    }
+
+    record Estado(@jakarta.validation.constraints.Pattern(regexp = "ABERTO|APLICADO|IGNORADO") String estado) {}
+
+    @PutMapping("/dashboard/projects/{id}/edicao/marcadores/{marcador}")
+    Map<String, Object> estadoMarcador(@PathVariable UUID id, @PathVariable UUID marcador, @jakarta.validation.Valid @RequestBody Estado e, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        acesso.exigirProjeto(who, id);
+        int n = db.update("""
+            UPDATE edit_marker SET estado=? WHERE id=? AND estado<>'ENVIADO'
+              AND package_id IN (SELECT k.id FROM production_package k WHERE k.project_id=?)""", e.estado(), marcador, id);
+        if (n == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return Map.of("id", marcador, "estado", e.estado());
+    }
+
+    @DeleteMapping("/dashboard/projects/{id}/edicao/marcadores/{marcador}")
+    Map<String, Object> apagarMarcador(@PathVariable UUID id, @PathVariable UUID marcador, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        acesso.exigirProjeto(who, id);
+        int n = db.update("DELETE FROM edit_marker WHERE id=? AND estado<>'ENVIADO' AND package_id IN (SELECT k.id FROM production_package k WHERE k.project_id=?)", marcador, id);
+        if (n == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return Map.of("id", marcador);
+    }
+
+    /**
+     * Junta os marcadores abertos de camada 3 numa rodada de correção do 3D (máximo 2 por vídeo). Corrigir a cena usa IA e
+     * um novo render, então nada roda sozinho: o pedido fica registrado e o operador é avisado no WhatsApp com o texto.
+     */
+    @PostMapping("/dashboard/projects/{id}/edicao/correcoes") @Transactional
+    Map<String, Object> pedirCorrecoes(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        acesso.exigirProjeto(who, id);
+        var k = pacote(id);
+        UUID pid = (UUID) k.get("id");
+        db.queryForList("SELECT id FROM production_package WHERE id=? FOR UPDATE", pid);
+        int usadas = db.queryForObject("SELECT count(*) FROM edit_correcao WHERE package_id=?", Integer.class, pid);
+        if (usadas >= MAX_RODADAS) throw new ResponseStatusException(HttpStatus.CONFLICT, "As " + MAX_RODADAS + " rodadas de correção deste vídeo já foram usadas");
+        var abertos = db.queryForList("SELECT id, t_ms, texto FROM edit_marker WHERE package_id=? AND camada=3 AND estado='ABERTO' ORDER BY t_ms", pid);
+        if (abertos.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Nenhum marcador de correção no 3D está aberto");
+        int rodada = usadas + 1;
+        var pedidos = new ArrayList<Map<String, Object>>();
+        var linhas = new StringBuilder();
+        for (var a : abertos) {
+            int ms = ((Number) a.get("t_ms")).intValue();
+            pedidos.add(Map.of("tMs", ms, "texto", a.get("texto")));
+            linhas.append(String.format("\n• %d:%02d  %s", ms / 60000, ms / 1000 % 60, a.get("texto")));
+        }
+        UUID cid = UUID.randomUUID();
+        db.update("INSERT INTO edit_correcao(id,package_id,rodada,pedidos,created_by) VALUES(?,?,?,?::jsonb,?)", cid, pid, rodada, json.writeValueAsString(pedidos), who.userId());
+        db.update("UPDATE edit_marker SET estado='ENVIADO', rodada=? WHERE package_id=? AND camada=3 AND estado='ABERTO'", rodada, pid);
+        var proj = db.queryForObject("SELECT COALESCE(package #>> '{roteiro,titulo}','vídeo') FROM production_package WHERE id=?", String.class, pid);
+        ProductionController.alert(db, "correcao3d:" + cid, id, "🎬 Arara: pedido de correção no 3D (rodada " + rodada + "/" + MAX_RODADAS + ") do vídeo \"" + proj + "\":" + linhas);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'EDIT_CORRECTION_REQUESTED')", id);
+        return Map.of("rodada", rodada, "pedidos", pedidos.size(), "restantes", MAX_RODADAS - rodada);
     }
 
     /** Guarda o rascunho (sem exportar). O corpo é a EDL; recusada com a lista de problemas se inválida. */

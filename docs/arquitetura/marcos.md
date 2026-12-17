@@ -321,3 +321,10 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - **Pacote retenção** (um clique, sem IA): texto de gancho, flash e impacto na abertura, pulsos de zoom com whoosh a cada ~6 s e a primeira música do acervo, se houver.
 - **Música:** só as faixas do acervo curado (`producao-audiovisual/acervo/musica`); sem faixas, o botão explica como adicionar.
 - Testes: `editor.test.ts` (mapa de tempo igual ao do servidor, estado visual, limites, histórico). Verificação visual com o usuário (sem navegador automatizado nesta máquina).
+
+## Marco 095 — marcadores na timeline e rodadas de correção no 3D (editor de vídeo, parte 3)
+
+- **Marcadores** (V31 `edit_marker`): o usuário pausa no ponto, escreve o que mudar e escolhe a camada. **Camada 1** (ajuste de edição, grátis): fica de lembrete na timeline (bandeira azul) e vira "feito" quando aplicado com os itens do editor. **Camada 3** (correção no 3D, usa IA): bandeira vermelha. Até 100 marcadores por vídeo; ponto depois do fim do vídeo é recusado.
+- **Rodadas de correção** (`edit_correcao`, máximo 2 por vídeo, em linha com "até 2 rodadas de ajuste" da oferta): "Pedir correção no 3D" junta **todos** os marcadores abertos de camada 3 numa rodada só, mostra o custo antes (≈ US$ 3–4 e ~20 min de render) e pede confirmação. Os marcadores viram `ENVIADO` (não se apagam mais) e o operador recebe o pedido no WhatsApp com o instante e o texto de cada um.
+- **O que NÃO foi ligado, de propósito:** a rodada não dispara sozinha o gateway de cena. Reabrir a cena de um vídeo já produzido mexe no pacote aprovado e gasta IA e 17 min de GPU; fica registrada e o operador decide e executa. A **camada 2** (correção de cena por parâmetros, re-render só do trecho) não existe ainda: `render.py` aceita `--start/--end`, mas as cenas escritas pelo Claude não expõem parâmetros por trecho, e a API recusa marcador de camada 2.
+- Teste: `editor_lifecycle.py` cobre isolamento, validações, rodada 1 e 2 e recusa da 3ª.

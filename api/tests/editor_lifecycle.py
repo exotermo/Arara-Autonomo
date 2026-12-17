@@ -115,7 +115,33 @@ def cenario():
     http(f'/api/v1/dashboard/projects/{p2}/edicao', EDL, cookie=dono, method='PUT')
     st, r, _ = http(f'/api/v1/dashboard/projects/{p2}/edicao/exportar', {}, cookie=dono); assert st == 409
     p3, _ = projeto(dono, produzido=False); assert http(f'/api/v1/dashboard/projects/{p3}/edicao', cookie=dono)[0] == 409
-    print('OK: editor (EDL validada, rascunho, exportar idempotente, fila do worker, reserva vencida, catálogo e isolamento)')
+    # marcadores: camada 1 e 3; camada 2 recusada; fora do vídeo e texto vazio recusados; isolamento
+    mk = base + '/marcadores'
+    assert http(mk, {'tMs': 3000, 'texto': 'cortar aqui', 'camada': 1}, cookie=outro)[0] == 404
+    assert http(mk, {'tMs': 3000, 'texto': 'x', 'camada': 2}, cookie=dono)[0] == 400
+    assert http(mk, {'tMs': 99999, 'texto': 'x', 'camada': 3}, cookie=dono)[0] == 400
+    assert http(mk, {'tMs': 1000, 'texto': '  ', 'camada': 3}, cookie=dono)[0] == 400
+    assert http(mk, {'tMs': 1000, 'texto': 'x', 'camada': 9}, cookie=dono)[0] == 400
+    st, m1, _ = http(mk, {'tMs': 3200, 'texto': 'o personagem devia reagir mais', 'camada': 3}, cookie=dono); assert st == 200, (st, m1)
+    st, m2, _ = http(mk, {'tMs': 9000, 'texto': 'cortar essa pausa', 'camada': 1}, cookie=dono); assert st == 200
+    st, ed, _ = http(base, cookie=dono); assert [x['tMs'] for x in ed['marcadores']] == [3200, 9000] and ed['rodadasUsadas'] == 0 and ed['rodadasMax'] == 2
+    assert http(f"{mk}/{m2['id']}", {'estado': 'APLICADO'}, cookie=outro, method='PUT')[0] == 404
+    assert http(f"{mk}/{m2['id']}", {'estado': 'APLICADO'}, cookie=dono, method='PUT')[0] == 200
+    assert http(f"{mk}/{m2['id']}", {'estado': 'ENVIADO'}, cookie=dono, method='PUT')[0] == 400
+    # sem marcador de 3D aberto não há rodada; com, a rodada junta tudo, avisa o operador e trava os marcadores
+    cor = base + '/correcoes'
+    assert http(cor, {}, cookie=outro)[0] == 404
+    n_alertas = int(sql("select count(*) from job where kind='NOTIFY_ALERT'"))
+    st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and r['rodada'] == 1 and r['pedidos'] == 1 and r['restantes'] == 1, (st, r)
+    assert int(sql("select count(*) from job where kind='NOTIFY_ALERT'")) == n_alertas + 1
+    assert 'reagir mais' in sql("select payload->>'text' from job where dedupe_key like 'correcao3d:%'")
+    assert http(cor, {}, cookie=dono)[0] == 409
+    assert http(f"{mk}/{m1['id']}", cookie=dono, method='DELETE')[0] == 404
+    http(mk, {'tMs': 5000, 'texto': 'trocar o produto de lado', 'camada': 3}, cookie=dono)
+    assert http(cor, {}, cookie=dono)[0] == 200
+    http(mk, {'tMs': 6000, 'texto': 'mais uma', 'camada': 3}, cookie=dono)
+    assert http(cor, {}, cookie=dono)[0] == 409, 'só 2 rodadas por vídeo'
+    print('OK: editor (EDL validada, rascunho, exportar idempotente, fila do worker, reserva vencida, catálogo, marcadores e rodadas de correção no 3D)')
 
 
 R.cenario = cenario

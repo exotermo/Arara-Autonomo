@@ -52,7 +52,8 @@ export interface Brief {
 }
 
 export interface JobEdicao { id: string; hash: string; state: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED'; attempts: number; error: string | null; bytes: number | null; temVideo: boolean; atualizadoEm: string }
-export interface EdicaoEstado { packageId: string; duracao: number; temPlaca: boolean; edl: { versao: 1; itens: import('./editor').Item[] }; hash: string | null; jobs: JobEdicao[] }
+export interface Marcador { id: string; tMs: number; texto: string; camada: 1 | 3; estado: 'ABERTO' | 'APLICADO' | 'IGNORADO' | 'ENVIADO'; rodada: number | null }
+export interface EdicaoEstado { packageId: string; marcadores: Marcador[]; rodadasUsadas: number; rodadasMax: number; duracao: number; temPlaca: boolean; edl: { versao: 1; itens: import('./editor').Item[] }; hash: string | null; jobs: JobEdicao[] }
 export interface CatalogoEditor { musicas: { id: string; nome: string; bpm?: number; duracao_s?: number; licenca: string }[]; efeitos: { id: string }[] }
 
 export interface DetalheProjeto extends ResumoProjeto {
@@ -177,6 +178,10 @@ export const api = {
   edicao: (id: string) => pedir<EdicaoEstado>(`/api/v1/dashboard/projects/${id}/edicao`),
   salvarEdicao: (id: string, edl: unknown) => pedir<{ hash: string }>(`/api/v1/dashboard/projects/${id}/edicao`, edl, 'PUT'),
   exportarEdicao: (id: string) => pedir<{ jobId: string; state: string; reaproveitado: boolean }>(`/api/v1/dashboard/projects/${id}/edicao/exportar`, {}),
+  marcar: (id: string, tMs: number, texto: string, camada: 1 | 3) => pedir<{ id: string }>(`/api/v1/dashboard/projects/${id}/edicao/marcadores`, { tMs, texto, camada }),
+  estadoMarcador: (id: string, m: string, estado: 'ABERTO' | 'APLICADO' | 'IGNORADO') => pedir<{ id: string }>(`/api/v1/dashboard/projects/${id}/edicao/marcadores/${m}`, { estado }, 'PUT'),
+  apagarMarcador: (id: string, m: string) => pedir<{ id: string }>(`/api/v1/dashboard/projects/${id}/edicao/marcadores/${m}`, undefined, 'DELETE'),
+  pedirCorrecoes: (id: string) => pedir<{ rodada: number; pedidos: number; restantes: number }>(`/api/v1/dashboard/projects/${id}/edicao/correcoes`, {}),
   videoEditado: (id: string, job: string) => `/api/v1/dashboard/projects/${id}/edicao/video?job=${job}`,
   musicas: () => pedir<{ catalogo: CatalogoEditor }>('/api/v1/dashboard/musicas').then((d) => d.catalogo),
   previa: (pacote: string) => `/api/v1/dashboard/packages/${pacote}/preview`,

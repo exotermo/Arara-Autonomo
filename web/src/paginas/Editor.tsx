@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, type CatalogoEditor, type EdicaoEstado } from '../api'
+import { api, type CatalogoEditor, type EdicaoEstado, type Marcador } from '../api'
 import {
   aparar, duracaoEditada, EFEITOS, estadoNoTempo, FAIXA, fmt, Historico, inicioFim, mover, novoItem, pacoteRetencao,
   ROTULO, TEM_INTERVALO, type Item, type TipoItem,
@@ -25,13 +25,17 @@ export function Editor({ projetoId, previaUrl }: { projetoId: string; previaUrl:
   const [sel, setSel] = useState<string | null>(null)
   const [t, setT] = useState(0)
   const [salvo, setSalvo] = useState(true)
+  const [marcadores, setMarcadores] = useState<Marcador[]>([])
+  const [rodadas, setRodadas] = useState({ usadas: 0, max: 2 })
+  const [nota, setNota] = useState('')
+  const [camada, setCamada] = useState<1 | 3>(1)
   const [exportando, setExportando] = useState<string | null>(null)
   const video = useRef<HTMLVideoElement>(null)
   const arrasto = useRef<Arrasto | null>(null)
 
   useEffect(() => {
     Promise.all([api.edicao(projetoId), api.musicas().catch(() => ({ musicas: [], efeitos: [] }) as CatalogoEditor)])
-      .then(([e, c]) => { setEstado(e); setCatalogo(c); hist.current = new Historico(e.edl.itens); setItens(e.edl.itens) })
+      .then(([e, c]) => { setEstado(e); setCatalogo(c); hist.current = new Historico(e.edl.itens); setItens(e.edl.itens); setMarcadores(e.marcadores); setRodadas({ usadas: e.rodadasUsadas, max: e.rodadasMax }) })
       .catch((e: Error) => setErro(e.message))
   }, [projetoId])
 
@@ -96,6 +100,18 @@ export function Editor({ projetoId, previaUrl }: { projetoId: string; previaUrl:
     aplicar([...itens, novo]); setSel(novo.id)
   }
   const atualizar = (id: string, mudanca: Partial<Item>) => aplicar(itens.map((i) => (i.id === id ? { ...i, ...mudanca } : i)))
+
+  const recarregarMarcadores = () => api.edicao(projetoId).then((e) => { setMarcadores(e.marcadores); setRodadas({ usadas: e.rodadasUsadas, max: e.rodadasMax }) }).catch((e: Error) => setErro(e.message))
+  const marcar = async () => {
+    if (!nota.trim()) return
+    try { await api.marcar(projetoId, Math.round(t * 1000), nota.trim(), camada); setNota(''); await recarregarMarcadores() } catch (e) { setErro((e as Error).message) }
+  }
+  const abertos3 = marcadores.filter((m) => m.camada === 3 && m.estado === 'ABERTO').length
+  const pedir3d = async () => {
+    if (!confirm(`Enviar ${abertos3} pedido(s) de correção do 3D? Corrigir a cena usa IA (cerca de US$ 3–4) e um novo render de ~20 min, e vale como a rodada ${rodadas.usadas + 1} de ${rodadas.max}. Nada roda sozinho: o operador recebe o pedido no WhatsApp.`)) return
+    try { const r = await api.pedirCorrecoes(projetoId); setMsg(`Rodada ${r.rodada} enviada (${r.pedidos} pedido(s)). Restam ${r.restantes}.`); await recarregarMarcadores() } catch (e) { setErro((e as Error).message) }
+  }
+  const irPara = (ms: number) => { if (video.current) video.current.currentTime = ms / 1000; setT(ms / 1000) }
 
   const exportar = async () => {
     setErro(null); setMsg(null)
@@ -186,6 +202,8 @@ export function Editor({ projetoId, previaUrl }: { projetoId: string; previaUrl:
           <div className="editor-linha" onClick={procurar} role="presentation">
             <div className="regua" style={{ width: larg }}>
               {Array.from({ length: Math.floor(dur) + 1 }, (_, s) => <span key={s} className="marca" style={{ left: s * PX_POR_S }}>{s % 5 === 0 ? s : ''}</span>)}
+              {marcadores.map((m) => <span key={m.id} className={`bandeira c${m.camada} ${m.estado.toLowerCase()}`} title={m.texto} style={{ left: (m.tMs / 1000) * PX_POR_S }}
+                onClick={(e) => { e.stopPropagation(); irPara(m.tMs) }}>⚑</span>)}
               <div className="cabeca" style={{ left: t * PX_POR_S }} />
             </div>
             {FAIXAS.map((f) => (
@@ -206,6 +224,34 @@ export function Editor({ projetoId, previaUrl }: { projetoId: string; previaUrl:
                 })}
               </div>
             ))}
+          </div>
+
+          <div className="marcadores">
+            <h3>Marcadores</h3>
+            <div className="marcar-linha">
+              <select value={camada} onChange={(e) => setCamada(Number(e.target.value) as 1 | 3)}>
+                <option value={1}>Ajuste de edição (grátis)</option><option value={3}>Correção no 3D (usa IA)</option>
+              </select>
+              <input type="text" maxLength={300} placeholder={`O que mudar em ${fmt(t)}?`} value={nota} onChange={(e) => setNota(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void marcar() }} />
+              <button className="botao" onClick={marcar} disabled={!nota.trim()}>Marcar aqui</button>
+            </div>
+            <ul className="lista-marcadores">
+              {marcadores.length === 0 && <li className="nota">Nenhum marcador. Pause no ponto e escreva o que quer mudar.</li>}
+              {marcadores.map((m) => (
+                <li key={m.id} className={`${m.estado.toLowerCase()}`}>
+                  <button className="link" onClick={() => irPara(m.tMs)}>{fmt(m.tMs / 1000)}</button>
+                  <span className="rotulo-camada">{m.camada === 1 ? 'edição' : '3D'}</span>
+                  <span className="txt">{m.texto}</span>
+                  <span className="estado">{m.estado === 'ENVIADO' ? `enviado (rodada ${m.rodada})` : m.estado.toLowerCase()}</span>
+                  {m.estado !== 'ENVIADO' && (<>
+                    {m.camada === 1 && m.estado === 'ABERTO' && <button className="link" onClick={() => api.estadoMarcador(projetoId, m.id, 'APLICADO').then(recarregarMarcadores)}>feito</button>}
+                    <button className="link" onClick={() => api.apagarMarcador(projetoId, m.id).then(recarregarMarcadores)}>apagar</button>
+                  </>)}
+                </li>
+              ))}
+            </ul>
+            {abertos3 > 0 && <button className="botao" onClick={pedir3d} disabled={rodadas.usadas >= rodadas.max}>
+              {rodadas.usadas >= rodadas.max ? 'Rodadas de correção esgotadas' : `Pedir correção no 3D (${abertos3}) · rodada ${rodadas.usadas + 1}/${rodadas.max}`}</button>}
           </div>
 
           {selecionado ? <Inspetor item={selecionado} dur={dur} catalogo={catalogo} aoMudar={(m) => atualizar(selecionado.id, m)}
