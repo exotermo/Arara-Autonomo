@@ -43,6 +43,7 @@ function PainelItens({ ed, categoria, t }: { ed: Ed; categoria: Categoria; t: nu
           <select id="ed-tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as TipoItem); setRascunho({}) }}>
             {cat.tipos.map((x) => <option key={x} value={x}>{ROTULO[x]}</option>)}
           </select>
+      {musicas.find((m) => m.id === faixa)?.licenca.startsWith('AVISO') && <p className="ed-aviso" role="alert">⚠ Esta faixa tem direitos autorais de terceiros. Se o vídeo for publicado, a plataforma pode bloquear, remover ou tirar a monetização. O risco é seu.</p>}
           <Campos item={rascunho} tipo={tipo} dur={ed.dur} catalogo={ed.catalogo} semTempo aoMudar={(m) => setRascunho((r) => ({ ...r, ...m }))} />
           <button className="ed-primary ed-full" onClick={() => { ed.adicionar(tipo, t, rascunho); setRascunho({}) }}>＋ Adicionar em {tempo(t)}</button>
           <div className="ed-tip">O clipe nasce no ponto atual. Depois você ajusta início e fim na linha do tempo.</div>

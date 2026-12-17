@@ -1,5 +1,5 @@
 {
- "_ajuda": "Coloque aqui as faixas (mp3/wav/ogg), em qualquer subpasta de acervo/musica, e registre cada uma em 'faixas'. Só entram no editor as faixas com 'licenca' preenchida e o arquivo presente. Os arquivos de áudio não vão para o Git. Faixas com 'licenca' vazia estão cadastradas mas bloqueadas: preencha o campo só depois de confirmar o direito de uso da gravação.",
+ "_ajuda": "Coloque aqui as faixas (mp3/wav/ogg), em qualquer subpasta de acervo/musica, e registre cada uma em 'faixas'. Só entram no editor as faixas com 'licenca' preenchida e o arquivo presente. Os arquivos de áudio não vão para o Git. Faixas com 'licenca' vazia ficam bloqueadas. Licenças que começam com AVISO foram liberadas pelo operador sem direito de uso confirmado.",
  "faixas": [
   {
    "id": "11-the-nutcracker-ballet-suite-op-71a-viii-waltz-of-the-",
@@ -16,9 +16,8 @@
    "arquivo": "musicas_mp3/1905 Regina Music Box： Classical Overture.mp3",
    "bpm": null,
    "duracao_s": 63.9,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "5-pieces-op-75-the-trees-no-5-granen-the-spruce",
@@ -35,9 +34,8 @@
    "arquivo": "musicas_mp3/A Spy in Versailles.mp3",
    "bpm": null,
    "duracao_s": 23.0,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "also-sprach-zarathustra-op-30-strauss",
@@ -54,9 +52,8 @@
    "arquivo": "musicas_mp3/André Rieu - O Fortuna (Carmina Burana - Carl Orff).mp3",
    "bpm": null,
    "duracao_s": 218.5,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "astor-piazzolla-oblivion",
@@ -64,9 +61,8 @@
    "arquivo": "musicas_mp3/Astor Piazzolla - Oblivion.mp3",
    "bpm": null,
    "duracao_s": 215.6,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "bbc-prom-13-verdi-requiem-dies-irae-e-tuba-mirum",
@@ -74,9 +70,8 @@
    "arquivo": "musicas_mp3/BBC Prom 13 - Verdi Requiem - Dies Irae e Tuba Mirum.mp3",
    "bpm": null,
    "duracao_s": 300.0,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "beethoven-fur-elise-piano-version",
@@ -129,9 +124,8 @@
    "arquivo": "musicas_mp3/Chopin - Fantaisie Impromptu, Op. 66 (Rubinstein).mp3",
    "bpm": null,
    "duracao_s": 307.6,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "chopin-nocturne-op-9-no-2",
@@ -265,9 +259,8 @@
    "arquivo": "musicas_mp3/Howl's Moving Castle [OST - Theme Song].mp3",
    "bpm": null,
    "duracao_s": 309.3,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "johann-sebastian-bach-prelude-in-c-major",
@@ -293,9 +286,8 @@
    "arquivo": "musicas_mp3/La petite fille de la mer (Remastered).mp3",
    "bpm": null,
    "duracao_s": 354.9,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "ludwig-van-beethoven-s-5th-symphony-in-c-minor-full",
@@ -330,9 +322,8 @@
    "arquivo": "musicas_mp3/Married Life.mp3",
    "bpm": null,
    "duracao_s": 250.6,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "merry-go-round-of-life-howl-s-moving-castle-joe-hisaishi",
@@ -340,9 +331,8 @@
    "arquivo": "musicas_mp3/Merry Go Round of Life - Howl's Moving Castle (Joe Hisaishi).mp3",
    "bpm": null,
    "duracao_s": 312.8,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "mischa-maisky-plays-bach-cello-suite-no-1-in-g-full",
@@ -350,9 +340,8 @@
    "arquivo": "musicas_mp3/Mischa Maisky plays Bach Cello Suite No.1 in G (full).mp3",
    "bpm": null,
    "duracao_s": 1167.8,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "mozart-lacrimosa",
@@ -405,9 +394,8 @@
    "arquivo": "musicas_mp3/Pokemon Black & White Music： Unwavering Emotions.mp3",
    "bpm": null,
    "duracao_s": 106.9,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "pollini-plays-chopin-etude-op-25-no-11-winter-wind",
@@ -415,9 +403,8 @@
    "arquivo": "musicas_mp3/Pollini plays Chopin Etude Op.25 No.11 'Winter Wind'.mp3",
    "bpm": null,
    "duracao_s": 212.8,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "r-strauss-also-sprach-zarathustra-op-30-i-prelude-sonnen",
@@ -461,9 +448,8 @@
    "arquivo": "musicas_mp3/Rick Astley 'Never Gonna Give You Up' For Orchestra by Walt Ribeiro.mp3",
    "bpm": null,
    "duracao_s": 218.3,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "rimsky-korsakov-flight-of-the-bumblebee",
@@ -570,9 +556,8 @@
    "arquivo": "musicas_mp3/The Price is Right theme song.mp3",
    "bpm": null,
    "duracao_s": 63.8,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Obra protegida por direitos autorais; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "toccata-and-fugue-in-d-minor-best-version-ever",
@@ -598,9 +583,8 @@
    "arquivo": "musicas_mp3/Vivaldi – Concerto in E minor for Bassoon, RV 484 ｜ Klaudia Abramczuk – bassoon.mp3",
    "bpm": null,
    "duracao_s": 727.6,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   },
   {
    "id": "winter-vivaldi-copyright-free",
@@ -617,9 +601,8 @@
    "arquivo": "musicas_mp3/Yo-Yo Ma - Bach： Cello Suite No. 1 in G Major, Prélude (Official Video).mp3",
    "bpm": null,
    "duracao_s": 195.3,
-   "licenca": "",
-   "fonte": "YouTube (playlist do operador)",
-   "obs": "Gravação de intérprete/produtora; sem licença registrada."
+   "licenca": "AVISO: obra ou gravação protegida por direitos autorais, liberada por decisão do operador, que assume o risco (bloqueio, perda de monetização ou remoção por Content ID).",
+   "fonte": "YouTube (playlist do operador)"
   }
  ]
 }
