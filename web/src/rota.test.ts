@@ -3,6 +3,8 @@ import { frenteDa, lerRota, parametros } from './rota'
 
 describe('rotas', () => {
   it('lê as páginas simples e cai no início', () => {
+    expect(lerRota('#/configuracoes')).toEqual({ pagina: 'configuracoes' })
+    expect(frenteDa(lerRota('#/configuracoes'))).toBe('neutra')
     expect(lerRota('#/radar')).toEqual({ pagina: 'radar' })
     expect(lerRota('#/estudio')).toEqual({ pagina: 'estudio' })
     expect(lerRota('')).toEqual({ pagina: 'inicio' })

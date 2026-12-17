@@ -79,12 +79,12 @@ export function App() {
           {NAV.map((n) => {
             const cabeca = n.grupo !== grupo ? (grupo = n.grupo, n.grupo) : null
             const bloqueada = n.contrato && !sessao.usuario.frentes.includes(n.contrato)
-            const nome = bloqueada ? n.rotulo + ' (não contratada)' : n.rotulo
+            const nome = bloqueada ? n.rotulo + ' não contratada' : n.rotulo
             return (
               <div key={n.href} className="nav-item-grupo">
                 {cabeca && <p className="nav-grupo">{cabeca}</p>}
                 <a href={n.href} aria-label={nome} title={nome} data-frente={n.frente} className={n.ativa(rota) ? 'ativo' : ''} aria-current={n.ativa(rota) ? 'page' : undefined}>
-                  <span className="nav-ico"><Icone nome={n.icone} /></span><span className="nav-rotulo">{n.rotulo}</span>
+                  <span className="nav-ico"><Icone nome={n.icone} /></span><span className="nav-rotulo">{n.rotulo}</span>{' '}
                   {bloqueada && <small className="nav-trava">não contratada</small>}
                 </a>
               </div>
@@ -92,8 +92,8 @@ export function App() {
           })}
         </nav>
         <div className="lateral-usuario">
-          <a href="#/conta" className="usuario-chip" aria-label={`Minha conta, ${sessao.usuario.nome}`} title={sessao.usuario.nome}><span className="avatar" aria-hidden="true">{sessao.usuario.nome.slice(0, 1).toUpperCase()}</span>
-            <span><strong>{sessao.usuario.nome}</strong><small>{sessao.usuario.role === 'ADMIN' ? 'Administrador' : 'Usuário'}</small></span></a>
+          <a href="#/conta" className="usuario-chip" aria-label={`${sessao.usuario.nome} ${sessao.usuario.role === 'ADMIN' ? 'Administrador' : 'Usuário'} · Minha conta`} title={sessao.usuario.nome}><span className="avatar" aria-hidden="true" data-inicial={sessao.usuario.nome.slice(0, 1).toUpperCase()} />
+            <span><strong>{sessao.usuario.nome}</strong> <small>{sessao.usuario.role === 'ADMIN' ? 'Administrador' : 'Usuário'}</small></span></a>
           <button className="botao pequeno" aria-label="Sair" title="Sair" onClick={sair}><Icone nome="sair" /><span>Sair</span></button>
         </div>
       </Lateral>

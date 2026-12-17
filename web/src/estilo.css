@@ -40,7 +40,8 @@ section > .nota { margin-top: .8rem; }
 
 /* 3 · estrutura */
 .app { display: grid; grid-template-columns: var(--lateral) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns .2s ease; }
-.app main { min-width: 0; }
+.app main { min-width: 0; max-width: calc(1384px - var(--lateral)); transition: max-width .2s ease; }
+.lateral .avatar::before { content: attr(data-inicial); }
 .lateral { position: sticky; top: 0; height: 100vh; overflow: hidden auto; background: var(--cartao); border-right: 1px solid var(--linha);
   padding: 1rem; display: flex; flex-direction: column; gap: .85rem; min-width: 0; }
 .lateral > * { flex: none; }
@@ -321,7 +322,7 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
   --verde: #86e6bf; --verde-claro: #143d35; --vermelho: #ffb8b2; --vermelho-claro: #502427;
   --amarelo: #ffda8b; --amarelo-claro: #49351a; --azul: #b5c7ff; --azul-claro: #243463;
 }
-[data-tema=escuro] .app :is(.hero, .abas, .selo:not(.cliente,.amarelo), .passos button span, .pular, .codigo) { background: var(--cartao); }
+[data-tema=escuro] .app :is(.hero, .abas, .selo:not(.cliente,.amarelo), .passos button span, .pular, .codigo, .codigos, .segredo, .arquivar, .aprovacao, .aprovacao .estado) { background: var(--cartao); }
 [data-tema=escuro] .app .hero .sobretitulo { color: var(--destaque); }
 [data-tema=escuro] .app :is(input, textarea, select) { color: var(--tinta); background-color: var(--cartao); }
 [data-tema=escuro] .app .botao:not(.primario,.perigo) { color: var(--tinta); }
@@ -351,7 +352,9 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 .config-opcoes label:has(:checked) { border-color: var(--destaque); box-shadow: inset 0 0 0 1px var(--destaque); background: var(--destaque-suave); }
 .config-opcoes input { accent-color: var(--marca); width: 18px; height: 18px; margin: 0; }
 .config-opcoes label:has(:focus-visible) { outline: 3px solid var(--destaque); outline-offset: 2px; }
-.config-opcoes label[data-destaque]::before { content: ''; width: 22px; height: 22px; border-radius: 50%; background: var(--marca); border: 1px solid var(--linha-forte); }
+.config-opcoes label[data-destaque] input { appearance: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--marca); border: 1px solid var(--linha-forte); }
+.config-opcoes label[data-destaque] input:checked::after { content: '✓'; font: bold 16px system-ui; color: white; }
+@media (forced-colors: active) { .config-opcoes label[data-destaque] input { appearance: auto; } }
 .config-previa { display: flex; align-items: center; gap: 1rem; padding: 1rem; border-radius: var(--raio-p); background: var(--destaque-suave); width: 100%; }
 .config-previa span { display: grid; place-items: center; min-width: 40px; height: 40px; border-radius: 50%; color: white; background: var(--marca); }
 .config-previa strong { color: var(--destaque); }
