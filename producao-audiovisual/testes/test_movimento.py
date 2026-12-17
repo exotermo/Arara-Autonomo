@@ -37,7 +37,9 @@ class Detectar(unittest.TestCase):
     def test_episodio_da_bicicleta(self):
         achados = MOV.detectar(BEATS, self.acoes)
         por_beat = {a["beat"]: a.get("acao") or a.get("falta") for a in achados}
-        self.assertEqual(por_beat, {0: "pedalar", 1: "pedalar", 4: "pedalar", 5: "pedalar"})
+        self.assertEqual([(a["beat"], a.get("acao")) for a in achados],
+                         [(0, "pedalar"), (1, "pedalar"), (4, "pedalar"), (5, "pedalar")],
+                         "levantar do selim em cima da bicicleta é pedalar em pé, não locomocao.levantar")
         md = MOV.orientacao(achados, BEATS)
         self.assertIn("veiculos.pedalar", md)
         self.assertIn("V.Bicicleta", md)

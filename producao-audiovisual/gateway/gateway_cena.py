@@ -216,7 +216,8 @@ def escrever_movimento(pacote, pasta, log=print):
     (ou o aviso de que ela não existe). Sem movimento no roteiro, o arquivo antigo some. Devolve os achados."""
     arq = pasta / "movimento.md"
     beats = (pacote.get("roteiro") or {}).get("beats") or []
-    pedidos = [{"acao": p.get("texto", "")} for p in ((pacote.get("correcao") or {}).get("pedidos") or [])]
+    pedidos = [{"acao": p.get("texto", ""), "ancora": f"{int(p.get('tMs') or 0) / 1000:.1f} s", "rotulo": "pedido de correção"}
+               for p in ((pacote.get("correcao") or {}).get("pedidos") or [])]
     achados = MOV.detectar(beats + pedidos)
     texto = MOV.orientacao(achados, beats + pedidos)
     if not texto:

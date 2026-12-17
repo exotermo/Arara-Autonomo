@@ -29,7 +29,8 @@ FALTANTES = {
 }
 NEGACOES = ("nao", "sem", "para de", "parou de", "deixa de", "deixou de", "nunca")
 # Uma ação mais específica cobre a genérica no mesmo beat ("anda de bicicleta" é pedalar, não andar).
-COBRE = {"pedalar": ("andar",)}
+# Em cima da bicicleta, "levanta do selim" é pedalar em pé (em_pe) e "senta" é voltar ao selim: não levantar/sentar.
+COBRE = {"pedalar": ("andar", "levantar", "sentar", "virar")}
 
 DESLOCAMENTO_MIN = 0.5     # m que a raiz precisa percorrer no trecho de um beat que pede deslocamento
 PES_MIN = 0.05             # m de amplitude de um pé (no espaço da raiz): pé que não sai do lugar = perna dura
@@ -98,12 +99,15 @@ def orientacao(achados, beats):
               "pose parada nesses trechos reprova no teste com CORPO_PARADO.", ""]
     for a in achados:
         desc = texto_do_beat(beats[a["beat"]])[:160]
+        rotulo = beats[a["beat"]].get("rotulo")
+        if rotulo:
+            a = {**a, "rotulo": rotulo}
         if a.get("falta"):
-            linhas.append(f"- beat {a['beat'] + 1} (\"{a['ancora']}\": {desc}): pede {a['falta']}, que a biblioteca NÃO tem. "
+            linhas.append(f"- {a.get('rotulo') or 'beat ' + str(a['beat'] + 1)} (\"{a['ancora']}\": {desc}): pede {a['falta']}, que a biblioteca NÃO tem. "
                           "Anime à mão: chaves na raiz (p.raiz location/rotation) para o corpo sair do lugar e nos alvos "
                           "dos pés (p.perna) para as pernas acompanharem. Não resolva com uma pose parada.")
         else:
-            linhas.append(f"- beat {a['beat'] + 1} (\"{a['ancora']}\": {desc}): use {a['modulo']}.{a['acao']} "
+            linhas.append(f"- {a.get('rotulo') or 'beat ' + str(a['beat'] + 1)} (\"{a['ancora']}\": {desc}): use {a['modulo']}.{a['acao']} "
                           f"(move {', '.join(a['partes']) or 'o corpo'}; veja a seção acoes do catálogo).")
     if any(a.get("acao") == "pedalar" for a in achados):
         linhas += ["", "Bicicleta: `bici = V.Bicicleta(objs['<nome da bicicleta>'], p)` (from estudio.animacao import "

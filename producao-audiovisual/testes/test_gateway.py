@@ -117,6 +117,7 @@ class Preparar(unittest.TestCase):
         pk["roteiro"]["beats"] = [{"ancora": "chega", "acao": "Mostra o produto"}]
         pk["correcao"] = {"pedidos": [{"tMs": 700, "texto": "precisa andar de verdade com a bicicleta em volta do parque"}]}
         self.assertEqual([a["acao"] for a in G.escrever_movimento(pk, self.pasta, avisos.append)], ["pedalar"])
+        self.assertIn("- pedido de correção (\"0.7 s\"", (self.pasta / "movimento.md").read_text())
         pk.pop("correcao")
         pk["roteiro"]["beats"] = [{"ancora": "x", "acao": "Sai nadando"}]
         G.escrever_movimento(pk, self.pasta, avisos.append)
