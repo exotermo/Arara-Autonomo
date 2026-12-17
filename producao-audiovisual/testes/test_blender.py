@@ -1,6 +1,7 @@
 """Checagens que precisam do Blender (pula se ele não estiver instalado): corpo como obstáculo da mão,
 produto preso na mão e detecção de interpenetração."""
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -107,3 +108,45 @@ class ReacoesSemAtravessar(unittest.TestCase):
                 raise AssertionError(r.stdout[-2000:] + r.stderr[-2000:])
             res = json.loads(saida.read_text())
         self.assertEqual({k: v for k, v in res.items() if v}, {})
+
+
+@unittest.skipUnless(shutil.which("blender"), "blender não instalado")
+class Pedalar(unittest.TestCase):
+    """Bicicleta no Blender (demo_pedalar.py): pés nos pedais e mãos no guidão em todo quadro montado, a bicicleta e
+    o boneco andam juntos pelo parque, e desce/monta de volta."""
+    @classmethod
+    def setUpClass(cls):
+        env = dict(os.environ)
+        ocio = subprocess.run([str(AQUI.parent / "blender/ocio.sh")], capture_output=True, text=True)
+        if ocio.returncode == 0 and ocio.stdout.strip():
+            env["BLENDER_OCIO"] = ocio.stdout.strip()
+        with tempfile.TemporaryDirectory() as d:
+            saida = Path(d) / "pedalar.json"
+            r = subprocess.run(["blender", "-b", "--factory-startup", "--python", str(AQUI / "demo_pedalar.py"), "--",
+                                "--json", str(saida), "--sem-render"], capture_output=True, text=True, timeout=600, env=env)
+            if not saida.exists():
+                raise AssertionError(r.stdout[-2000:] + r.stderr[-2000:])
+            cls.r = json.loads(saida.read_text())
+
+    def test_pes_nos_pedais_e_maos_no_guidao(self):
+        montado = [m for m in self.r["medidas"] if m["montado"]]
+        self.assertGreater(len(montado), 15)
+        for m in montado:
+            for lado in ("e", "d"):
+                self.assertLess(abs(m["pe_pedal"][lado] - 0.1), 0.02, m)     # tornozelo a 10 cm do pedal (planta do pé)
+                self.assertLess(m["mao_guidao"][lado], 0.06, m)
+
+    def test_anda_pelo_parque_junto_com_a_bicicleta(self):
+        ms = [m for m in self.r["medidas"] if m["nome"].startswith("q")]
+        andou = sum(math.dist(a["raiz"][:2], b["raiz"][:2]) for a, b in zip(ms, ms[1:]))
+        self.assertGreater(andou, 10.0)
+        for m in ms:
+            if m["montado"]:
+                self.assertLess(math.dist(m["raiz"][:2], m["bici"][:2]), 0.3)
+
+    def test_desce_e_fica_de_pe_ao_lado(self):
+        desceu = next(m for m in self.r["medidas"] if m["nome"] == "desceu")
+        self.assertFalse(desceu["montado"])
+        self.assertLess(abs(desceu["raiz"][2]), 0.02)
+        self.assertGreater(math.dist(desceu["raiz"][:2], desceu["bici"][:2]), 0.3)
+

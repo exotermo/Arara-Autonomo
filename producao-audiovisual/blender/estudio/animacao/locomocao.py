@@ -32,7 +32,10 @@ def _raiz(p, fr, x, y, z, rumo):
 @acao("andar", "locomocao", "Caminha por uma polilinha no chão com pés plantados, balanço do quadril, braços em "
       "contrafase; fecha os pés no fim e devolve o instante de chegada.", None,
       {"ini": "s", "caminho": "[(x, y), ...] mundo", "passo": estilo.ANDAR["passo"],
-       "tempo_passo": estilo.ANDAR["tempo_passo"], "bracos": True})
+       "tempo_passo": estilo.ANDAR["tempo_passo"], "bracos": True},
+      partes=("raiz", "pernas", "bracos"), desloca=True,
+      sinonimos=("anda", "andando", "andar", "caminha", "caminhando", "caminhar", "atravessa", "atravessando", "passeia",
+                 "passeando", "vai ate", "corre", "correndo", "correr", "volta pelo", "da a volta", "da uma volta"))
 def andar(p, ini, caminho, passo=None, tempo_passo=None, bracos=True, primeiro="d"):
     T = p.t
     plano = logica.planejar_andar(caminho, ini, T.fps, passo, tempo_passo, primeiro=primeiro)
@@ -72,7 +75,8 @@ def andar(p, ini, caminho, passo=None, tempo_passo=None, bracos=True, primeiro="
 
 
 @acao("virar", "locomocao", "Gira no lugar para um rumo (passinhos curtos).", 0.5,
-      {"seg": "s", "para": "(dx, dy) direção ou ângulo em graus", "duracao": 0.5})
+      {"seg": "s", "para": "(dx, dy) direção ou ângulo em graus", "duracao": 0.5}, partes=("raiz", "pernas"),
+      sinonimos=("vira", "virando", "gira", "da meia volta"))
 def virar(p, seg, para, duracao=0.5):
     T = p.t
     rumo = math.radians(para) if isinstance(para, (int, float)) else logica.rumo_de(*para)
@@ -99,7 +103,7 @@ def virar(p, seg, para, duracao=0.5):
 @acao("sentar", "locomocao", "Senta num assento (âncora 'assento' do acervo): inclina, desce com os pés plantados, "
       "assenta. Começa de pé, de costas para o assento.", 0.8,
       {"seg": "s", "assento": "(x, y, z) mundo (topo do assento)", "rumo_frente": "(dx, dy) para onde fica virado",
-       "duracao": 0.7})
+       "duracao": 0.7}, partes=("raiz", "pernas", "coluna"), sinonimos=("senta", "sentando", "sentar"))
 def sentar(p, seg, assento, rumo_frente=(0, -1), duracao=0.7):
     T = p.t
     ax, ay, az = assento
@@ -135,7 +139,7 @@ def sentar(p, seg, assento, rumo_frente=(0, -1), duracao=0.7):
 
 
 @acao("levantar", "locomocao", "Levanta do assento (inverso de sentar): inclina, sobe, fica de pé.", 0.7,
-      {"seg": "s", "duracao": 0.7})
+      {"seg": "s", "duracao": 0.7}, partes=("raiz", "pernas", "coluna"), sinonimos=("levanta", "levantando", "fica de pe"))
 def levantar(p, seg, duracao=0.7):
     T = p.t
     ax, ay, az, rumo, de_pe = p.sentado

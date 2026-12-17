@@ -27,6 +27,7 @@ import audio as m_audio  # noqa: E402
 import caminhos  # noqa: E402
 import legendas as m_legendas  # noqa: E402
 import montagem as m_montagem  # noqa: E402
+import movimento as m_movimento  # noqa: E402
 import pacote as m_pacote  # noqa: E402
 import progresso as m_progresso  # noqa: E402
 import verificar as m_verificar  # noqa: E402
@@ -246,6 +247,14 @@ def main():
                 raise m_pacote.ErroPacote("PERSONAGEM_FORA_DE_QUADRO", "; ".join(fora[:6]) + (
                     " (a câmera aponta para a mobília e o protagonista sai de quadro: nas gags use o plano que "
                     "enquadra o corpo, cam.close_produto(seg, [cabeca, cabeca - (0, 0, 0.9)], direcao=cam_pos - cabeca))"))
+            parado, det_mov = m_movimento.conferir(dados_tel, pk["roteiro"].get("beats", []),
+                                                   json.loads(palavras_json.read_text())["palavras"], v["atraso"],
+                                                   fps=v["fps"])
+            det["movimento"] = det_mov
+            if parado:
+                raise m_pacote.ErroPacote("CORPO_PARADO", "; ".join(parado[:6]) + (
+                    " (o roteiro pede o corpo se deslocando: use a ação da biblioteca que move raiz e pernas, como "
+                    "V.Bicicleta(objs['bike'], p).pedalar(...) ou L.andar(...); pose parada ou só a raiz deslizando não serve)"))
             prod, det_prod = m_verificar.conferir_produto(
                 dados_tel, pk["roteiro"].get("beats", []), json.loads(palavras_json.read_text())["palavras"],
                 v["atraso"], v["fps"], v["resolucao"][0], v["resolucao"][1])

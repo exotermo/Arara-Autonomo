@@ -192,6 +192,23 @@ def bracos(personagens, total, passo=2):
     return out
 
 
+def pernas(personagens, total, passo=2):
+    """Raiz no mundo e tornozelos no espaço da raiz, por quadro. A esteira tira daqui o CORPO_PARADO (beat que pede
+    pedalar/andar com o boneco parado no lugar ou com as pernas duras)."""
+    sc = bpy.context.scene
+    out = []
+    for p in personagens:
+        if not getattr(p, "rig_pernas", None):
+            continue
+        for f in range(1, total + 1, passo):
+            sc.frame_set(f)
+            inv = p.raiz.matrix_world.inverted()
+            mw = p.rig_pernas.matrix_world
+            pes = {l: [round(v, 3) for v in inv @ (mw @ p.rig_pernas.pose.bones[f"pe_{l}"].head)] for l in ("e", "d")}
+            out.append({"quadro": f, "raiz": [round(v, 3) for v in p.raiz.matrix_world.translation], "pes": pes})
+    return out
+
+
 def exportar_com_corpo(caminho, zonas, total, personagens, passo=1, passo_corpo=2):
     """exportar() + "interpenetracao" no mesmo JSON (a esteira reprova com INTERPENETRACAO)."""
     exportar(caminho, zonas, total, passo)
@@ -200,6 +217,7 @@ def exportar_com_corpo(caminho, zonas, total, personagens, passo=1, passo_corpo=
     dados["interpenetracao"] = interpenetracao(personagens, total, passo_corpo)
     dados["cotovelos"] = cotovelos(personagens, total, passo_corpo)
     dados["bracos"] = bracos(personagens, total, passo_corpo)
+    dados["pernas"] = pernas(personagens, total, passo_corpo)
     dados["passo_corpo"] = passo_corpo
     with open(caminho, "w") as fh:
         json.dump(dados, fh)

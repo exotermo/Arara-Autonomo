@@ -58,5 +58,8 @@ Fonte da coesão entre episódios. O que dá para virar número está em
 
 1. Ler `blender/acervo/catalogo.json`: ativos, figurinos, ações e cenários. Não abrir código.
 2. Copiar o preset do cenário (`acervo/cenarios/<nome>.json`) para `cenario.json` do episódio e ajustar.
-3. Escrever `cena.py` só com chamadas de alto nível: `Protagonista`, `locomocao`, `reacoes`, `maos`, `Camera`, e `base.vida(p)` no fim.
+3. Escrever `cena.py` só com chamadas de alto nível: `Protagonista`, `locomocao`, `veiculos`, `reacoes`, `maos`, `Camera`, e `base.vida(p)` no fim.
+   Ação que desloca o corpo (andar, pedalar) usa a biblioteca, que move a raiz e as pernas juntas; nunca uma pose parada no
+   lugar. Bicicleta: `veiculos.Bicicleta(objs["bike"], p)` ajusta a escala ao protagonista (perna de 0,61 m) e faz rodas e
+   pedais girarem; montado, só reações de rosto e cabeça.
 4. Rodar a esteira com `--teste` (folha de quadros), conferir e só então fazer o render completo.

@@ -100,7 +100,7 @@ for i, (nome, a) in enumerate(sorted(REGISTRO.items(), key=lambda kv: (kv[1].cat
 
 saida.mkdir(parents=True, exist_ok=True)
 from estudio import figurinos  # noqa: E402
-from estudio.animacao import base as _b, locomocao as _l, maos as _m, poses as _p, reacoes as _r  # noqa: E402,F401
+from estudio.animacao import base as _b, locomocao as _l, maos as _m, poses as _p, reacoes as _r, veiculos as _v  # noqa: E402,F401
 from estudio.animacao.registro import resumo as acoes_resumo  # noqa: E402
 
 (saida / "catalogo.json").write_text(json.dumps(
@@ -109,7 +109,7 @@ from estudio.animacao.registro import resumo as acoes_resumo  # noqa: E402
      "protagonista": "estudio.protagonista.Protagonista(M, T, figurino=..., avental=False); "
                      "M = Protagonista.paleta(figurino). Ver producao-audiovisual/elenco/protagonista.md",
      "figurinos": figurinos.resumo(),
-     "acoes_uso": "from estudio.animacao import base, reacoes, locomocao, maos, poses; tempos em s; "
+     "acoes_uso": "from estudio.animacao import base, reacoes, locomocao, maos, poses, veiculos; tempos em s; "
                   "base.vida(p) por último",
      "acoes": acoes_resumo(),
      "cenarios_uso": "objs, spec = acervo.preset.montar(nome, M); cam = Camera(T, planos=spec['planos']); "

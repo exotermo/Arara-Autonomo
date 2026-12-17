@@ -31,7 +31,12 @@ pelo operador pelo WhatsApp. O texto da narração, o apelido e o cenário **nã
    existem no catálogo; objeto novo de verdade, faça com primitivas em `cena.py`.
 3. Em `cena.py`, troque as reações genéricas por ações que contem o trecho de cada beat, usando a biblioteca:
    `reacoes` (susto, facepalm, sei_la, comemorar, raiva, cochilar, desmaiar, olhar_camera), `maos`
-   (mostrar_produto, usar_produto, baixar_produto, segurar_vivo, apontar_para, pegar, soltar, segurar), `locomocao` (andar, virar, sentar, levantar, deitar).
+   (mostrar_produto, usar_produto, baixar_produto, segurar_vivo, apontar_para, pegar, soltar, segurar), `locomocao` (andar, virar, sentar, levantar, deitar),
+   `veiculos` (pedalar, descer_da_bicicleta, montar_na_bicicleta).
+   **Corpo em movimento:** se o beat diz que o personagem anda, atravessa, passeia, corre ou pedala, o corpo tem de sair do
+   lugar e as pernas têm de se mexer: use `locomocao.andar` ou `veiculos.Bicicleta(...).pedalar` (o gateway lista em
+   `movimento.md` a ação de cada beat). Pose parada (sentado no selim sem pedalar, de pé no mesmo ponto) reprova com
+   `CORPO_PARADO`. Movimento que a biblioteca não tem (nadar, skate...): chaves na raiz e em `p.perna`, nunca pose fixa.
    Tempos sempre por palavra: `T.W("palavra")` (use a função `instante` do modelo, que tolera palavra não encontrada).
 4. Modele o produto **exatamente** como `produto.visual` descreve (forma, cor, tamanho, material e como se usa), sem
    marca nem logotipo. Não invente outro formato: se o texto diz "rolo de fita de velcro", é um rolo achatado e largo

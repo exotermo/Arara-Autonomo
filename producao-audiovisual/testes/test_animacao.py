@@ -11,6 +11,7 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI.parent / "blender"))
 
 from estudio import estilo  # noqa: E402
+from estudio.animacao import ciclismo as C  # noqa: E402
 from estudio.animacao import logica  # noqa: E402
 
 
@@ -110,6 +111,74 @@ class Andar(unittest.TestCase):
     def test_rumo_de(self):
         self.assertAlmostEqual(logica.rumo_de(0, -1), 0.0)               # frente padrão: -Y
         self.assertAlmostEqual(logica.rumo_de(1, 0), math.pi / 2)
+
+
+class Pedalar(unittest.TestCase):
+    """Bicicleta: a perna alcança o pedal sem esticar no limite, rodas e pedivela giram com a distância, a bicicleta
+    anda pelo caminho e inclina para dentro da curva."""
+    def setUp(self):
+        self.s = C.escala_para()
+
+    def test_escala_deixa_a_perna_quase_esticada_embaixo(self):
+        self.assertTrue(0.6 < self.s < 0.8, self.s)
+        self.assertLessEqual(C.extensao_max(self.s), 0.931)
+        self.assertGreater(C.extensao_max(self.s), 0.9)
+        self.assertLessEqual(C.extensao_max(self.s, lambda phi: C.raiz_em_pe(self.s, phi)), 0.961)
+        self.assertGreater(C.extensao_max(1.0), 1.0, "a bicicleta do acervo sem escala fica grande demais para o boneco")
+
+    def test_em_pe_o_quadril_sai_do_selim_e_vai_para_a_frente(self):
+        sent = C.raiz_sentado(self.s)
+        for i in range(12):
+            r = C.raiz_em_pe(self.s, 2 * math.pi * i / 12)
+            self.assertGreater(r[2], sent[2] + 0.02)
+            self.assertLess(r[1], sent[1] - 0.1)
+
+    def test_pedais_opostos_e_pe_no_pedal(self):
+        for phi in (0.0, 1.0, 2.5):
+            e, d = C.pedal(phi, "e", self.s), C.pedal(phi, "d", self.s)
+            centro = [c * self.s for c in C.PEDIVELA]
+            self.assertAlmostEqual((e[1] + d[1]) / 2, centro[1], places=6)
+            self.assertAlmostEqual((e[2] + d[2]) / 2, centro[2], places=6)
+        self.assertLess(C.pedal(0.0, "d", self.s)[2], C.pedal(0.0, "e", self.s)[2], "direito começa embaixo")
+
+    def test_volta_no_parque_com_rodas_girando(self):
+        cam = C.Caminho(C.oval((0, 1), 3.0, 2.0), fechado=True)
+        pl = C.planejar(cam, 1, 24 * 10, 24, self.s, velocidade=2.2, parar=True)
+        q = pl["quadros"]
+        self.assertGreater(pl["dist"], 0.95 * cam.comprimento, "deu a volta")
+        self.assertAlmostEqual(pl["roda"], pl["dist"] / (self.s * C.RODA_R), places=4)
+        self.assertAlmostEqual(pl["pedivela"], pl["roda"] / C.RELACAO, places=6)
+        self.assertLess(q[24 * 10]["velocidade"], 0.05, "para no fim")
+        self.assertLess(q[1]["velocidade"], 0.05, "arranca do zero")
+        rumos = [q[f]["bici"][2] for f in sorted(q)]
+        self.assertLess(max(abs(a - b) for a, b in zip(rumos, rumos[1:])), 0.2, "sem saltos de rumo")
+        # anti-horário: centro da curva à esquerda; a bicicleta inclina para dentro (para o centro)
+        f = 24 * 5
+        x, y, rumo, incl = q[f]["bici"]
+        lado_x = (math.cos(rumo), math.sin(rumo))
+        para_centro = (0 - x, 1 - y)
+        dentro = lado_x[0] * para_centro[0] + lado_x[1] * para_centro[1]
+        self.assertGreater(abs(incl), math.radians(3))
+        self.assertEqual(incl > 0, dentro > 0, "inclina para o lado do centro da curva")
+
+    def test_pes_e_maos_acompanham_a_bicicleta(self):
+        cam = C.Caminho([(0, 0), (0, -6)])
+        pl = C.planejar(cam, 1, 72, 24, self.s, velocidade=2.0, em_pe=[(1.0, 2.0)])
+        for f, d in pl["quadros"].items():
+            for lado in ("e", "d"):
+                ax, ay, az = C.tornozelo(d["pedivela"], lado, self.s)
+                px, py, pz = d["pes"][lado]
+                self.assertAlmostEqual(px + d["desloc"][0], ax, places=6)
+                self.assertAlmostEqual(pz + d["desloc"][2], az, places=6)
+                self.assertAlmostEqual(d["maos"][lado][1] + d["desloc"][1], self.s * C.MANOPLAS[lado][1], places=6)
+        self.assertGreater(pl["quadros"][37]["em_pe"], 0.99)
+        self.assertEqual(pl["quadros"][5]["em_pe"], 0.0)
+        self.assertLess(pl["quadros"][72]["raiz"][1], -3.0, "andou para a frente (-Y)")
+
+    def test_caminho_aberto_para_no_fim(self):
+        cam = C.Caminho([(0, 0), (2, 0)])
+        pl = C.planejar(cam, 1, 24 * 6, 24, self.s, velocidade=3.0, parar=False)
+        self.assertAlmostEqual(pl["dist"], cam.comprimento, places=3)
 
 
 if __name__ == "__main__":

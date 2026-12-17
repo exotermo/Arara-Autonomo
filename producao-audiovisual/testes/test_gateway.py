@@ -82,6 +82,49 @@ class Preparar(unittest.TestCase):
         G.preparar(pacote(), self.pasta, self.trab)
         self.assertEqual((self.pasta / "cena.py").read_text(), "# versão do Claude\n")
 
+    def test_correcao_vai_para_correcao_md_e_muda_o_pedido(self):
+        pk = pacote()
+        pk["correcao"] = {"rodada": 1, "de_versao": 2, "pedidos": [{"tMs": 700, "texto": "o personagem está duro, precisa pedalar"},
+                                                                   {"tMs": 65400, "texto": "  "}]}
+        G.preparar(pk, self.pasta, self.trab)
+        (self.pasta / "cena.py").write_text("# cena já produzida\n")
+        self.assertTrue(G.escrever_correcao(pk, self.pasta))
+        md = (self.pasta / "correcao.md").read_text()
+        self.assertIn("rodada 1, sobre a versão 2", md)
+        self.assertIn("em 0:00.7 (0.7 s): o personagem está duro, precisa pedalar", md)
+        self.assertNotIn("1:05", md, "pedido vazio fica de fora")
+        self.assertIn("não resolva com uma pose parada", md)
+        self.assertEqual((self.pasta / "cena.py").read_text(), "# cena já produzida\n", "a correção parte da cena atual")
+        txt = G.pedido("experimentos/roteiros/abc-123", Path("/t"), correcao=True)
+        self.assertIn("correcao.md", txt)
+        self.assertIn("só no que foi pedido", txt)
+        self.assertNotIn("correcao.md", G.pedido("experimentos/roteiros/abc-123", Path("/t")))
+        # pacote seguinte sem correção: o arquivo antigo some
+        self.assertFalse(G.escrever_correcao(pacote(), self.pasta))
+        self.assertFalse((self.pasta / "correcao.md").exists())
+
+    def test_movimento_md_aponta_a_acao_que_desloca(self):
+        pk = pacote()
+        pk["roteiro"]["beats"] = [{"ancora": "esse", "acao": "Pedala pelo caminho de terra"},
+                                  {"ancora": "chega", "acao": "Mostra o produto"}]
+        G.preparar(pk, self.pasta, self.trab)
+        avisos = []
+        achados = G.escrever_movimento(pk, self.pasta, avisos.append)
+        self.assertEqual([a["acao"] for a in achados], ["pedalar"])
+        self.assertIn("veiculos.pedalar", (self.pasta / "movimento.md").read_text())
+        self.assertIn("movimento.md", G.pedido("experimentos/roteiros/abc-123", Path("/t")))
+        # o pedido de correção também conta ("ele precisa andar de verdade com a bicicleta")
+        pk["roteiro"]["beats"] = [{"ancora": "chega", "acao": "Mostra o produto"}]
+        pk["correcao"] = {"pedidos": [{"tMs": 700, "texto": "precisa andar de verdade com a bicicleta em volta do parque"}]}
+        self.assertEqual([a["acao"] for a in G.escrever_movimento(pk, self.pasta, avisos.append)], ["pedalar"])
+        pk.pop("correcao")
+        pk["roteiro"]["beats"] = [{"ancora": "x", "acao": "Sai nadando"}]
+        G.escrever_movimento(pk, self.pasta, avisos.append)
+        self.assertTrue(any("nadar" in a for a in avisos))
+        pk["roteiro"]["beats"] = [{"ancora": "x", "acao": "Sorri"}]
+        self.assertEqual(G.escrever_movimento(pk, self.pasta, avisos.append), [])
+        self.assertFalse((self.pasta / "movimento.md").exists())
+
     def test_cenario_desconhecido(self):
         for nome in ("lua", "../quarto", ""):
             with self.assertRaises(G.Falha):

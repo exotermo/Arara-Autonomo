@@ -48,8 +48,21 @@
    "uso": "Personagem(..., avental=True)"
   }
  },
- "acoes_uso": "from estudio.animacao import base, reacoes, locomocao, maos, poses; tempos em s; base.vida(p) por último",
+ "acoes_uso": "from estudio.animacao import base, reacoes, locomocao, maos, poses, veiculos; tempos em s; base.vida(p) por último",
  "acoes": [
+  {
+   "nome": "boca_silencio",
+   "modulo": "base",
+   "descricao": "Limita as formas de boca aberta das emoções fora das falas do personagem.",
+   "duracao_tipica_s": null,
+   "params": {
+    "tetos": "TETO_SILENCIO",
+    "passo": 2
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
+  },
   {
    "nome": "fala",
    "modulo": "base",
@@ -61,7 +74,10 @@
     "intensidade": 1.0,
     "de": null,
     "ate": null
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "microsacadas",
@@ -72,7 +88,10 @@
     "ini": 0.0,
     "fim": "T.fim",
     "semente": 3
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "olhar_para",
@@ -82,7 +101,10 @@
    "params": {
     "seg": "s",
     "ponto": "(x, y, z) mundo"
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "piscar_auto",
@@ -93,7 +115,10 @@
     "ini": 0.0,
     "fim": "T.fim",
     "semente": 1
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "respirar",
@@ -104,7 +129,10 @@
     "ini": 0.0,
     "fim": "T.fim",
     "agitada": false
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "vida",
@@ -117,7 +145,10 @@
     "respirar": true,
     "microsacadas": true,
     "semente": 1
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "andar",
@@ -130,7 +161,32 @@
     "passo": 0.42,
     "tempo_passo": 0.5,
     "bracos": true
-   }
+   },
+   "partes": [
+    "raiz",
+    "pernas",
+    "bracos"
+   ],
+   "desloca": true,
+   "sinonimos": [
+    "anda",
+    "andando",
+    "andar",
+    "caminha",
+    "caminhando",
+    "caminhar",
+    "atravessa",
+    "atravessando",
+    "passeia",
+    "passeando",
+    "vai ate",
+    "corre",
+    "correndo",
+    "correr",
+    "volta pelo",
+    "da a volta",
+    "da uma volta"
+   ]
   },
   {
    "nome": "deitar",
@@ -142,7 +198,10 @@
     "cabeca": "(x, y, z) mundo",
     "direcao_pes": "(dx, dy, dz)",
     "de_costas": true
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "levantar",
@@ -152,7 +211,18 @@
    "params": {
     "seg": "s",
     "duracao": 0.7
-   }
+   },
+   "partes": [
+    "raiz",
+    "pernas",
+    "coluna"
+   ],
+   "desloca": false,
+   "sinonimos": [
+    "levanta",
+    "levantando",
+    "fica de pe"
+   ]
   },
   {
    "nome": "sentar",
@@ -164,7 +234,18 @@
     "assento": "(x, y, z) mundo (topo do assento)",
     "rumo_frente": "(dx, dy) para onde fica virado",
     "duracao": 0.7
-   }
+   },
+   "partes": [
+    "raiz",
+    "pernas",
+    "coluna"
+   ],
+   "desloca": false,
+   "sinonimos": [
+    "senta",
+    "sentando",
+    "sentar"
+   ]
   },
   {
    "nome": "virar",
@@ -175,7 +256,18 @@
     "seg": "s",
     "para": "(dx, dy) direção ou ângulo em graus",
     "duracao": 0.5
-   }
+   },
+   "partes": [
+    "raiz",
+    "pernas"
+   ],
+   "desloca": false,
+   "sinonimos": [
+    "vira",
+    "virando",
+    "gira",
+    "da meia volta"
+   ]
   },
   {
    "nome": "apontar_para",
@@ -187,7 +279,27 @@
     "seg": "s",
     "ponto": "(x, y, z) mundo",
     "alcance": 0.44
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
+  },
+  {
+   "nome": "baixar_produto",
+   "modulo": "maos",
+   "descricao": "Depois de mostrar_produto, desce o produto (ainda preso na mão) para o lado do peito: o braço não fica erguido o vídeo todo e o rosto fica livre.",
+   "duracao_tipica_s": null,
+   "params": {
+    "seg": "s (início da descida)",
+    "lado": "d",
+    "altura": 0.98,
+    "lateral": 0.22,
+    "frente": 0.32,
+    "dur": 0.45
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "celular_na_mao",
@@ -201,20 +313,29 @@
     "dz": -0.17,
     "dx": -0.15,
     "rolagem": 0.0
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "mostrar_produto",
    "modulo": "maos",
-   "descricao": "Segura o produto diante do peito com a frente (-Y do objeto) virada para a câmera.",
+   "descricao": "Pega o produto (se ainda não estiver na mão) e o apresenta diante do peito, preso à mão, com a frente (-Y do objeto) virada para a câmera.",
    "duracao_tipica_s": null,
    "params": {
     "obj": "objeto (raiz do produto)",
     "seg": "s",
     "camera": "posição (mundo)",
     "lado": "d",
-    "distancia": 0.34
-   }
+    "distancia": 0.42,
+    "altura": 1.12,
+    "lateral": "0.0 (positivo = lado da mão)",
+    "antecedencia": 0.5
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "pegar",
@@ -225,7 +346,10 @@
     "obj": "objeto",
     "lado": "e|d",
     "seg": "s"
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "segurar",
@@ -238,7 +362,26 @@
     "pos/cima/alvo": "espaço da raiz",
     "grip": "(4 curvas)",
     "lateral": null
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
+  },
+  {
+   "nome": "segurar_vivo",
+   "modulo": "maos",
+   "descricao": "Mão que segura algo (produto baixado) balança de leve até o fim do trecho: sem isso o braço fica congelado no ar e a esteira reprova com BRACO_DURO.",
+   "duracao_tipica_s": null,
+   "params": {
+    "lado": "d",
+    "ini": "s",
+    "fim": "s",
+    "amplitude": 0.025,
+    "periodo": 1.6
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "soltar",
@@ -249,7 +392,28 @@
     "obj": "objeto",
     "lado": "e|d",
     "seg": "s"
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
+  },
+  {
+   "nome": "usar_produto",
+   "modulo": "maos",
+   "descricao": "Mostra o produto EM USO (ex.: o pedaço de fita fechado no feixe de cabos) em close, preso à mão, ao lado da cabeça: acima da faixa da legenda e longe da boca. Use com cam.close_produto().",
+   "duracao_tipica_s": null,
+   "params": {
+    "obj": "objeto do uso (raiz)",
+    "seg": "s",
+    "camera": "posição (mundo)",
+    "lado": "d",
+    "altura": 1.25,
+    "lateral": 0.4,
+    "distancia": 0.22
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "parado",
@@ -260,7 +424,10 @@
     "bracos": true,
     "pernas": true,
     "corpo": true
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "cochilar",
@@ -271,7 +438,10 @@
     "seg": "início",
     "duracao": 1.5,
     "acorda": false
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "comemorar",
@@ -282,16 +452,23 @@
     "seg": "pico",
     "lado": "d",
     "volta": true
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "desmaiar",
    "modulo": "reacoes",
-   "descricao": "Desmaio dramático: costas da mão na testa, cabeça para trás, joelhos cedendo. Termina na pose (combine com ragdoll.Ragdoll para a queda).",
+   "descricao": "Desmaio dramático: costas da mão na testa, cabeça para trás, joelhos cedendo. Termina na pose (combine com ragdoll.Ragdoll para a queda); volta=True levanta de volta ao repouso.",
    "duracao_tipica_s": 1.0,
    "params": {
-    "seg": "pico"
-   }
+    "seg": "pico",
+    "volta": false
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "facepalm",
@@ -302,7 +479,10 @@
     "seg": "pico",
     "lado": "d",
     "volta": true
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "olhar_camera",
@@ -315,7 +495,10 @@
     "duracao": 0.8,
     "expressao": "malicia",
     "volta": true
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "raiva",
@@ -326,7 +509,10 @@
     "seg": "pico",
     "duracao": 1.0,
     "volta": true
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "sei_la",
@@ -336,7 +522,10 @@
    "params": {
     "seg": "pico",
     "volta": true
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
   },
   {
    "nome": "susto",
@@ -348,7 +537,80 @@
     "intensidade": 1.0,
     "volta": true,
     "partida": true
-   }
+   },
+   "partes": [],
+   "desloca": false,
+   "sinonimos": []
+  },
+  {
+   "nome": "descer_da_bicicleta",
+   "modulo": "veiculos",
+   "descricao": "Para a bicicleta e desce pelo lado; fica de pé ao lado dela.",
+   "duracao_tipica_s": 0.7,
+   "params": {
+    "seg": "s",
+    "lado": "e"
+   },
+   "partes": [
+    "raiz",
+    "pernas"
+   ],
+   "desloca": false,
+   "sinonimos": [
+    "desce da bicicleta",
+    "desmonta"
+   ]
+  },
+  {
+   "nome": "montar_na_bicicleta",
+   "modulo": "veiculos",
+   "descricao": "Volta para o selim com mãos no guidão e pés nos pedais (depois de descer).",
+   "duracao_tipica_s": 0.7,
+   "params": {
+    "seg": "s"
+   },
+   "partes": [
+    "raiz",
+    "pernas"
+   ],
+   "desloca": false,
+   "sinonimos": [
+    "monta na bicicleta",
+    "sobe na bicicleta"
+   ]
+  },
+  {
+   "nome": "pedalar",
+   "modulo": "veiculos",
+   "descricao": "Anda de bicicleta de verdade: a bicicleta percorre o caminho (rodas e pedivela girando, inclina na curva), o corpo vai junto sentado no selim, pés nos pedais, mãos no guidão; em_pe = pedala em pé balançando. Use V.Bicicleta(objs['bike'], p).pedalar(...); descer/montar para mostrar o produto.",
+   "duracao_tipica_s": null,
+   "params": {
+    "ini": "s",
+    "fim": "s",
+    "caminho": "[(x, y), ...] mundo ou ciclismo.oval(centro, rx, ry)",
+    "fechado": false,
+    "velocidade": 2.2,
+    "em_pe": "[(s0, s1)]",
+    "parar": true
+   },
+   "partes": [
+    "raiz",
+    "pernas",
+    "bracos",
+    "coluna"
+   ],
+   "desloca": true,
+   "sinonimos": [
+    "pedal",
+    "pedala",
+    "pedalando",
+    "pedalar",
+    "bicicleta",
+    "bike",
+    "bici",
+    "ciclista",
+    "pedalada"
+   ]
   }
  ],
  "cenarios_uso": "objs, spec = acervo.preset.montar(nome, M); cam = Camera(T, planos=spec['planos']); cam.plano(seg, 'geral'|'medio'|'close'|...); marcas = posições do protagonista",

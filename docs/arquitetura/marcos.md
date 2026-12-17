@@ -374,3 +374,35 @@ Marco `marco-057-presets`: presets de animação ([presets/README.md](../../prod
 - **Prévia no navegador** (`web/src/editor/audioPreview.ts`): a música acompanha o vídeo (posição pelo tempo editado, corrige desvio > 0,35 s), o volume é o ganho do item, abaixado a 30 % durante a fala quando o ducking está ligado (trechos de fala do marco 100), e cada efeito toca quando a agulha passa pelo instante dele (não em saltos). Botão ♫ liga e desliga. É aproximação: o ducking real e o −16 LUFS continuam sendo do servidor, ao exportar.
 - Testes: `test_midia.py` (amostras), `editor_lifecycle.py` (envio, SHA, ids, leitura por outro usuário, 401), vitest (`tempoEditado`, `volumeMusica`) e navegador real (música tocando em sincronia, volume com ducking, pausa).
 - Fica de fora: onda da música como forma na timeline.
+
+## Marco 103 — correção no 3D aprovada no WhatsApp com custo, e o corpo que se desloca (pedalar)
+
+Motivo: no vídeo "Alma fora do selim" o usuário pediu "o personagem está duro, sem movimento nas pernas, precisa andar de
+verdade com a bicicleta em volta do parque". O pedido só virava um aviso no WhatsApp (nada rodava), e a biblioteca não
+tinha ação de pedalar: a cena colou o boneco parado no selim.
+
+- **Aprovação com custo** (V34, `Correcao3D.java`): "Pedir aprovação da correção 3D" cria uma aprovação `CORRECAO_3D`
+  (24 h). A mensagem lista os pedidos com o instante, a estimativa de IA (1× a 3× o que a cena deste vídeo custou, medido em
+  `usage_event`; sem medição, a média da plataforma), o render (último tempo de GPU do vídeo) e o teto de IA do vídeo.
+  APROVAR cria a versão seguinte do pacote (mesmo roteiro e pasta de cena, `package.correcao` com os pedidos,
+  `scene_last_error` com o motivo), encerra a aprovação de vídeo pendente e copia a EDL do editor. A própria aprovação da
+  correção libera o render (janela de 10 h). REJEITAR ou vencer devolve a rodada e reabre os marcadores. As rodadas
+  (2 por vídeo) passam a contar por projeto. Rodadas antigas, que nunca rodaram, foram devolvidas na migração.
+- **Painel:** a lista de rodadas mostra o estado em palavras (aguardando aprovação, refazendo a cena, na fila, renderizando,
+  prévia para aprovar) com a estimativa; o botão fica travado enquanto uma correção espera a aprovação.
+- **Gateway:** pacote com `correcao` grava `correcao.md` (pedidos com instante) e vai direto ao Claude com o pedido de
+  "mudar só o que foi pedido".
+- **Corpo em movimento** (`estudio/animacao/ciclismo.py` puro + `veiculos.py`): `V.Bicicleta(objs["bike"], p)` ajusta a
+  escala da bicicleta do acervo ao protagonista (perna de 0,61 m: escala ~0,70, perna a 93% no ponto mais baixo), põe o
+  guidão alto (cruiser) para o braço não esticar e faz rodas e pedivela girarem pela distância. `pedalar` leva bicicleta
+  e corpo juntos pelo caminho (`ciclismo.oval` = volta no parque), inclina para dentro da curva, `em_pe` levanta do selim
+  e balança; `descer`/`montar` para mostrar o produto de pé.
+- **Detecção:** o registro de ações ganhou `partes`, `desloca` e `sinonimos` (catálogo regenerado). `esteira/movimento.py`
+  lê a `acao` de cada beat (e os pedidos da correção). O gateway grava `movimento.md` com a ação certa por beat, avisa o
+  movimento que a biblioteca não tem (nadar, skate...) e não tenta o preset sem Claude quando há deslocamento.
+- **Conferência:** a telemetria da cena exporta `pernas` (raiz no mundo e tornozelos no espaço da raiz). No `--teste`, um
+  beat que pede deslocamento com a raiz andando menos de 0,5 m ou com os pés parados reprova com `CORPO_PARADO`, e o
+  motivo volta ao Claude na tentativa seguinte.
+- Testes: `editor_lifecycle.py` (custo na mensagem, rejeitar, vencer, aprovar, versão nova na fila de cena, 2 rodadas por
+  projeto), vitest (`estadoCorrecao`), `test_animacao.Pedalar`, `test_movimento.py`, `test_gateway` (correção e
+  movimento), `test_blender.Pedalar` (pés nos pedais e mãos no guidão em todo quadro montado, anda pelo parque, desce).
