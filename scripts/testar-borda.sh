@@ -8,7 +8,12 @@ ok() { echo "ok   $1"; }; erro() { echo "FALHA $1"; falhas=$((falhas+1)); }
 codigo() { "${c[@]}" -o /dev/null -w '%{http_code}' "$@"; }
 cab="$("${c[@]}" -sI "$base/")"
 [[ "$(codigo "$base/")" == 200 ]] && ok "painel responde 200" || erro "painel não responde"
-for h in strict-transport-security x-content-type-options content-security-policy referrer-policy x-frame-options; do
+if [[ "$base" == https://127.0.0.1:* || "$base" == https://localhost:* ]]; then
+  if grep -qi '^strict-transport-security:' <<<"$cab"; then erro "HSTS no loopback"; else ok "loopback sem HSTS"; fi
+else
+  grep -qi '^strict-transport-security:' <<<"$cab" && ok "HSTS público" || erro "falta HSTS público"
+fi
+for h in x-content-type-options content-security-policy referrer-policy x-frame-options; do
   grep -qi "^$h:" <<<"$cab" && ok "cabeçalho $h" || erro "falta cabeçalho $h"; done
 grep -qiE '^server: nginx/[0-9]' <<<"$cab" && erro "Server revela a versão" || ok "Server sem versão"
 for rota in /api/v1/admin/invites /api/v1/production-packages/x /api/v1/radar/niches /api/v1/pombo/webhook /api/v1/projects/00000000-0000-0000-0000-000000000000; do

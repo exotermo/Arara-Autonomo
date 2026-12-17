@@ -85,19 +85,27 @@ services:
     build:
       context: ./web
       dockerfile: Dockerfile.edge
-    ports:
-      - "127.0.0.1:${ARARA_EDGE_HTTPS_PORT:-8443}:8443"
+    # Sem NAT entre cloudflared e nginx. O único listen é em 127.0.0.1.
+    network_mode: host
+    environment:
+      ARARA_EDGE_HTTPS_PORT: ${ARARA_EDGE_HTTPS_PORT:-8443}
+      ARARA_API_HOST_PORT: ${ARARA_API_HOST_PORT:-8085}
+      ARARA_PUBLIC_URL: ${ARARA_PUBLIC_URL:-}
+      ARARA_EDGE_LOG_IP: ${ARARA_EDGE_LOG_IP:-0}
+    entrypoint: ["/bin/sh", "/etc/nginx/iniciar.sh"]
     volumes:
-      - ./infra/edge/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/edge/iniciar.sh:/etc/nginx/iniciar.sh:ro
+      - ./infra/edge/nginx.conf:/etc/nginx/nginx.conf.template:ro
       - ./infra/edge/arara-proxy.conf:/etc/nginx/arara-proxy.conf:ro
     secrets:
+      - edge_ca
       - edge_cert
       - edge_key
     depends_on:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/edge-saude"]
+      test: ["CMD-SHELL", "curl -fsS --cacert /run/secrets/edge_ca https://127.0.0.1:$${ARARA_EDGE_HTTPS_PORT}/edge-saude"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -133,6 +141,8 @@ volumes:
   arara_files:
 
 secrets:
+  edge_ca:
+    file: ./infra/edge/certs/ca.crt
   edge_cert:
     file: ./infra/edge/certs/servidor.crt
   edge_key:

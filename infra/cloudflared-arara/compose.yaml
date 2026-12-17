@@ -9,6 +9,8 @@ services:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Defina TUNNEL_TOKEN no arquivo .env}
     # O proxy do callback escuta apenas no loopback do Fedora.
     network_mode: host
+    volumes:
+      - ../edge/certs/ca.crt:/etc/cloudflared/arara-ca.crt:ro
     read_only: true
     cap_drop:
       - ALL
