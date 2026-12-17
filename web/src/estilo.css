@@ -253,6 +253,11 @@ a.cartao:hover { transform: translateY(-2px); border-color: var(--f-suave); box-
 .aprovacao.pending .estado { background: var(--amarelo-claro); color: var(--amarelo); }
 .aprovacao.rejected .estado { background: var(--vermelho-claro); color: var(--vermelho); }
 .aprovacao .quando { margin-left: auto; color: var(--suave); font-size: .8rem; }
+.aprovacao { flex-wrap: wrap; }
+.aprovacao .zap { flex-basis: 100%; font-size: .78rem; color: var(--suave); }
+.aprovacao .zap.tentando { color: var(--amarelo); }
+.aprovacao .zap.falhou { flex-basis: auto; color: var(--vermelho); font-weight: 700; }
+.aprovacao .botao { padding: .2rem .7rem; font-size: .8rem; }
 details { margin-top: 1rem; } summary { cursor: pointer; color: var(--suave); font-weight: 600; }
 .eventos { list-style: none; padding: 0; font-size: .85rem; max-height: 260px; overflow: auto; } .eventos li { padding: .15rem 0; }
 

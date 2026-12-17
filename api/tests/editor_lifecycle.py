@@ -233,6 +233,20 @@ def cenario():
     for trecho in ('reagir mais', '0:03', 'US$ 0,60 a US$ 1,80', 'a cena atual custou US$ 0,60', '14 min de GPU', 'Teto de IA deste vídeo: US$ 6,00', f'APROVAR {ap1}', f'REJEITAR {ap1}', 'nasce a versão 2', 'nada é gasto'):
         assert trecho in txt, (trecho, txt)
     assert http(cor, {}, cookie=dono)[0] == 409, 'uma correção aguardando por vez'
+    # entrega no WhatsApp aparece no painel; mensagem que esgotou as tentativas pode ser reenviada pelo dono
+    zap = lambda: next(a['whatsapp'] for a in http(f'/api/v1/dashboard/projects/{pid}', cookie=dono)[1]['approvals'] if a['id'] == ap1)
+    assert zap() == 'ENVIADO', zap()
+    reenv = f'/api/v1/dashboard/projects/{pid}/approvals/{ap1}/reenviar'
+    assert http(reenv, {}, cookie=dono)[0] == 409, 'só reenvia mensagem que falhou'
+    sql(f"update job set status='FAILED',attempts=12 where dedupe_key='approval:{ap1}'")
+    assert zap() == 'FALHOU'
+    assert http(reenv, {}, cookie=outro)[0] == 404
+    antes = len(MENSAGENS)
+    assert http(reenv, {}, cookie=dono)[0] == 200
+    for _ in range(100):
+        if len(MENSAGENS) > antes: break
+        time.sleep(.2)
+    assert len(MENSAGENS) > antes and f'APROVAR {ap1}' in MENSAGENS[-1]['text'] and zap() == 'ENVIADO'
     assert http(f"{mk}/{m1['id']}", cookie=dono, method='DELETE')[0] == 404
     # REJEITAR: nada muda no pacote, a rodada volta e o marcador reabre
     assert dizer(f'REJEITAR {ap1}') == 202

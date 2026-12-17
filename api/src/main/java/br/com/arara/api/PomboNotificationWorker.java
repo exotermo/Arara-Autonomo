@@ -40,7 +40,7 @@ class PomboNotificationWorker {
     }
     @Scheduled(fixedDelayString="${ARARA_POMBO_POLL_MS:5000}")
     void poll() {
-        db.update("UPDATE job SET status='FAILED' WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts>=5 AND ((status='LEASED' AND lease_until<now()) OR status='READY')");
+        db.update("UPDATE job SET status='FAILED' WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts>="+MAX_TENTATIVAS+" AND ((status='LEASED' AND lease_until<now()) OR status='READY')");
         var jobs=db.queryForList("UPDATE job SET status='LEASED',attempts=attempts+1,lease_until=now()+interval '180 seconds' WHERE id=(SELECT id FROM job WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts<5 AND ((status='READY' AND available_at<=now()) OR (status='LEASED' AND lease_until<now())) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,attempts,kind,payload->>'approval_id' AS approval_id,payload->>'text' AS alert_text,payload->>'package_id' AS package_id");
         if (jobs.isEmpty()) return;
         var job=jobs.getFirst(); UUID id=(UUID)job.get("id"); int attempt=((Number)job.get("attempts")).intValue(); String approvalId=(String)job.get("approval_id");
@@ -114,12 +114,13 @@ class PomboNotificationWorker {
             String text=detail+"\nResponda APROVAR "+approvalId+" ou REJEITAR "+approvalId+". Prazo: "+deadline+".";
             complete(id,attempt,send(text,"arara-approval-"+approvalId,attachment));
         } catch (Exception e) {
-            // O motivo vai ao log (classe e mensagem, nunca o corpo da mensagem). Espera crescente: 30 s, 2 min, 4,5 min, 8 min:
-            // uma queda curta do Pombo ou do túnel não esgota as tentativas em dois minutos.
+            // O motivo vai ao log (classe e mensagem, nunca o corpo da mensagem). Espera crescente (30 s, 2 min, 4,5 min, 8 min e
+            // depois a cada 10 min) por até 12 tentativas: cobre ~1 h 20 de queda da internet, do túnel ou do Pombo.
             var causa=new StringBuilder(e.toString());
             for (Throwable c=e.getCause(); c!=null && causa.length()<600; c=c.getCause()) causa.append(" <- ").append(c);
             log.warn("Falha ao enfileirar notificação Pombo (job {}, tentativa {}): {}",id,attempt,causa);
-            db.update("UPDATE job SET status=CASE WHEN attempts>=5 THEN 'FAILED' ELSE 'READY' END,available_at=now()+(?*30)*interval '1 second',lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",attempt*attempt,id,attempt);
+            db.update("UPDATE job SET status=CASE WHEN attempts>=? THEN 'FAILED' ELSE 'READY' END,available_at=now()+?*interval '1 second',lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",MAX_TENTATIVAS,esperaSegundos(attempt),id,attempt);
+            if (attempt>=MAX_TENTATIVAS) log.error("Notificação Pombo desistiu após {} tentativas (job {}): o aviso não chegou ao WhatsApp",attempt,id);
         }
     }
     /** Envia ao Pombo; um anexo (a prévia mp4) vai como vídeo no WhatsApp. Devolve o id da mensagem no Pombo. */
@@ -227,5 +228,8 @@ class PomboNotificationWorker {
         return out.toString();
     }
     private static String cut(String s,int n) { return s.length()<=n?s:s.substring(0,n)+"…"; }
+    static final int MAX_TENTATIVAS=12;
+    static int esperaSegundos(int tentativa) { return Math.min(tentativa*tentativa*30,600); }
+
     private void finish(UUID id,int attempt,String status) { db.update("UPDATE job SET status=?,lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",status,id,attempt); }
 }

@@ -38,6 +38,8 @@ export interface Aprovacao {
   createdAt: string
   decidedAt: string | null
   expiresAt: string
+  /** Entrega da mensagem de aprovação no WhatsApp (null quando não há mensagem). */
+  whatsapp?: 'NA_FILA' | 'TENTANDO' | 'ENVIADO' | 'FALHOU' | null
 }
 
 export interface Brief {
@@ -179,6 +181,8 @@ export const api = {
   projeto: (id: string) => pedir<DetalheProjeto>(`/api/v1/dashboard/projects/${id}`),
   criar: (b: Brief) => pedir<{ id: string; topic: string }>('/api/v1/dashboard/projects', b),
   pedirAprovacaoTema: (id: string) => pedir<{ approvalId: string }>(`/api/v1/projects/${id}/topic-approval`, {}),
+  reenviarAprovacao: (id: string, aprovacao: string) =>
+    pedir<{ reenviado: boolean }>(`/api/v1/dashboard/projects/${id}/approvals/${aprovacao}/reenviar`, {}),
   renovar: (id: string, aprovacao: string, revisado: boolean) =>
     pedir<{ approvalId: string }>(`/api/v1/projects/${id}/approvals/${aprovacao}/renew`, { reviewConfirmed: revisado }),
   edicao: (id: string) => pedir<EdicaoEstado>(`/api/v1/dashboard/projects/${id}/edicao`),

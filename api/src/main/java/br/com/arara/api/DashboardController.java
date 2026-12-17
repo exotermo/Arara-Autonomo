@@ -118,10 +118,14 @@ class DashboardController {
         Object brief=out.remove("brief");
         out.put("brief",brief==null ? null : json.readTree((String)brief));
         out.put("approvals",db.queryForList("""
-            SELECT id,kind,project_version AS "projectVersion",
-              CASE WHEN status='PENDING' AND expires_at<=clock_timestamp() THEN 'EXPIRED' ELSE status END AS status,
-              created_at AS "createdAt",decided_at AS "decidedAt",expires_at AS "expiresAt"
-            FROM approval_request WHERE project_id=? ORDER BY created_at DESC,id LIMIT 30""",id));
+            SELECT a.id,a.kind,a.project_version AS "projectVersion",
+              CASE WHEN a.status='PENDING' AND a.expires_at<=clock_timestamp() THEN 'EXPIRED' ELSE a.status END AS status,
+              a.created_at AS "createdAt",a.decided_at AS "decidedAt",a.expires_at AS "expiresAt",
+              CASE WHEN j.status='DONE' THEN 'ENVIADO' WHEN j.status='FAILED' THEN 'FALHOU'
+                   WHEN j.status IS NOT NULL AND j.attempts>0 THEN 'TENTANDO' WHEN j.status IS NOT NULL THEN 'NA_FILA' END AS whatsapp
+            FROM approval_request a LEFT JOIN LATERAL (SELECT status,attempts FROM job
+              WHERE kind='NOTIFY_APPROVAL' AND dedupe_key='approval:'||a.id::text ORDER BY created_at DESC LIMIT 1) j ON true
+            WHERE a.project_id=? ORDER BY a.created_at DESC,a.id LIMIT 30""",id));
         out.put("events",db.queryForList(
             "SELECT event_type AS type,created_at AS \"createdAt\" FROM audit_event WHERE project_id=? ORDER BY id DESC LIMIT 100",id));
         out.put("scriptTasks",db.queryForList("""
@@ -134,6 +138,18 @@ class DashboardController {
     }
 
     /** Prévia reduzida (a mesma enviada ao WhatsApp) para o player do painel. */
+    /** A mensagem de aprovação esgotou as tentativas (Pombo ou internet fora): manda de novo, só se ainda vale decidir. */
+    @PostMapping("/projects/{id}/approvals/{approvalId}/reenviar") @Transactional
+    Map<String,Object> reenviarAprovacao(@PathVariable UUID id,@PathVariable UUID approvalId,@RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        acesso.exigirProjeto(who,id);
+        int n=db.update("""
+            UPDATE job j SET status='READY',attempts=0,available_at=now(),lease_until=NULL FROM approval_request a
+            WHERE a.id=? AND a.project_id=? AND a.status='PENDING' AND a.expires_at>clock_timestamp()
+              AND j.kind='NOTIFY_APPROVAL' AND j.dedupe_key='approval:'||a.id::text AND j.status='FAILED'""",approvalId,id);
+        if (n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Essa mensagem não está com falha ou a aprovação já não vale.");
+        return Map.of("reenviado",true);
+    }
+
     @GetMapping(value="/packages/{id}/preview",produces="video/mp4")
     ResponseEntity<byte[]> preview(@PathVariable UUID id,@RequestAttribute(Principal.ATRIBUTO) Principal who) {
         var dono=db.queryForList("SELECT project_id FROM production_package WHERE id=?",UUID.class,id);

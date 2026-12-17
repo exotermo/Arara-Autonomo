@@ -73,7 +73,7 @@ export function Projeto({ id, anterior, lembrar }: { id: string; anterior?: Deta
           <h2>Aprovações</h2>
           <ul className="aprovacoes">
             {p.approvals.length === 0 && <li className="nota">Nenhuma ainda.</li>}
-            {p.approvals.map((a) => <LinhaAprovacao key={a.id} a={a} />)}
+            {p.approvals.map((a) => <LinhaAprovacao key={a.id} a={a} projeto={p.id} aoMudar={recarregar} />)}
           </ul>
           <details>
             <summary>Histórico ({p.events.length})</summary>
@@ -87,12 +87,29 @@ export function Projeto({ id, anterior, lembrar }: { id: string; anterior?: Deta
   )
 }
 
-function LinhaAprovacao({ a }: { a: Aprovacao }) {
+const ZAP: Record<string, string> = {
+  NA_FILA: 'indo para o WhatsApp…',
+  TENTANDO: 'tentando entregar no WhatsApp (internet ou Pombo fora)…',
+  ENVIADO: 'enviada ao WhatsApp',
+  FALHOU: 'não chegou ao WhatsApp',
+}
+
+function LinhaAprovacao({ a, projeto, aoMudar }: { a: Aprovacao; projeto: string; aoMudar: () => void }) {
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const zap = a.status === 'PENDING' && a.whatsapp ? a.whatsapp : null
+  const reenviar = async () => {
+    setEnviando(true); setErro(null)
+    try { await api.reenviarAprovacao(projeto, a.id); aoMudar() } catch (e) { setErro((e as Error).message) } finally { setEnviando(false) }
+  }
   return (
     <li className={`aprovacao ${a.status.toLowerCase()}`}>
       <strong>{TIPO[a.kind] ?? a.kind}</strong> v{a.projectVersion}
       <span className="estado">{STATUS[a.status]}</span>
       <span className="quando">{quando(a.decidedAt ?? a.createdAt)}</span>
+      {zap && <span className={`zap ${zap.toLowerCase()}`} role="status">{ZAP[zap]}</span>}
+      {zap === 'FALHOU' && <button className="botao" disabled={enviando} onClick={reenviar}>{enviando ? 'Reenviando…' : 'Reenviar'}</button>}
+      {erro && <span className="erro">{erro}</span>}
     </li>
   )
 }
