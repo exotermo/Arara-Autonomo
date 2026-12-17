@@ -1,0 +1,4 @@
+{
+ "_ajuda": "Coloque aqui as faixas licenciadas (mp3/wav/ogg) e registre cada uma em 'faixas'. Só entram no editor as faixas com 'licenca' preenchida e o arquivo presente nesta pasta. Os arquivos de áudio não vão para o Git.",
+ "faixas": []
+}

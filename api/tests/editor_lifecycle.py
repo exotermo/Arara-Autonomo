@@ -1,0 +1,124 @@
+"""Teste opt-in do editor de vídeo (marco 093): EDL validada, rascunho, exportar idempotente, fila do worker e isolamento.
+
+Na raiz do repositório: python3 api/tests/editor_lifecycle.py   (Docker, Java 21 e porta 18105 livre)
+"""
+import json, os, sys, time, urllib.error, urllib.request, uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import auth_lifecycle as A
+import radar_lifecycle as R
+
+A.NAME = 'arara-edit-test-' + uuid.uuid4().hex[:10]
+A.PORT = 18105
+A.BASE = f'http://127.0.0.1:{A.PORT}'
+http, sql = A.http, A.sql
+
+
+def bruto(caminho, metodo, corpo, cookie=None, bearer=False, tipo='application/json'):
+    h = {'Content-Type': tipo, 'X-Arara': '1'}
+    if bearer: h['Authorization'] = 'Bearer ' + A.TOKEN
+    if cookie: h['Cookie'] = 'arara_sessao=' + cookie
+    req = urllib.request.Request(A.BASE + caminho, data=corpo, headers=h, method=metodo)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r: return r.status, r.read()
+    except urllib.error.HTTPError as e: return e.code, e.read()
+
+
+def projeto(cookie, produzido=True, placa=True):
+    brief = {'produto': 'Fone', 'uso': 'uso do produto no teste do editor', 'ideia': 'a ideia do vídeo de teste', 'tom': 'fofo', 'formato': '9:16', 'duracao': 30, 'preset': 'padrao'}
+    st, proj, _ = http('/api/v1/dashboard/projects', brief, cookie=cookie); assert st == 201, (st, proj)
+    pid, aid, pkg = proj['id'], str(uuid.uuid4()), str(uuid.uuid4())
+    sql(f"insert into approval_request(id,project_id,project_version,status,expires_at) values('{aid}','{pid}',1,'APPROVED',now()+interval '1 day')")
+    resultado = json.dumps({'metadados': {'duracao_s': 28.0}, 'etapas': [{'nome': 'montagem', 'detalhe': {'placa': {'arquivo': 'placa.mov'}} if placa else {}}]})
+    sql(f"insert into production_package(id,project_id,version,approval_id,package,state,result) values('{pkg}','{pid}',1,'{aid}','{{}}','{'PRODUCED' if produzido else 'AVAILABLE'}','{resultado}'::jsonb)")
+    return pid, pkg
+
+
+EDL = {'versao': 1, 'itens': [{'id': 'z1', 'tipo': 'zoom', 'de': 2, 'ate': 3.5, 'intensidade': 1.3},
+                              {'id': 'f1', 'tipo': 'flash', 'em': 5}, {'id': 'x1', 'tipo': 'sfx', 'efeito': 'impacto', 'em': 5, 'ganho_db': -6},
+                              {'id': 't1', 'tipo': 'texto', 'texto': 'ESPERA...', 'de': 0, 'ate': 2.5, 'pos': 'topo'}]}
+
+
+def cenario():
+    dono = R.sessao('dono@exemplo.com', 'USER'); outro = R.sessao('outro@exemplo.com', 'USER')
+    pid, pkg = projeto(dono)
+    base = f'/api/v1/dashboard/projects/{pid}/edicao'
+    # leitura inicial: EDL vazia, com placa e duração
+    st, ed, _ = http(base, cookie=dono); assert st == 200 and ed['edl']['itens'] == [] and ed['temPlaca'] is True and ed['duracao'] == 28.0, (st, ed)
+    # isolamento: outro usuário não vê nem grava nem exporta (404, não 403)
+    assert http(base, cookie=outro)[0] == 404
+    assert http(base, EDL, cookie=outro, method='PUT')[0] == 404
+    assert http(base + '/exportar', {}, cookie=outro)[0] == 404
+    # sem sessão: recusado
+    assert http(base)[0] in (401, 403)
+    # EDL inválida: tipo desconhecido, texto com quebra de linha, número fora do limite, tudo recusado com 400
+    for ruim in ({'versao': 1, 'itens': [{'id': 'a', 'tipo': 'shell', 'cmd': 'rm -rf /'}]},
+                 {'versao': 1, 'itens': [{'id': 'a', 'tipo': 'texto', 'texto': 'a\nb', 'de': 0, 'ate': 2}]},
+                 {'versao': 1, 'itens': [{'id': 'a', 'tipo': 'zoom', 'de': 1, 'ate': 2, 'intensidade': 9}]},
+                 {'versao': 1, 'itens': [{'id': 'a', 'tipo': 'corte', 'de': 0, 'ate': 20}]},
+                 {'versao': 1, 'itens': [{'id': 'a b', 'tipo': 'flash', 'em': 1}]},
+                 {'versao': 1, 'itens': [{'id': 'a', 'tipo': 'musica', 'faixa': '../../etc/passwd'}]},
+                 {'versao': 2, 'itens': []}):
+        st, _ = bruto(base, 'PUT', json.dumps(ruim).encode(), cookie=dono); assert st == 400, (st, ruim)
+    assert bruto(base, 'PUT', b'nao e json', cookie=dono)[0] == 400
+    assert bruto(base, 'PUT', b'x' * 70000, cookie=dono)[0] == 413
+    # exportar sem salvar: conflito; salvar; ler de volta
+    assert http(base + '/exportar', {}, cookie=dono)[0] == 409
+    st, g, _ = http(base, EDL, cookie=dono, method='PUT'); assert st == 200 and len(g['hash']) == 64, (st, g)
+    st, ed, _ = http(base, cookie=dono); assert ed['hash'] == g['hash'] and len(ed['edl']['itens']) == 4
+    # mesmo conteúdo com a ordem das chaves trocada dá o mesmo hash
+    trocado = {'itens': [dict(reversed(list(i.items()))) for i in EDL['itens']], 'versao': 1}
+    st, g2, _ = http(base, trocado, cookie=dono, method='PUT'); assert g2['hash'] == g['hash']
+    # rajada de 10 exportações = 1 job
+    jobs = set()
+    for _ in range(10):
+        st, e, _ = http(base + '/exportar', {}, cookie=dono); assert st == 200, (st, e); jobs.add(e['jobId'])
+    assert len(jobs) == 1 and sql('select count(*) from edit_job') == '1'
+    # rotas do worker: só o token de serviço
+    assert bruto('/api/v1/editor/jobs/next', 'POST', b'{}', cookie=dono)[0] in (401, 403)
+    st, corpo = bruto('/api/v1/editor/jobs/next?worker=w1', 'POST', b'{}', bearer=True); assert st == 200, (st, corpo)
+    job = json.loads(corpo); assert job['jobId'] in jobs and job['duracao'] == 28.0 and len(job['edl']['itens']) == 4 and job['packageId'] == pkg
+    # com o job reservado, ninguém mais o recebe
+    assert bruto('/api/v1/editor/jobs/next?worker=w2', 'POST', b'{}', bearer=True)[0] == 204
+    # resultado ok sem vídeo é recusado; vídeo grande demais também
+    assert bruto(f"/api/v1/editor/jobs/{job['jobId']}/result", 'POST', json.dumps({'ok': True, 'bytes': 10}).encode(), bearer=True)[0] == 409
+    assert bruto(f"/api/v1/editor/jobs/{job['jobId']}/video", 'PUT', b'', bearer=True, tipo='video/mp4')[0] == 400
+    video = os.urandom(5000)
+    assert bruto(f"/api/v1/editor/jobs/{job['jobId']}/video", 'PUT', video, bearer=True, tipo='video/mp4')[0] == 200
+    assert bruto(f"/api/v1/editor/jobs/{job['jobId']}/result", 'POST', json.dumps({'ok': True, 'bytes': 1234}).encode(), bearer=True)[0] == 200
+    assert sql("select state from edit_job") == 'DONE'
+    # o painel baixa o vídeo editado; outro usuário não
+    st, corpo = bruto(base + '/video', 'GET', None, cookie=dono); assert st == 200 and corpo == video
+    assert bruto(base + '/video', 'GET', None, cookie=outro)[0] == 404
+    # exportar de novo a mesma EDL reaproveita
+    st, e, _ = http(base + '/exportar', {}, cookie=dono); assert e['reaproveitado'] is True and e['state'] == 'DONE'
+    # edição nova -> job novo; falha volta à fila até 3 tentativas
+    nova = {'versao': 1, 'itens': [{'id': 'f2', 'tipo': 'flash', 'em': 9}]}
+    http(base, nova, cookie=dono, method='PUT'); st, e2, _ = http(base + '/exportar', {}, cookie=dono); assert e2['jobId'] not in jobs
+    for tentativa in range(3):
+        st, corpo = bruto('/api/v1/editor/jobs/next?worker=w1', 'POST', b'{}', bearer=True); assert st == 200, (tentativa, st)
+        assert bruto(f"/api/v1/editor/jobs/{e2['jobId']}/result", 'POST', json.dumps({'ok': False, 'erro': 'SEM_PLACA: teste'}).encode(), bearer=True)[0] == 200
+        st, r, _ = http(base + '/exportar', {}, cookie=dono)
+        assert st == 200 and r['state'] == ('PENDING' if tentativa < 2 else 'FAILED'), (tentativa, r)
+    assert bruto('/api/v1/editor/jobs/next?worker=w1', 'POST', b'{}', bearer=True)[0] == 204
+    # reserva vencida volta à fila
+    sql("update edit_job set state='RUNNING', lease_until=now()-interval '1 minute', attempts=1 where state='FAILED'")
+    assert bruto('/api/v1/editor/jobs/next?worker=w3', 'POST', b'{}', bearer=True)[0] == 200
+    # catálogo: só o serviço publica; qualquer usuário lê
+    cat = {'musicas': [{'id': 'lofi-01', 'nome': 'Lofi', 'bpm': 90, 'licenca': 'CC0'}], 'efeitos': [{'id': 'impacto'}]}
+    assert bruto('/api/v1/editor/catalogo', 'PUT', json.dumps(cat).encode(), cookie=dono)[0] in (401, 403)
+    assert bruto('/api/v1/editor/catalogo', 'PUT', json.dumps(cat).encode(), bearer=True)[0] == 200
+    st, c, _ = http('/api/v1/dashboard/musicas', cookie=outro); assert st == 200 and c['catalogo']['musicas'][0]['id'] == 'lofi-01'
+    # projeto sem placa ou ainda não produzido
+    p2, _ = projeto(dono, placa=False); st, ed, _ = http(f'/api/v1/dashboard/projects/{p2}/edicao', cookie=dono); assert ed['temPlaca'] is False
+    http(f'/api/v1/dashboard/projects/{p2}/edicao', EDL, cookie=dono, method='PUT')
+    st, r, _ = http(f'/api/v1/dashboard/projects/{p2}/edicao/exportar', {}, cookie=dono); assert st == 409
+    p3, _ = projeto(dono, produzido=False); assert http(f'/api/v1/dashboard/projects/{p3}/edicao', cookie=dono)[0] == 409
+    print('OK: editor (EDL validada, rascunho, exportar idempotente, fila do worker, reserva vencida, catálogo e isolamento)')
+
+
+R.cenario = cenario
+
+if __name__ == '__main__':
+    R.main()

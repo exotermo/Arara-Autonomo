@@ -92,6 +92,7 @@
    "destaque_filmcraft": {"enum": ["graficos", "bloco"], "default": "graficos", "description": "v0.2: graficos = texto nativo com a palavra falada em amarelo"}}},
   "geracao": {"type": "object", "description": "Agente de roteiro: agente, modelo, tarefa, versao_base, tentativa e gerado_em. Não autoriza nada"},
   "saida": {"type": "object", "properties": {
-   "diretorio": {"type": "string", "default": "saida"}, "manter_quadros": {"type": "boolean", "default": false}}}
+   "diretorio": {"type": "string", "default": "saida"}, "manter_quadros": {"type": "boolean", "default": false},
+   "manter_placa": {"type": "boolean", "default": true}}}
  }
 }

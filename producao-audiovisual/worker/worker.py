@@ -32,6 +32,9 @@ AQUI = Path(__file__).resolve().parent
 PRODUCAO = AQUI.parent
 sys.path.insert(0, str(PRODUCAO / "esteira"))
 import caminhos  # noqa: E402
+import edl as m_edl  # noqa: E402
+import editar as m_editar  # noqa: E402
+import montagem as m_montagem  # noqa: E402
 import progresso as m_progresso  # noqa: E402
 
 RAIZ = caminhos.RAIZ
@@ -104,6 +107,20 @@ class Api:
     def enviar_marca(self, pid, conteudo):
         """Cópia com marca d'água da prévia, para a página pública; repetir é seguro."""
         return self._req("PUT", f"/api/v1/production-packages/{pid}/preview-marca", binario=(conteudo, "video/mp4"), tempo_limite=120)
+
+    def editor_proximo(self, worker_id):
+        """Próximo job de edição (EDL sobre a placa); None se não há."""
+        from urllib.parse import quote
+        return self._req("POST", f"/api/v1/editor/jobs/next?worker={quote(worker_id)}", {})
+
+    def editor_video(self, job_id, conteudo):
+        return self._req("PUT", f"/api/v1/editor/jobs/{job_id}/video", binario=(conteudo, "video/mp4"), tempo_limite=120)
+
+    def editor_resultado(self, job_id, ok, erro=None, tamanho=None):
+        return self._req("POST", f"/api/v1/editor/jobs/{job_id}/result", {"ok": ok, "erro": erro, "bytes": tamanho})
+
+    def editor_catalogo(self, catalogo):
+        return self._req("PUT", "/api/v1/editor/catalogo", catalogo)
 
     def entregas(self, limite=10):
         r = self._req("GET", f"/api/v1/production-packages?status=DELIVERY&limit={limite}")
@@ -453,6 +470,89 @@ def entregar_finais(api, trabalho, log=print):
         log(f"{pid}: vídeo final enviado para entrega ({len(conteudo)} bytes, anexo={r.get('attached')})")
 
 
+MUSICAS_PADRAO = PRODUCAO / "acervo" / "musica"
+
+
+def pasta_musicas():
+    return Path(os.environ.get("ARARA_MUSICA_DIR") or MUSICAS_PADRAO)
+
+
+def catalogo_editor():
+    """Metadados do que o editor oferece: músicas licenciadas da pasta curada e os efeitos sintetizados."""
+    faixas = m_editar.catalogo_musica(pasta_musicas())
+    return {"musicas": [{k: f.get(k) for k in ("id", "nome", "bpm", "duracao_s", "licenca", "fonte")} for f in faixas.values()],
+            "efeitos": [{"id": e} for e in m_edl.EFEITOS]}
+
+
+def pasta_da_placa(trabalho, package_id):
+    """Pasta de saída mais recente do pacote que tem placa.mov."""
+    cand = sorted(Path(trabalho).expanduser().glob(f"{package_id}-v*/saida"), key=lambda q: q.stat().st_mtime, reverse=True)
+    return next((c for c in cand if (c / "placa.mov").is_file()), None)
+
+
+def processar_edicao(api, job, trabalho, log=print):
+    """Monta a EDL sobre a placa (só ffmpeg: segundos, sem IA nem Blender) e devolve o vídeo em 360p ao painel."""
+    jid = job["jobId"]
+    try:
+        saida = pasta_da_placa(trabalho, job["packageId"])
+        if not saida:
+            raise RuntimeError("SEM_PLACA: a placa deste vídeo não está nesta máquina (apagada ou produzida antes do editor)")
+        pk = json.loads((saida.parent / "pacote.json").read_text(encoding="utf-8"))
+        v = pk["visual"]
+        faixas = set(m_editar.catalogo_musica(pasta_musicas()))
+        edl = m_edl.validar(job["edl"], float(job["duracao"]), faixas=faixas)
+        destino = saida / f"editado-{job['hash'][:12]}.mp4"
+        t0 = time.time()
+        reg = m_editar.editar(saida / "placa.mov", saida / "trilha.wav", saida / "legendas.ass", edl, destino,
+                              float(job["duracao"]), v["fps"], v["resolucao"][0], v["resolucao"][1], pasta_musicas(),
+                              pk.get("audio", {}).get("lufs", -16.0))
+        pre = saida / f"editado-{job['hash'][:12]}_previa.mp4"
+        m_montagem.previa(destino, pre)
+        api.editor_video(jid, pre.read_bytes())
+        api.editor_resultado(jid, True, None, destino.stat().st_size)
+        log(f"edição {jid}: pronta em {time.time() - t0:.1f} s ({reg['duracao_s']} s de vídeo, {destino.name})")
+        # só as 3 edições mais recentes ficam em disco
+        antigos = sorted(saida.glob("editado-*.mp4"), key=lambda q: q.stat().st_mtime, reverse=True)[6:]
+        for q in antigos:
+            q.unlink(missing_ok=True)
+    except Exception as e:
+        log(f"edição {jid}: falhou ({e})")
+        try:
+            api.editor_resultado(jid, False, str(e)[:400])
+        except Exception as e2:
+            log(f"edição {jid}: não consegui informar a falha ({e2})")
+
+
+def ciclo_edicao(api, args, log=print):
+    """Um job de edição por vez (e nunca em paralelo com outro do mesmo worker). Devolve True se processou algum."""
+    job = api.editor_proximo(args.worker_id + "-editor")
+    if not job:
+        return False
+    processar_edicao(api, job, args.trabalho, log)
+    return True
+
+
+class FilaEdicao(threading.Thread):
+    """Fila de edição própria: um ajuste de segundos nunca espera os ~17 min de um render."""
+
+    def __init__(self, api, args, log=print, intervalo=4.0):
+        super().__init__(daemon=True)
+        self.api, self.args, self.log, self.intervalo = api, args, log, intervalo
+        self.parar, self._catalogo_em = threading.Event(), 0.0
+
+    def run(self):
+        while not self.parar.is_set():
+            try:
+                if time.time() - self._catalogo_em > 300:
+                    self.api.editor_catalogo(catalogo_editor())
+                    self._catalogo_em = time.time()
+                if ciclo_edicao(self.api, self.args, self.log):
+                    continue
+            except Exception as e:
+                self.log(f"fila de edição: {e}")
+            self.parar.wait(self.intervalo)
+
+
 def ciclo(api, args, log=print):
     pendentes_previa(api, args.trabalho, log)
     entregar_finais(api, args.trabalho, log)
@@ -486,9 +586,16 @@ def main(argv=None):
         print(e, file=sys.stderr)
         return 2
     if args.uma_vez:
+        try:
+            api.editor_catalogo(catalogo_editor())
+            while ciclo_edicao(api, args):
+                pass
+        except Exception as e:
+            print(f"edição: {e}", file=sys.stderr)
         st = ciclo(api, args)
         return 1 if st == "falhou" else 0
     print(f"worker {args.worker_id}: consultando {args.api} a cada {args.intervalo:.0f} s (Ctrl+C para sair)")
+    FilaEdicao(api, args).start()
     while True:
         try:
             ciclo(api, args)

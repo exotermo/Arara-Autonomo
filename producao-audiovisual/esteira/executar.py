@@ -289,6 +289,9 @@ def main():
                                                 eventos=eventos, base_frac=leg["base_frac"])
             det["filmcraft"] = extra
             Path(extra["intermediario"]).unlink(missing_ok=True)
+        if pk["saida"].get("manter_placa", True):
+            # A "placa" é o vídeo 3D sem áudio nem legenda; com ela o editor remonta em segundos, sem novo render.
+            det["placa"] = m_montagem.gravar_placa(quadros / "%04d.png", saida / "placa.mov", v["fps"])
         if not pk["saida"].get("manter_quadros"):
             m_montagem.limpar_quadros(quadros)
             det["quadros_apagados"] = True

@@ -20,7 +20,7 @@ PADROES = {
                "quadros_teste": []},
     "legendas": {"max_car": 15, "base_frac": 0.8, "fonte": "Noto Sans Black", "blocos": None},
     "montagem": {"backend": "ffmpeg", "projeto_filmcraft": False, "destaque_filmcraft": "graficos"},
-    "saida": {"diretorio": "saida", "manter_quadros": False},
+    "saida": {"diretorio": "saida", "manter_quadros": False, "manter_placa": True},
 }
 
 

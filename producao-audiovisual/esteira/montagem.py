@@ -141,6 +141,15 @@ def montar(backend, **kw):
     raise ValueError(f"backend de montagem desconhecido: {backend}")
 
 
+def gravar_placa(padrao_quadros, destino, fps=24):
+    """Vídeo 3D sem áudio nem legenda, em MJPEG (quase sem perda, rápido de cortar). É a base do editor."""
+    destino = Path(destino)
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-framerate", str(fps), "-i",
+                    str(padrao_quadros), "-an", "-c:v", "mjpeg", "-q:v", "2", "-pix_fmt", "yuvj420p", str(destino)],
+                   check=True)
+    return {"arquivo": destino.name, "bytes": destino.stat().st_size}
+
+
 def limpar_quadros(pasta):
     if Path(pasta).exists():
         shutil.rmtree(pasta)

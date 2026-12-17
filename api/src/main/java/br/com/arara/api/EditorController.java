@@ -1,0 +1,192 @@
+package br.com.arara.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
+
+/**
+ * Editor de vídeo (marco 093). O usuário edita uma lista de decisões (EDL) sobre a placa 3D já renderizada; exportar vira
+ * um job que o worker audiovisual resolve com ffmpeg (sem IA, sem Blender). Rotas do painel em /dashboard (dono do projeto);
+ * rotas do worker em /editor (só token de serviço).
+ */
+@RestController
+@RequestMapping("/api/v1")
+class EditorController {
+    static final int MAX_EDL_BYTES = 64 * 1024;
+    static final int MAX_PREVIEW_BYTES = 12 * 1024 * 1024;
+    static final int MAX_TENTATIVAS = 3;
+    private final JdbcTemplate db;
+    private final Acesso acesso;
+    private final ObjectMapper json;
+
+    EditorController(JdbcTemplate db, Acesso acesso, ObjectMapper json) { this.db = db; this.acesso = acesso; this.json = json; }
+
+    /** Pacote da versão atual do projeto, a duração do vídeo e se existe placa para editar. */
+    private Map<String, Object> pacote(UUID projeto) {
+        var rows = db.queryForList("""
+            SELECT k.id, COALESCE((k.result #>> '{metadados,duracao_s}')::numeric, 0)::float8 AS duracao,
+                   jsonb_path_exists(k.result, '$.**.placa') AS placa
+            FROM production_package k JOIN content_project p ON p.id=k.project_id AND p.version=k.version
+            WHERE p.id=? AND k.state IN ('PRODUCED','PRODUCED_PARTIAL')""", projeto);
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "O vídeo ainda não foi produzido");
+        return rows.getFirst();
+    }
+
+    private static String hash(String normalizado) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(normalizado.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /** JSON canônico (chaves ordenadas), para o mesmo conteúdo dar sempre o mesmo hash. */
+    private String canonico(JsonNode n) throws Exception {
+        return json.writer().with(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+            .writeValueAsString(json.treeToValue(n, Object.class));
+    }
+
+    @GetMapping("/dashboard/projects/{id}/edicao")
+    Map<String, Object> ler(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        acesso.exigirProjeto(who, id);
+        var k = pacote(id);
+        UUID pid = (UUID) k.get("id");
+        var out = new LinkedHashMap<String, Object>();
+        out.put("packageId", pid);
+        out.put("duracao", k.get("duracao"));
+        out.put("temPlaca", k.get("placa"));
+        var d = db.queryForList("SELECT edl::text AS edl, edl_hash AS hash, updated_at AS \"atualizadoEm\" FROM edit_decision WHERE package_id=?", pid);
+        out.put("edl", d.isEmpty() ? json.readTree("{\"versao\":1,\"itens\":[]}") : json.readTree((String) d.getFirst().get("edl")));
+        out.put("hash", d.isEmpty() ? null : d.getFirst().get("hash"));
+        var j = db.queryForList("""
+            SELECT id, edl_hash AS hash, state, attempts, error, bytes, (preview IS NOT NULL) AS "temVideo", updated_at AS "atualizadoEm"
+            FROM edit_job WHERE package_id=? ORDER BY updated_at DESC LIMIT 5""", pid);
+        out.put("jobs", j);
+        return out;
+    }
+
+    /** Guarda o rascunho (sem exportar). O corpo é a EDL; recusada com a lista de problemas se inválida. */
+    @PutMapping("/dashboard/projects/{id}/edicao") @Transactional
+    Map<String, Object> gravar(@PathVariable UUID id, @RequestBody String corpo, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        acesso.exigirProjeto(who, id);
+        if (corpo.getBytes(StandardCharsets.UTF_8).length > MAX_EDL_BYTES) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        var k = pacote(id);
+        JsonNode edl = lerEdl(corpo, ((Number) k.get("duracao")).doubleValue());
+        UUID pid = (UUID) k.get("id");
+        String h = hash(canonico(edl));
+        db.update("""
+            INSERT INTO edit_decision(package_id,edl,edl_hash,updated_by) VALUES(?,?::jsonb,?,?)
+            ON CONFLICT (package_id) DO UPDATE SET edl=EXCLUDED.edl, edl_hash=EXCLUDED.edl_hash, updated_by=EXCLUDED.updated_by, updated_at=now()""",
+            pid, canonico(edl), h, who.userId());
+        return Map.of("packageId", pid, "hash", h);
+    }
+
+    /** Pede a montagem da EDL gravada. Idempotente: a mesma EDL no mesmo pacote reaproveita o job (e falha volta à fila até 3 vezes). */
+    @PostMapping("/dashboard/projects/{id}/edicao/exportar") @Transactional
+    Map<String, Object> exportar(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        acesso.exigirProjeto(who, id);
+        var k = pacote(id);
+        if (!Boolean.TRUE.equals(k.get("placa"))) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este vídeo foi produzido antes do editor: refaça a produção para gerar a placa");
+        UUID pid = (UUID) k.get("id");
+        var d = db.queryForList("SELECT edl::text AS edl, edl_hash AS hash FROM edit_decision WHERE package_id=?", pid);
+        if (d.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Salve a edição antes de exportar");
+        String h = (String) d.getFirst().get("hash");
+        UUID novo = UUID.randomUUID();
+        int n = db.update("INSERT INTO edit_job(id,package_id,edl_hash,edl) VALUES(?,?,?,?::jsonb) ON CONFLICT (package_id,edl_hash) DO NOTHING",
+            novo, pid, h, d.getFirst().get("edl"));
+        var job = db.queryForList("SELECT id,state,attempts FROM edit_job WHERE package_id=? AND edl_hash=? FOR UPDATE", pid, h).getFirst();
+        boolean reenfileirado = false;
+        if (n == 0 && "FAILED".equals(job.get("state")) && (Integer) job.get("attempts") < MAX_TENTATIVAS) {
+            db.update("UPDATE edit_job SET state='PENDING', error=NULL, updated_at=now() WHERE id=?", job.get("id"));
+            reenfileirado = true;
+        }
+        return Map.of("jobId", job.get("id"), "state", reenfileirado || n == 1 ? "PENDING" : job.get("state"), "reaproveitado", n == 0 && !reenfileirado);
+    }
+
+    /** Vídeo editado (360p) da última exportação concluída ou de um job específico. */
+    @GetMapping(value = "/dashboard/projects/{id}/edicao/video", produces = "video/mp4")
+    ResponseEntity<byte[]> video(@PathVariable UUID id, @RequestParam(required = false) UUID job, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        acesso.exigirProjeto(who, id);
+        var rows = db.queryForList("""
+            SELECT j.preview, j.edl_hash FROM edit_job j JOIN production_package k ON k.id=j.package_id
+            JOIN content_project p ON p.id=k.project_id AND p.version=k.version
+            WHERE p.id=? AND j.state='DONE' AND j.preview IS NOT NULL AND (?::uuid IS NULL OR j.id=?::uuid)
+            ORDER BY j.updated_at DESC LIMIT 1""", id, job, job);
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("video/mp4"))
+            .header(HttpHeaders.ETAG, "\"" + rows.getFirst().get("edl_hash") + "\"")
+            .header(HttpHeaders.CACHE_CONTROL, "private, max-age=3600").body((byte[]) rows.getFirst().get("preview"));
+    }
+
+    @GetMapping("/dashboard/musicas")
+    Map<String, Object> musicas(@RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        var c = db.queryForList("SELECT conteudo::text FROM editor_catalogo WHERE id=1", String.class);
+        return Map.of("catalogo", c.isEmpty() ? json.readTree("{\"musicas\":[],\"efeitos\":[]}") : json.readTree(c.getFirst()));
+    }
+
+    private JsonNode lerEdl(String corpo, double duracao) throws Exception {
+        JsonNode edl;
+        try { edl = json.readTree(corpo); } catch (Exception e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "JSON inválido"); }
+        var problemas = EdlValidador.validar(edl, duracao);
+        if (!problemas.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, String.join("; ", problemas.subList(0, Math.min(8, problemas.size()))));
+        return edl;
+    }
+
+    // ---- Rotas do worker (token de serviço) ----
+
+    /** Reserva o próximo job (ou um com a reserva vencida). 204 se não há. */
+    @PostMapping("/editor/jobs/next") @Transactional
+    ResponseEntity<Map<String, Object>> proximo(@RequestParam(defaultValue = "worker") String worker, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var rows = db.queryForList("""
+            SELECT j.id, j.package_id, j.edl::text AS edl, j.edl_hash AS hash,
+                   COALESCE((k.result #>> '{metadados,duracao_s}')::numeric, 0)::float8 AS duracao
+            FROM edit_job j JOIN production_package k ON k.id=j.package_id
+            WHERE j.state='PENDING' OR (j.state='RUNNING' AND j.lease_until < now())
+            ORDER BY j.created_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED""");
+        if (rows.isEmpty()) return ResponseEntity.noContent().build();
+        var r = rows.getFirst();
+        db.update("UPDATE edit_job SET state='RUNNING', attempts=attempts+1, lease_until=now()+interval '10 minutes', worker_id=?, updated_at=now() WHERE id=?",
+            worker.substring(0, Math.min(80, worker.length())), r.get("id"));
+        var out = new LinkedHashMap<String, Object>();
+        out.put("jobId", r.get("id")); out.put("packageId", r.get("package_id")); out.put("hash", r.get("hash"));
+        out.put("duracao", r.get("duracao")); out.put("edl", json.readTree((String) r.get("edl")));
+        return ResponseEntity.ok(out);
+    }
+
+    /** O vídeo editado em 360p para o player do painel. */
+    @PutMapping(value = "/editor/jobs/{id}/video", consumes = "video/mp4")
+    Map<String, Object> enviarVideo(@PathVariable UUID id, @RequestBody byte[] conteudo, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (conteudo.length == 0 || conteudo.length > MAX_PREVIEW_BYTES) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        int n = db.update("UPDATE edit_job SET preview=?, updated_at=now() WHERE id=? AND state='RUNNING'", conteudo, id);
+        if (n == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        return Map.of("id", id, "bytes", conteudo.length);
+    }
+
+    record Resultado(boolean ok, String erro, Long bytes) {}
+
+    @PostMapping("/editor/jobs/{id}/result")
+    Map<String, Object> resultado(@PathVariable UUID id, @RequestBody Resultado r, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        String erro = r.erro() == null ? null : r.erro().substring(0, Math.min(500, r.erro().length()));
+        int n = r.ok()
+            ? db.update("UPDATE edit_job SET state='DONE', error=NULL, bytes=?, lease_until=NULL, updated_at=now() WHERE id=? AND state='RUNNING' AND preview IS NOT NULL", r.bytes(), id)
+            : db.update("UPDATE edit_job SET state='FAILED', error=?, lease_until=NULL, updated_at=now() WHERE id=? AND state='RUNNING'", erro, id);
+        if (n == 0) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        return Map.of("id", id, "state", r.ok() ? "DONE" : "FAILED");
+    }
+
+    /** O worker publica as músicas e efeitos disponíveis (metadados). */
+    @PutMapping("/editor/catalogo")
+    Map<String, Object> catalogo(@RequestBody JsonNode corpo, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        String txt = json.writeValueAsString(corpo);
+        if (txt.length() > 100_000) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        db.update("INSERT INTO editor_catalogo(id,conteudo) VALUES(1,?::jsonb) ON CONFLICT (id) DO UPDATE SET conteudo=EXCLUDED.conteudo, atualizado_em=now()", txt);
+        return Map.of("ok", true);
+    }
+}
