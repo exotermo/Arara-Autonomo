@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type Brief } from '../api'
 import { ir, parametros } from '../rota'
-import { creditos, presetInicial, referencia } from '../editorPreset'
+import { creditos, emoji, localizar, pedido, presetInicial, referencia } from '../editorPreset'
 import { motores, type Catalogo } from '../presets'
 
 const TONS: { valor: Brief['tom']; nome: string; desc: string; emoji: string }[] = [
@@ -31,15 +31,25 @@ export function NovoVideo({ aoCriar }: { aoCriar: () => void }) {
   }, [])
   if (erro) return <p role="alert" className="erro">Não foi possível carregar os presets. {erro}</p>
   if (!catalogo) return <p role="status">Carregando presets…</p>
-  return <Assistente catalogo={catalogo} aoCriar={aoCriar} />
+  const items = catalogo.items.filter(p => p.ativo !== false)
+  if (!items.length) return <p role="alert">Não há presets disponíveis.</p>
+  return <Assistente catalogo={{ ...catalogo, items }} aoCriar={aoCriar} />
 }
 
 function Assistente({ catalogo, aoCriar }: { catalogo: Catalogo; aoCriar: () => void }) {
   const { items, creditos: saldo } = catalogo
   const origem = parametros(location.hash)   // vindo do Radar: #/novo?produto=…&radar=<id>
   const [b, setB] = useState<Brief>(() => ({ ...VAZIO, preset: presetInicial(items, origem.get('preset')), produto: (origem.get('produto') ?? '').slice(0, 120) }))
-  const escolhido = items.find(p => referencia(p) === b.preset)
-  const gasto = escolhido?.custo
+  const refUrl = origem.get('preset')
+  const inicial = localizar(items, refUrl)
+  const escolhido = items.find(p => referencia(p) === b.preset)!
+  const [opcao, setOpcao] = useState(false)
+  const { total: gasto, incluido, proibido, extra } = pedido(escolhido, opcao, catalogo.custoSobMedida)
+  const [retorno, setRetorno] = useState<number>()
+  const marcado = useRef<HTMLButtonElement>(null)
+  const painel = useRef<HTMLElement>(null)
+  const interruptor = useRef<HTMLLabelElement>(null)
+  const [trocou, setTrocou] = useState(false)
   const [passo, setPasso] = useState(0)
   const [pedirAprovacao, setPedirAprovacao] = useState(true)
   const [enviando, setEnviando] = useState(false)
@@ -47,11 +57,32 @@ function Assistente({ catalogo, aoCriar }: { catalogo: Catalogo; aoCriar: () => 
   const muda = <K extends keyof Brief>(k: K, v: Brief[K]) => setB((x) => ({ ...x, [k]: v }))
   const problema = validar(b, passo)
 
-  const avancar = () => { if (!problema) { setErro(null); setPasso(passo + 1) } else setErro(problema) }
+  function rolarPreset() {
+    // Links antigos para claude_livre ainda funcionam, sem um cartão na grade.
+    const alvo = marcado.current ?? interruptor.current
+    alvo?.scrollIntoView({ block: 'center' })
+  }
+
+  useEffect(() => {
+    if (passo === 2) rolarPreset()
+    else if (passo === 3) painel.current?.scrollIntoView({ block: 'start' })
+  }, [passo])
+
+  function irAoPasso(destino: number) {
+    setErro(null)
+    setRetorno(undefined)
+    setPasso(destino)
+  }
+
+  function avancar() {
+    if (retorno != null) irAoPasso(retorno)
+    else if (problema) setErro(problema)
+    else irAoPasso(passo + 1)
+  }
   const criar = async () => {
     setEnviando(true); setErro(null)
     try {
-      const { id } = await api.criar({ ...b, apelido: b.apelido?.trim() || undefined })
+      const { id } = await api.criar({ ...b, sobMedida: extra || undefined, apelido: b.apelido?.trim() || undefined })
       aoCriar()
       if (pedirAprovacao) await api.pedirAprovacaoTema(id)
       const radar = origem.get('radar')
@@ -65,12 +96,26 @@ function Assistente({ catalogo, aoCriar }: { catalogo: Catalogo; aoCriar: () => 
   }
 
   return (
-    <section className="assistente">
+    <section ref={painel} className="assistente">
       <h1>Novo vídeo</h1>
+      <div className={`preset-atual${inicial && !trocou && passo === 0 ? ' vindo-url' : ''}`}>
+        <span aria-hidden="true">{emoji(escolhido)}</span>
+        <div>
+          <strong>Preset escolhido: {escolhido.titulo}</strong>
+          <small>{motores[escolhido.motor]} · {creditos(gasto)}{(incluido || extra) && ' · Sob medida'}</small>
+        </div>
+        <button disabled={enviando} onClick={() => {
+          if (passo === 2) return rolarPreset()
+          setRetorno(passo)
+          setErro(null)
+          setPasso(2)
+        }}>Trocar</button>
+      </div>
+      {refUrl != null && !inicial && !trocou && <p className="nota" role="status">Esse preset não existe mais; usamos o Episódio padrão.</p>}
       <ol className="passos">
         {PASSOS.map((p, i) => (
           <li key={p} className={i === passo ? 'atual' : i < passo ? 'feito' : ''}>
-            <button disabled={i > passo} onClick={() => setPasso(i)}><span>{i + 1}</span>{p}</button>
+            <button disabled={i > passo} onClick={() => irAoPasso(i)}><span>{i + 1}</span>{p}</button>
           </li>
         ))}
       </ol>
@@ -128,15 +173,21 @@ function Assistente({ catalogo, aoCriar }: { catalogo: Catalogo; aoCriar: () => 
             </label>
             <fieldset>
               <legend>Preset de animação{saldo >= 0 && ` · você tem ${creditos(saldo)}`}</legend>
-              {saldo >= 0 && gasto != null && gasto > saldo && (
-                <p role="alert" className="erro">Créditos insuficientes. Este preset gasta {creditos(gasto)}. <a href="#/comprar">Ver planos</a></p>
+              {saldo >= 0 && gasto > saldo && (
+                <p role="alert" className="erro">Créditos insuficientes. Este pedido gasta {creditos(gasto)}. <a href="#/comprar">Ver planos</a></p>
               )}
               <div className="opcoes opcoes-preset">
-                {items.map((p) => {
+                {items.filter(p => !(p.sistema && p.slug === 'claude_livre')).map((p) => {
                   const ref = referencia(p)
                   return (
-                    <button key={p.id} type="button" aria-pressed={b.preset === ref}
-                      className={`opcao larga ${b.preset === ref ? 'escolhida' : ''}`} onClick={() => muda('preset', ref)}>
+                    <button key={p.id} ref={b.preset === ref ? marcado : null} type="button" aria-pressed={b.preset === ref}
+                      className={`opcao larga ${b.preset === ref ? 'escolhida' : ''}`} onClick={() => {
+                        if (b.preset !== ref) {
+                          setTrocou(true)
+                          setOpcao(false)
+                          muda('preset', ref)
+                        }
+                      }}>
                       <strong>{p.titulo} · {creditos(p.custo)}</strong>
                       <small>{motores[p.motor]} · {p.sistema ? 'Do Arara' : 'Meu preset'}</small>
                       <small>{p.descricao}</small>
@@ -145,6 +196,14 @@ function Assistente({ catalogo, aoCriar }: { catalogo: Catalogo; aoCriar: () => 
                 })}
               </div>
             </fieldset>
+            <label ref={interruptor} className="sob-medida" title={proibido ? 'Este preset foi configurado para nunca chamar o Claude.' : undefined}>
+              <input type="checkbox" role="switch" checked={incluido || extra} disabled={proibido || incluido}
+                onChange={e => setOpcao(e.target.checked)} />
+              <span>✨ Cena sob medida (Claude) · {incluido ? 'Já incluída' : proibido ? 'Indisponível' : `+${creditos(catalogo.custoSobMedida)}`}
+                <small>{proibido ? 'Este preset foi configurado para nunca chamar o Claude.' : 'O Claude cria a cena do zero para o seu roteiro. A produção leva mais tempo.'}</small>
+              </span>
+            </label>
+            <strong role="status">Total · {creditos(gasto)}</strong>
           </>
         )}
         {passo === 3 && (
@@ -155,7 +214,8 @@ function Assistente({ catalogo, aoCriar }: { catalogo: Catalogo; aoCriar: () => 
               <dt>Ideia</dt><dd>{b.ideia}</dd>
               {b.apelido?.trim() && (<><dt>Apelido sugerido</dt><dd>{b.apelido}</dd></>)}
               <dt>Tom</dt><dd>{TONS.find((t) => t.valor === b.tom)?.nome}</dd>
-              <dt>Formato</dt><dd>{b.formato} · {b.duracao} s · {escolhido?.titulo}{gasto != null && ` · ${creditos(gasto)}`}</dd>
+              <dt>Formato</dt><dd>{b.formato} · {b.duracao} s · {escolhido.titulo}{(incluido || extra) && ' · Cena sob medida'}</dd>
+              <dt>Total</dt><dd>{creditos(gasto)}</dd>
             </dl>
             <label className="caixa">
               <input type="checkbox" checked={pedirAprovacao} onChange={(e) => setPedirAprovacao(e.target.checked)} />
@@ -167,8 +227,8 @@ function Assistente({ catalogo, aoCriar }: { catalogo: Catalogo; aoCriar: () => 
         )}
         {erro && <p className="erro">{erro}</p>}
         <div className="acoes">
-          {passo > 0 && <button className="botao" onClick={() => setPasso(passo - 1)}>Voltar</button>}
-          {passo < 3 && <button className="botao primario" onClick={avancar}>Continuar</button>}
+          {passo > 0 && <button className="botao" onClick={() => irAoPasso(retorno ?? passo - 1)}>Voltar</button>}
+          {passo < 3 && <button className="botao primario" onClick={avancar}>{retorno == null ? 'Continuar' : 'Confirmar preset'}</button>}
           {passo === 3 && <button className="botao primario" disabled={enviando} onClick={criar}>{enviando ? 'Criando…' : 'Criar vídeo'}</button>}
         </div>
       </div>

@@ -71,3 +71,13 @@
   .barra-preset span { order: 0; width: auto; margin-left: auto; }
   .barra-preset button.primario { margin-left: .5rem; }
 }
+.gerador-preset, .notas-gerador {
+  margin: 1.3rem 0; padding: clamp(1rem, 4vw, 2rem); border-radius: var(--raio);
+  background: var(--cartao); box-shadow: var(--sombra);
+}
+.gerador-preset { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); max-width: 46rem; }
+.gerador-preset :is(textarea, fieldset) { min-width: 0; }
+.gerador-preset p { margin: 0; color: var(--suave); }
+.gerador-preset .primario { justify-self: start; }
+.notas-gerador { border-left: 4px solid var(--verde); }
+.notas-gerador ul { margin-bottom: 0; padding-left: 1.2rem; }

@@ -1,4 +1,4 @@
-import type { Catalogo, PresetApi, SchemaPreset, Spec, Validacao } from './presets'
+import type { Catalogo, Gerado, Motor, PresetApi, SchemaPreset, Spec, Validacao } from './presets'
 // Cliente da API Arara (via proxy do Vite, que injeta o token).
 
 export type StatusProjeto =
@@ -52,6 +52,7 @@ export interface Brief {
   formato: '9:16'
   duracao: number
   preset: string
+  sobMedida?: boolean
 }
 
 export interface JobEdicao { id: string; hash: string; state: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED'; attempts: number; error: string | null; bytes: number | null; temVideo: boolean; arquivoId: string | null; atualizadoEm: string }
@@ -94,7 +95,8 @@ async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE' | 'P
   try { dados = texto ? JSON.parse(texto) : null } catch { dados = null }
   if (!r.ok) {
     if (r.status === 401 && !caminho.startsWith('/api/v1/auth/') && caminho !== '/api/v1/me') dispatchEvent(new Event(EVENTO_SEM_SESSAO))
-    const msg = (dados && (dados.message || dados.detail || dados.error)) || `HTTP ${r.status}`
+    const erros = Array.isArray(dados?.erros) ? dados.erros.join(' · ') : undefined
+    const msg = erros || (dados && (dados.message || dados.detail || dados.error)) || `HTTP ${r.status}`
     throw new ErroApi(r.status, msg)
   }
   return dados as T
@@ -158,6 +160,7 @@ export const api = {
   editarPreset: (id: string, spec: Spec) => pedir<PresetApi>(`/api/v1/presets/${id}`, spec, 'PUT'),
   apagarPreset: (id: string) => pedir<void>(`/api/v1/presets/${id}`, undefined, 'DELETE'),
   duplicarPreset: (id: string) => pedir<PresetApi>(`/api/v1/presets/${id}/duplicar`, {}),
+  gerarPreset: (descricao: string, motor?: Motor) => pedir<Gerado>('/api/v1/presets/gerar', { descricao, motor }),
   validarPreset: (spec: Spec) => pedir<Validacao>('/api/v1/presets/validar', spec),
   presetSchema: () => pedir<SchemaPreset>('/api/v1/public/preset-schema.json'),
   chavesApi: () => pedir<{ escopos: string[]; items: ChaveApi[] }>('/api/v1/me/api-keys'),

@@ -1,12 +1,8 @@
 import type { ReactNode } from 'react'
-import { alterar } from '../editorPreset'
+import { alterar, amostras, aparencia } from '../editorPreset'
 import { motores, previas, rotulos, type CampoSchema, type Motor, type SchemaPreset, type Spec } from '../presets'
 
 const nome = (s: string) => rotulos[s] ?? s.charAt(0).toUpperCase() + s.slice(1).replaceAll('_', ' ')
-const imagens: Record<Motor, string> = {
-  '3d_cartoon': '🎬', '2d_papel': '✂️', '3d_explicativo': '🔎', lowpoly_quiz: '💡',
-}
-
 function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
   return <section className="grupo-preset"><h2>{titulo}</h2><div>{children}</div></section>
 }
@@ -23,6 +19,7 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
   const motor = typeof spec.motor === 'string' && Object.hasOwn(motores, spec.motor) && Object.hasOwn(opcoes, spec.motor) ? spec.motor : '3d_cartoon'
   const papel = motor === '2d_papel'
   const campos = schema.properties
+  const efetivo = aparencia(motor, spec)
   function definir(path: string, valor: unknown) {
     let novo = alterar(spec, path, valor)
     if (path === 'claude' && valor !== 'sempre') novo = alterar(novo, 'instrucoes_claude', undefined)
@@ -42,7 +39,9 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
   function campo(path: string, titulo: string, tipo: 'texto' | 'area' | 'lista' | 'cor' | 'switch' | number = 'lista') {
     const partes = path.split('.')
     const regra = partes.reduce<CampoSchema>((r, k) => r.properties![k], schema)
-    const valor = partes.reduce<unknown>((v, k) => v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined, spec)
+    const ler = (obj: unknown) => partes.reduce<unknown>((v, k) => v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined, obj)
+    const definido = ler(spec)
+    const valor = definido === undefined ? ler(efetivo) : definido
     const texto = typeof valor === 'string' ? valor : ''
     const props = { id: path, 'aria-invalid': !!erros[path], 'aria-describedby': erros[path] ? `erro-${path}` : undefined }
     const gravar = (v: unknown) => definir(path, v)
@@ -70,7 +69,7 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
     const indicador = typeof tipo === 'number' || tipo === 'cor' || tipo === 'switch'
     return <div className={`campo-preset ${tipo === 'area' ? 'inteiro' : ''}`}>
       <label htmlFor={path}>{titulo}</label>
-      {indicador && (valor === undefined ? <small>Padrão</small> :
+      {indicador && (definido === undefined ? <small>{tipo === 'switch' ? 'Padrão' : String(valor)}</small> :
         <button type="button" className="restaurar" aria-label={`Restaurar padrão de ${titulo}`} onClick={() => gravar(undefined)}>
           {tipo === 'switch' ? (valor ? 'Sim' : 'Não') : String(valor)} ↺
         </button>)}
@@ -80,17 +79,17 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
   }
 
   const regraReacoes = campos.gags.properties!.reacoes
-  const reacoes = Array.isArray(spec.gags?.reacoes) ? spec.gags.reacoes : []
-  const legenda = spec.legendas
+  const reacoes = Array.isArray(efetivo.gags.reacoes) ? efetivo.gags.reacoes : []
+  const legenda = efetivo.legendas
   const posicao = legenda?.posicao === 'topo' ? 'start' : legenda?.posicao === 'meio' ? 'center' : 'end'
   return <>
     <Grupo titulo="Motor">
       <div className="motores-preset inteiro">
         {(campos.motor.enum as Motor[]).map(m => {
           const pronto = opcoes[m].pronto
-          const slug = m === '3d_cartoon' ? 'padrao' : m === '2d_papel' ? 'papel_2d' : undefined
+          const slug = amostras[m]
           return <button key={m} disabled={!pronto} aria-pressed={motor === m} onClick={() => definir('motor', m)}>
-            <span aria-hidden="true">{imagens[m]}
+            <span aria-hidden="true">{previas[slug].emoji}
               {slug && <img alt="" src={previas[slug].poster} onError={e => { e.currentTarget.hidden = true }} />}
             </span>
             {motores[m]}{!pronto && <small>Em breve</small>}
@@ -111,6 +110,7 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
       {campo('gags.plano', 'Plano das reações')}
       <div className="inteiro">
         <strong>Reações</strong>
+        {spec.gags?.reacoes && <button className="restaurar" onClick={() => definir('gags.reacoes', undefined)}>Restaurar padrão ↺</button>}
         <div className="reacoes-preset" role="group" aria-label="Reações">
           {regraReacoes.items?.enum?.map(v => v && <button key={v} className="botao" aria-pressed={reacoes.includes(v)}
             disabled={!reacoes.includes(v) && reacoes.length >= regraReacoes.maxItems!}

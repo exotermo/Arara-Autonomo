@@ -30,9 +30,10 @@ export interface Spec {
 
 export interface PresetApi {
   id: string; slug: string; titulo: string; descricao: string; motor: Motor
-  sistema: boolean; versao: number; custo: number; atualizadoEm: string; spec: Spec
+  ativo?: boolean; sistema: boolean; versao: number; custo: number; atualizadoEm: string; spec: Spec
 }
-export interface Catalogo { items: PresetApi[]; limite: number; creditos: number }
+export interface Catalogo { items: PresetApi[]; limite: number; creditos: number; custoSobMedida: number }
+export interface Gerado { spec: Spec; notas: string[]; custo: number }
 export interface Validacao { ok: boolean; erros: string[]; custo: number }
 export interface CampoSchema {
   properties?: Record<string, CampoSchema>
@@ -49,7 +50,7 @@ export interface SchemaPreset {
 }
 
 export const previas: Record<string, { emoji: string; exemplo: string; poster: string }> = Object.fromEntries(
-  Object.entries({ padrao: '🎬', caos_total: '🌀', demonstracao_calma: '🎯', claude_livre: '✨', papel_2d: '✂️' })
+  Object.entries({ padrao: '🎬', caos_total: '🌀', demonstracao_calma: '🎯', claude_livre: '✨', papel_2d: '✂️', explicativo_natal: '🧸', quiz_lowpoly: '🧊' })
     .map(([slug, emoji]) => [slug, { emoji, exemplo: `/presets/${slug}.mp4`, poster: `/presets/${slug}.jpg` }]),
 )
 

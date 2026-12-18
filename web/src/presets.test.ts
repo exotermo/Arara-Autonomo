@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from './api'
-import { alterar, creditos, errosPorCampo, presetInicial } from './editorPreset'
+import { alterar, aparencia, creditos, errosPorCampo, pedido, presetInicial } from './editorPreset'
 import { CartaoPreset } from './paginas/Presets'
 import type { PresetApi } from './presets'
 import { lerRota } from './rota'
@@ -64,4 +64,33 @@ it('respeita saldo, isenção e propriedade nos cartões', () => {
   expect(cartao(meu, -1)).toContain('#/presets/b2')
   expect(cartao(sistema, -1)).not.toMatch(/Editar|Apagar/)
   expect(cartao(sistema, 1)).toContain('Duplicar')
+})
+
+it('aplica padrões do motor sem perder valores explícitos nem alterar o spec', () => {
+  const spec = { camera: { zoom_lento: 0 }, graficos: { lupa: false } }
+  const papel = aparencia('2d_papel', spec)
+  expect(papel.camera).toEqual({ corte_s: 1.3, zoom_lento: 0 })
+  expect(papel.graficos.lupa).toBe(false)
+  expect(papel.legendas.posicao).toBe('topo')
+  expect(aparencia('3d_explicativo', {}).graficos.passos_numerados).toBe(true)
+  expect(aparencia('lowpoly_quiz', {}).graficos.quiz.ativo).toBe(true)
+  expect(spec.camera).not.toHaveProperty('corte_s')
+})
+
+it('cobra o adicional da API somente quando a opção é permitida e ainda não está incluída', () => {
+  expect(pedido(sistema, false, 3).total).toBe(1)
+  expect(pedido(sistema, true, 3)).toMatchObject({ total: 4, extra: true })
+  const sempre = { ...sistema, custo: 2, spec: { claude: 'sempre' } } as const
+  expect(pedido(sempre, true, 3)).toMatchObject({ incluido: true, extra: false, total: 2 })
+  expect(pedido({ ...sistema, spec: { claude: 'nunca' } }, true, 3)).toMatchObject({ proibido: true, extra: false, total: 1 })
+})
+
+it('gera sem salvar e omite o estilo quando não foi sugerido', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ spec: {}, notas: [], custo: 1 })))
+  vi.stubGlobal('fetch', fetch)
+  await api.gerarPreset('Papel recortado')
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenCalledWith('/api/v1/presets/gerar', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ descricao: 'Papel recortado' }),
+  }))
 })
