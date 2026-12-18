@@ -42,12 +42,20 @@
 .ck-copia input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; font-size: .8rem; }
 
 .ck-confira { display: grid; gap: .2rem; padding: .8rem 1rem; border-radius: 12px; background: var(--amarelo-claro); color: var(--tinta); font-size: .9rem; border-left: 4px solid var(--amarelo); }
-.ck-esperando { display: flex; align-items: center; gap: .55rem; margin: 0; font-weight: 600; font-size: .92rem; }
+.ck-status { display: grid; gap: .35rem; padding: 1rem 1.1rem; border-radius: 14px; background: var(--verde-claro); border: 1px solid color-mix(in srgb, var(--verde) 35%, transparent); }
+.ck-status p { margin: 0; font-size: .95rem; line-height: 1.5; color: var(--tinta); }
+.ck-esperando { display: flex; align-items: center; gap: .6rem; margin: 0; font-weight: 800; font-size: 1.1rem !important; color: var(--verde) !important; }
 .ck-pulso { width: .7rem; height: .7rem; border-radius: 50%; background: var(--verde); box-shadow: 0 0 0 0 var(--verde); animation: ck-pulso 1.6s infinite; flex: none; }
 @keyframes ck-pulso { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--verde) 55%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 
-.ck-vendedor { margin: 0; font-size: .84rem; color: var(--suave); line-height: 1.55; }
+.ck-vendedor { display: grid; gap: .7rem; padding: 1rem 1.1rem; border-radius: 14px; border: 1px solid var(--linha); background: var(--cartao); }
+.ck-vendedor p { margin: 0; }
+.ck-vendedor-quem { display: grid; gap: .15rem; font-size: 1rem; color: var(--tinta); }
+.ck-vendedor-quem span { font-size: .9rem; color: var(--suave); }
 .ck-vendedor strong { color: var(--tinta); }
+.ck-vendedor-suporte { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .9rem; color: var(--suave); }
+.ck-vendedor-suporte > span { flex-basis: 100%; }
+.ck-vendedor-suporte .botao { font-size: .88rem; padding: .45rem .9rem; }
 .ck-avisos { list-style: none; margin: 0; padding: .8rem 1rem; display: grid; gap: .45rem; border-radius: 12px; background: var(--f-suave); font-size: .82rem; color: var(--suave); }
 .ck-avisos li { display: flex; gap: .5rem; align-items: flex-start; }
 .ck-avisos svg { flex: none; margin-top: .15rem; color: var(--verde); }

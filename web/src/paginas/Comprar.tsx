@@ -43,15 +43,19 @@ export function TopoSeguro() {
 export function Vendedor({ c }: { c: Partial<Confianca> | null }) {
   if (!c) return null
   return (
-    <p className="ck-vendedor">
-      {c.vendedor ? <>Vendido por <strong>{c.vendedor}</strong> (Arara) · </> : null}
-      pagamento processado pelo <strong>{c.processador ?? 'Mercado Pago'}</strong>
-      {(c.suporteEmail || c.suporteWhatsapp) && <>
-        <br />Suporte: {c.suporteEmail && <a href={`mailto:${c.suporteEmail}`}>{c.suporteEmail}</a>}
-        {c.suporteEmail && c.suporteWhatsapp && ' · '}
-        {c.suporteWhatsapp && <a href={zapLink(c.suporteWhatsapp)} target="_blank" rel="noopener noreferrer">WhatsApp {zapBonito(c.suporteWhatsapp)}</a>}
-      </>}
-    </p>
+    <div className="ck-vendedor">
+      <p className="ck-vendedor-quem">
+        {c.vendedor ? <>Vendido por <strong>{c.vendedor}</strong> (Arara)</> : <>Vendido pela <strong>Arara</strong></>}
+        <span>Pagamento processado pelo <strong>{c.processador ?? 'Mercado Pago'}</strong></span>
+      </p>
+      {(c.suporteEmail || c.suporteWhatsapp) && (
+        <p className="ck-vendedor-suporte">
+          <span>Dúvidas antes ou depois de pagar? Fale com a gente:</span>
+          {c.suporteWhatsapp && <a className="botao" href={zapLink(c.suporteWhatsapp)} target="_blank" rel="noopener noreferrer">WhatsApp {zapBonito(c.suporteWhatsapp)}</a>}
+          {c.suporteEmail && <a className="botao" href={`mailto:${c.suporteEmail}`}>{c.suporteEmail}</a>}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -200,8 +204,11 @@ export function Comprar() {
             <strong>Antes de confirmar no app do banco, confira:</strong>
             <span>valor <b>{BRL(pedido.valorCentavos)}</b>{pedido.vendedor ? <> · recebedor <b>{pedido.vendedor}</b></> : null} · via <b>Mercado Pago</b></span>
           </div>
-          <p className="ck-esperando"><span className="ck-pulso" aria-hidden="true" /> Aguardando o pagamento. Esta página confirma sozinha em poucos segundos.</p>
-          <p className="nota">Depois de pago, você recebe o comprovante com um código de verificação no e-mail{pedido.comprovanteWhatsapp ? ' e no WhatsApp' : ''}, e o link para criar a sua conta.</p>
+          <div className="ck-status" role="status">
+            <p className="ck-esperando"><span className="ck-pulso" aria-hidden="true" /> Aguardando o pagamento</p>
+            <p>Esta página confirma sozinha em poucos segundos, não precisa atualizar.</p>
+            <p>Depois de pago, você recebe o <strong>comprovante com código de verificação</strong> no e-mail{pedido.comprovanteWhatsapp ? ' e no WhatsApp' : ''}, e o <strong>link para criar a sua conta</strong>.</p>
+          </div>
           <Vendedor c={c} />
           <Avisos />
         </div>
