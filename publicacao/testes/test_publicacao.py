@@ -608,3 +608,169 @@ class Laco(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- marco 110: token do cliente, TikTok pela API, Kwai assistido
+from publicacao.publicador import tiktok_api  # noqa: E402
+
+
+class _TikTok(BaseHTTPRequestHandler):
+    estado = {}
+
+    def log_message(self, *a):
+        pass
+
+    def _json(self, codigo, corpo):
+        b = json.dumps(corpo).encode()
+        self.send_response(codigo)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_POST(self):
+        corpo = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        e = _TikTok.estado
+        e["chamadas"].append(self.path)
+        if self.headers.get("Authorization") != "Bearer tt-acc":
+            return self._json(401, {"error": {"code": "access_token_invalid"}})
+        porta = self.server.server_port
+        if self.path == "/v2/post/publish/creator_info/query/":
+            return self._json(200, {"data": {"creator_nickname": "Loja TT", "privacy_level_options": ["SELF_ONLY", "PUBLIC_TO_EVERYONE"]},
+                                    "error": {"code": "ok"}})
+        if self.path in ("/v2/post/publish/inbox/video/init/", "/v2/post/publish/video/init/"):
+            e["init"] = corpo
+            return self._json(200, {"data": {"publish_id": "pub1", "upload_url": f"http://127.0.0.1:{porta}/up"}, "error": {"code": "ok"}})
+        if self.path == "/v2/post/publish/status/fetch/":
+            st = e["final"] if e["polls"] > 0 else "PROCESSING_UPLOAD"
+            e["polls"] += 1
+            return self._json(200, {"data": {"status": st, "publicaly_available_post_id": [7311] if st == "PUBLISH_COMPLETE" else []},
+                                    "error": {"code": "ok"}})
+        self._json(404, {})
+
+    def do_PUT(self):
+        e = _TikTok.estado
+        e["recebido"] = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        e["range"] = self.headers.get("Content-Range")
+        self.send_response(201)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+class TikTokApi(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), _TikTok)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.video = cls.tmp / "v.mp4"
+        cls.video.write_bytes(b"x" * 1000)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+
+    def setUp(self):
+        _TikTok.estado = {"chamadas": [], "polls": 0, "final": "SEND_TO_USER_INBOX"}
+        self.marcas = []
+        os.environ["ARARA_TIKTOK_API_URL"] = f"http://127.0.0.1:{self.srv.server_port}"
+        os.environ.pop("ARARA_TIKTOK_AUDITADO", None)
+
+    def tearDown(self):
+        os.environ.pop("ARARA_TIKTOK_API_URL", None)
+        os.environ.pop("ARARA_TIKTOK_AUDITADO", None)
+
+    def envio(self, ensaio=False, vis="PUBLIC"):
+        return Envio("p", "TIKTOK", ensaio, vis, "", "Legenda #fyp", self.video, None, None, self.tmp, self.marcas.append)
+
+    def publicar(self, envio, escopos="video.upload video.publish"):
+        t = tiktok_api.TikTok("tt-acc", escopos, espera=0.01, limite_s=5)
+        return t.publicar(envio)
+
+    def test_sem_auditoria_vai_como_rascunho_e_fica_assistido(self):
+        r = self.publicar(self.envio())
+        self.assertEqual((r.status, r.remote_id), ("assistido", "pub1"))
+        self.assertIn("/v2/post/publish/inbox/video/init/", _TikTok.estado["chamadas"])
+        self.assertNotIn("/v2/post/publish/video/init/", _TikTok.estado["chamadas"])
+        self.assertEqual(_TikTok.estado["recebido"], b"x" * 1000)
+        self.assertEqual(_TikTok.estado["range"], "bytes 0-999/1000")
+        self.assertEqual(self.marcas, ["tiktok:pub1", "tiktok:pub1:enviado"])
+        self.assertIn("Legenda #fyp", r.nota)
+
+    def test_auditado_posta_direto_com_visibilidade(self):
+        os.environ["ARARA_TIKTOK_AUDITADO"] = "true"
+        _TikTok.estado["final"] = "PUBLISH_COMPLETE"
+        r = self.publicar(self.envio())
+        self.assertEqual((r.status, r.remote_id), ("publicado", "7311"))
+        self.assertEqual(_TikTok.estado["init"]["post_info"]["privacy_level"], "PUBLIC_TO_EVERYONE")
+        self.assertEqual(_TikTok.estado["init"]["post_info"]["title"], "Legenda #fyp")
+
+    def test_auditado_sem_escopo_de_publicar_ainda_e_rascunho(self):
+        os.environ["ARARA_TIKTOK_AUDITADO"] = "true"
+        self.assertEqual(self.publicar(self.envio(), escopos="video.upload").status, "assistido")
+
+    def test_ensaio_so_consulta_o_criador(self):
+        r = self.publicar(self.envio(ensaio=True))
+        self.assertEqual(r.status, "ensaiado")
+        self.assertIn("Loja TT", r.nota)
+        self.assertEqual(_TikTok.estado["chamadas"], ["/v2/post/publish/creator_info/query/"])
+
+    def test_token_recusado_pede_humano_antes_de_enviar(self):
+        with self.assertRaises(PrecisaHumano):
+            tiktok_api.TikTok("outro", "video.upload", espera=0.01).publicar(self.envio())
+        self.assertNotIn("recebido", _TikTok.estado)
+
+    def test_falha_no_processamento_e_falhou(self):
+        _TikTok.estado["final"] = "FAILED"
+        with self.assertRaises(Falhou):
+            self.publicar(self.envio())
+
+
+class ApiComDono(ApiFalsa):
+    """Claim com dono; a rota de token devolve o que o teste mandar (dict, 404 ou 409)."""
+    def __init__(self, video, destino, token):
+        super().__init__(video)
+        self.destino, self.token = destino, token
+
+    def req(self, metodo, caminho, corpo=None, bruto=False, tempo=60):
+        if "/api/v1/integracoes/" in caminho:
+            self.chamadas.append((metodo, caminho, corpo))
+            if isinstance(self.token, int):
+                from publicacao.comum import ErroApi
+                raise ErroApi(self.token)
+            return self.token
+        r = super().req(metodo, caminho, corpo, bruto, tempo)
+        if caminho.endswith("/claim"):
+            r["destination"], r["ownerId"] = self.destino, "dono-1"
+        return r
+
+
+class LacoComDono(Laco):
+    def rodar_com(self, destino, token, adaptador=None):
+        api = ApiComDono(self.video, destino, token)
+        publicador.ciclo(api, self.args, adaptador or publicador.adaptador_padrao, log=lambda m: None)
+        return api
+
+    def test_kwai_e_assistido_com_a_legenda(self):
+        api = self.rodar_com("KWAI", 404)
+        self.assertEqual(api.resultados[0]["status"], "assistido")
+        self.assertIn("x afiliado", api.resultados[0]["error"])
+
+    def test_token_do_dono_vai_para_o_adaptador(self):
+        visto = {}
+
+        def ad(e, a, l):
+            visto["tk"] = e.credencial("tiktok")
+            return Resultado("assistido", "pub1", None, "rascunho")
+        api = self.rodar_com("TIKTOK", {"accessToken": "tt-acc", "escopos": "video.upload"}, ad)
+        self.assertEqual(visto["tk"]["accessToken"], "tt-acc")
+        self.assertIn(("GET", "/api/v1/integracoes/dono-1/tiktok/token", None), api.chamadas)
+
+    def test_dono_que_revogou_pede_humano_sem_enviar(self):
+        api = self.rodar_com("YOUTUBE_SHORTS", 409)
+        self.assertEqual(api.resultados[0]["status"], "precisa_humano")
+        self.assertIn("conectar de novo", api.resultados[0]["error"])
+
+    def test_api_fora_ao_pedir_token_e_falhou_nao_desconhecido(self):
+        api = self.rodar_com("IG_REELS", 503)
+        self.assertEqual(api.resultados[0]["status"], "falhou")

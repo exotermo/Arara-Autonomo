@@ -48,8 +48,10 @@ def comissao(pct):
     return _clamp(pct / PESOS['comissao_referencia_pct'])
 
 
-def pontuar(produto, sinais=(), nota_video=None, riscos=(), saturacao=0.0):
-    """produto: {preco, avaliacao, vendas, comissao_pct}. nota_video: 1 a 5 ou None. saturacao: 0 a 1 (muitos vídeos já cobrem)."""
+def pontuar(produto, sinais=(), nota_video=None, riscos=(), saturacao=0.0, desempenho=None):
+    """produto: {preco, avaliacao, vendas, comissao_pct}. nota_video: 1 a 5 ou None. saturacao: 0 a 1 (muitos vídeos já cobrem).
+    desempenho: {nota 0 a 1, videos, viewsMedia} dos vídeos já publicados no nicho (marco 110), ou None quando ainda não há dado:
+    soma ou tira até desempenho_max/2 pontos em torno do neutro 0,5."""
     partes = {
         'demanda': round(PESOS['demanda_max'] * demanda(list(sinais)), 1),
         'prova_social': round(PESOS['prova_social_max'] * prova_social(produto.get('avaliacao'), produto.get('vendas')), 1),
@@ -58,8 +60,13 @@ def pontuar(produto, sinais=(), nota_video=None, riscos=(), saturacao=0.0):
         'video': round(PESOS['video_max'] * (0.5 if nota_video is None else _clamp((nota_video - 1) / 4)), 1),
     }
     partes['saturacao'] = -round(PESOS['saturacao_penalidade_max'] * _clamp(saturacao), 1)
+    if desempenho and desempenho.get('nota') is not None:
+        partes['desempenho'] = round(PESOS['desempenho_max'] * (_clamp(desempenho['nota']) - 0.5), 1)
     total = sum(partes.values())
     detalhe = {**partes, 'riscos': list(riscos), 'nota_video': nota_video}
+    if 'desempenho' in partes:
+        detalhe['desempenho_origem'] = (f"{desempenho.get('videos', 0)} vídeo(s) publicados no nicho, "
+                                        f"média de {desempenho.get('viewsMedia', 0)} views")
     if riscos and PESOS['risco_zera']:
         detalhe['motivo_zero'] = 'categoria de risco: ' + ', '.join(riscos)
         return 0.0, detalhe

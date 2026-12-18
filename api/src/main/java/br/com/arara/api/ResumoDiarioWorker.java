@@ -1,0 +1,152 @@
+package br.com.arara.api;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Resumo do dia (marco 110): na hora escolhida pelo cliente (padrão 20h, fuso de São Paulo), uma mensagem curta por
+ * WhatsApp e por e-mail com o que ficou pronto, o que espera por ele, o que foi publicado, desempenho e comissões.
+ * Dia sem nada: não manda. Uma vez por cliente e dia (resumo_enviado). Sai pela fila de mensagens ao cliente
+ * (email_outbox → EmailWorker), e vira o evento de webhook resumo.diario.
+ */
+@Component
+class ResumoDiarioWorker {
+    private static final ZoneId SP = ZoneId.of("America/Sao_Paulo");
+    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM", new Locale("pt", "BR"));
+    private final JdbcTemplate db;
+    private final String painel;
+    private final boolean ativo;
+    private final ObjectMapper json = new ObjectMapper();
+
+    /** ARARA_RESUMO_ATIVO liga o envio automático (mensagens reais a clientes reais): desligado até o administrador decidir. */
+    ResumoDiarioWorker(JdbcTemplate db, @Value("${ARARA_PUBLIC_URL:}") String painel, @Value("${ARARA_RESUMO_ATIVO:false}") boolean ativo) {
+        this.db = db; this.painel = painel.replaceAll("/+$", ""); this.ativo = ativo;
+    }
+
+    @Scheduled(fixedDelayString = "${ARARA_RESUMO_POLL_MS:300000}", initialDelay = 60_000)
+    void ciclo() { if (ativo) rodar(LocalDate.now(SP), LocalTime.now(SP).getHour()); }
+
+    /** Clientes cuja hora já chegou e que ainda não receberam o de hoje. Devolve quantos resumos saíram. */
+    int rodar(LocalDate hoje, int horaAgora) {
+        var clientes = db.queryForList("""
+            SELECT u.id,u.email,u.nome,coalesce(a.resumo_whatsapp,true) AS wpp,coalesce(a.resumo_email,true) AS mail
+            FROM app_user u LEFT JOIN preferencia_aviso a ON a.user_id=u.id
+            WHERE u.disabled_at IS NULL AND coalesce(a.hora,20)<=? AND (coalesce(a.resumo_whatsapp,true) OR coalesce(a.resumo_email,true))
+              AND NOT EXISTS (SELECT 1 FROM resumo_enviado r WHERE r.user_id=u.id AND r.dia=?)
+            LIMIT 50""", horaAgora, hoje);
+        int n = 0;
+        for (var c : clientes) if (enviar((UUID) c.get("id"), (String) c.get("email"), (String) c.get("nome"),
+            Boolean.TRUE.equals(c.get("wpp")), Boolean.TRUE.equals(c.get("mail")), hoje)) n++;
+        return n;
+    }
+
+    boolean enviar(UUID usuario, String email, String nome, boolean wpp, boolean mail, LocalDate hoje) {
+        if (db.update("INSERT INTO resumo_enviado(user_id,dia,canais) VALUES(?,?,'') ON CONFLICT DO NOTHING", usuario, hoje) != 1) return false;
+        var d = dados(usuario, hoje);
+        if (!(boolean) d.get("temNovidade")) return false;
+        String texto = texto(nome, d, hoje);
+        String assunto = "Arara: seu resumo de " + DIA.format(hoje);
+        var canais = new ArrayList<String>();
+        if (mail && email != null && email.contains("@")) {
+            db.update("INSERT INTO email_outbox(canal,para,assunto,corpo) VALUES('EMAIL',?,?,?)", email, assunto, texto);
+            canais.add("EMAIL");
+        }
+        if (wpp) {
+            var tel = db.queryForList("""
+                SELECT telefone FROM purchase_order WHERE lower(email)=lower(?) AND telefone IS NOT NULL AND aceite_whatsapp_em IS NOT NULL
+                ORDER BY created_at DESC LIMIT 1""", String.class, email);
+            if (!tel.isEmpty()) {
+                db.update("INSERT INTO email_outbox(canal,para,assunto,corpo) VALUES('WHATSAPP',?,?,?)", tel.getFirst(), assunto, texto);
+                canais.add("WHATSAPP");
+            }
+        }
+        db.update("UPDATE resumo_enviado SET canais=? WHERE user_id=? AND dia=?", String.join(",", canais), usuario, hoje);
+        try {
+            db.queryForList("SELECT arara_emitir(?,'resumo.diario',NULL,?::jsonb)", usuario, json.writeValueAsString(d));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) { /* o resumo já saiu; o evento é extra */ }
+        return true;
+    }
+
+    Map<String, Object> dados(UUID u, LocalDate hoje) {
+        var d = new LinkedHashMap<String, Object>();
+        d.put("dia", hoje.toString());
+        List<String> prontos = db.queryForList("""
+            SELECT p.topic FROM user_file f JOIN content_project p ON p.id=f.project_id
+            WHERE f.user_id=? AND f.excluido_em IS NULL AND (f.criado_em AT TIME ZONE 'America/Sao_Paulo')::date=? ORDER BY f.criado_em""", String.class, u, hoje);
+        d.put("videosProntos", prontos);
+        d.put("aprovacoesPendentes", db.queryForObject("""
+            SELECT count(*) FROM approval_request a JOIN content_project p ON p.id=a.project_id
+            WHERE p.owner_id=? AND a.status='PENDING' AND a.expires_at>now()""", Integer.class, u));
+        d.put("publicados", db.queryForList("""
+            SELECT x.destination AS destino,x.remote_url AS url FROM publication x JOIN content_project p ON p.id=x.project_id
+            WHERE p.owner_id=? AND x.state='PUBLISHED' AND (x.published_at AT TIME ZONE 'America/Sao_Paulo')::date=?""", u, hoje));
+        d.put("esperandoVoce", db.queryForObject("""
+            SELECT count(*) FROM publication x JOIN content_project p ON p.id=x.project_id WHERE p.owner_id=? AND x.state='ASSISTED'""", Integer.class, u));
+        d.put("falhas", db.queryForObject("""
+            SELECT (SELECT count(*) FROM publication x JOIN content_project p ON p.id=x.project_id
+                    WHERE p.owner_id=? AND x.state IN ('FAILED','NEEDS_HUMAN','UNKNOWN') AND (x.updated_at AT TIME ZONE 'America/Sao_Paulo')::date=?)
+                 + (SELECT count(*) FROM entrega_drive e WHERE e.user_id=? AND e.status='FALHOU' AND (e.updated_at AT TIME ZONE 'America/Sao_Paulo')::date=?)""",
+            Integer.class, u, hoje, u, hoje));
+        d.put("viewsTotais", db.queryForObject("""
+            WITH ultima AS (SELECT DISTINCT ON (m.publication_id) m.views FROM metrica_video m JOIN publication x ON x.id=m.publication_id
+                            JOIN content_project p ON p.id=x.project_id WHERE p.owner_id=? ORDER BY m.publication_id,m.dia DESC)
+            SELECT coalesce(sum(views),0) FROM ultima""", Long.class, u));
+        var vendas = db.queryForMap("""
+            SELECT count(*) AS n,coalesce(sum(comissao),0) AS comissao FROM venda_afiliado WHERE user_id=? AND dia=?""", u, hoje);
+        d.put("vendasHoje", ((Number) vendas.get("n")).intValue());
+        d.put("comissaoHoje", vendas.get("comissao"));
+        d.put("creditos", db.queryForObject("""
+            SELECT coalesce(sum(e.creditos_restantes),0) FROM entitlement e JOIN app_user x ON lower(x.email)=lower(e.email)
+            WHERE x.id=? AND e.expira_em>now()""", Integer.class, u));
+        boolean novidade = !prontos.isEmpty() || (int) d.get("aprovacoesPendentes") > 0 || !((List<?>) d.get("publicados")).isEmpty()
+            || (int) d.get("esperandoVoce") > 0 || (int) d.get("falhas") > 0 || (int) d.get("vendasHoje") > 0;
+        d.put("temNovidade", novidade);
+        return d;
+    }
+
+    String texto(String nome, Map<String, Object> d, LocalDate hoje) {
+        var t = new StringBuilder();
+        String primeiro = nome == null || nome.isBlank() ? "" : " " + nome.strip().split("\\s+")[0];
+        t.append("Oi").append(primeiro).append("! Seu dia no Arara (").append(DIA.format(hoje)).append("):\n\n");
+        @SuppressWarnings("unchecked") var prontos = (List<String>) d.get("videosProntos");
+        if (!prontos.isEmpty()) t.append("🎬 ").append(prontos.size()).append(prontos.size() == 1 ? " vídeo ficou pronto: " : " vídeos ficaram prontos: ")
+            .append(String.join(", ", prontos.stream().limit(3).map(s -> s.length() > 50 ? s.substring(0, 50) + "…" : s).toList()))
+            .append(prontos.size() > 3 ? " e mais " + (prontos.size() - 3) : "").append("\n");
+        @SuppressWarnings("unchecked") var pub = (List<Map<String, Object>>) d.get("publicados");
+        if (!pub.isEmpty()) {
+            t.append("📣 Publicados hoje:\n");
+            for (var p : pub.stream().limit(5).toList())
+                t.append("  • ").append(PublicationController.NAMES.getOrDefault((String) p.get("destino"), (String) p.get("destino")))
+                    .append(p.get("url") == null ? "" : ": " + p.get("url")).append("\n");
+        }
+        int pend = (int) d.get("aprovacoesPendentes");
+        if (pend > 0) t.append("✋ ").append(pend).append(pend == 1 ? " aprovação espera" : " aprovações esperam").append(" por você\n");
+        int esp = (int) d.get("esperandoVoce");
+        if (esp > 0) t.append("📲 ").append(esp).append(esp == 1 ? " postagem espera" : " postagens esperam").append(" você publicar no app e colar o link (Kwai/TikTok)\n");
+        int falhas = (int) d.get("falhas");
+        if (falhas > 0) t.append("⚠️ ").append(falhas).append(falhas == 1 ? " envio deu problema" : " envios deram problema").append(" hoje: veja no painel\n");
+        long views = ((Number) d.get("viewsTotais")).longValue();
+        if (views > 0) t.append("👀 ").append(String.format(Locale.forLanguageTag("pt-BR"), "%,d", views)).append(" views somadas nos vídeos do último mês\n");
+        int vendas = (int) d.get("vendasHoje");
+        if (vendas > 0) t.append("💰 ").append(vendas).append(vendas == 1 ? " venda" : " vendas").append(" hoje, R$ ")
+            .append(String.format(Locale.forLanguageTag("pt-BR"), "%.2f", ((BigDecimal) d.get("comissaoHoje")).doubleValue())).append(" de comissão\n");
+        t.append("🎟️ Créditos: ").append(d.get("creditos")).append("\n");
+        if (!painel.isEmpty()) t.append("\nPainel: ").append(painel).append("\n");
+        t.append("\nPara mudar a hora ou desligar este resumo: Integrações → Avisos.");
+        return t.toString();
+    }
+}

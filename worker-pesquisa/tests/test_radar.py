@@ -27,6 +27,30 @@ class Falsa:
 
 
 class Score(unittest.TestCase):
+    def test_desempenho_real_do_nicho_soma_ou_tira_em_torno_do_neutro(self):
+        p = {'preco': 80, 'avaliacao': 4.6, 'vendas': 500, 'comissao_pct': 10}
+        base, d0 = score.pontuar(p)
+        alto, d1 = score.pontuar(p, desempenho={'nota': 1.0, 'videos': 3, 'viewsMedia': 90000})
+        baixo, d2 = score.pontuar(p, desempenho={'nota': 0.0, 'videos': 2, 'viewsMedia': 3})
+        self.assertNotIn('desempenho', d0)
+        self.assertEqual((d1['desempenho'], d2['desempenho']), (5.0, -5.0))
+        self.assertAlmostEqual(alto - base, 5.0, places=1)
+        self.assertAlmostEqual(base - baixo, 5.0, places=1)
+        self.assertIn('3 vídeo(s)', d1['desempenho_origem'])
+        self.assertEqual(score.pontuar(p, desempenho={'nota': None})[0], base)
+
+    def test_pipeline_usa_o_desempenho_do_nicho(self):
+        pipeline.DESEMPENHO.clear()
+        bruto = {'nome': 'Comedouro automático para gatos', 'url': 'https://www.amazon.com.br/dp/B000000001', 'preco': 90, 'avaliacao': 4.5}
+        sem = pipeline.montar_produto(bruto, 'pet')[0]
+        nicho = sem['nicho'] or 'pet'
+        pipeline.DESEMPENHO[nicho] = {'nota': 1.0, 'videos': 1, 'viewsMedia': 100000}
+        try:
+            com = pipeline.montar_produto(bruto, 'pet')[0]
+        finally:
+            pipeline.DESEMPENHO.clear()
+        self.assertGreater(com['score'], sem['score'])
+
     def test_produto_bom_pontua_alto_e_explica(self):
         p, d = score.pontuar({'preco': 39.9, 'avaliacao': 4.8, 'vendas': 5000, 'comissao_pct': 12},
                              sinais=[{'fonte': 'google_trends', 'posicao': 1}, {'fonte': 'youtube', 'views': 2_000_000}, {'fonte': 'x', 'posicao': 3}],

@@ -247,6 +247,7 @@ def main(argv=None):
         if a.cmd == 'abrir':   # só abre a janela para você; não fala com a API nem precisa do token
             marketplaces.abrir_para_humano(a.fonte); return 0
         api = ApiRadar()
+        pipeline.DESEMPENHO.update(api.desempenho())   # marco 110: vídeos já publicados no nicho entram na nota
         if a.cmd == 'semear': print(semear(api), 'nichos')
         elif a.cmd == 'importar-ml':
             from pathlib import Path

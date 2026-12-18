@@ -35,11 +35,13 @@ class Envio:
     thumb_horizontal: Optional[Path]
     pasta: Path                     # screenshots e registros locais (nunca enviados)
     marcar: Callable[[Optional[str]], None] = field(default=lambda ref=None: None)  # renova lease + grava referência
+    # marco 110: token curto da conta do dono do vídeo ("google", "tiktok", "meta"); None = o dono não ligou (usa a do operador, se houver)
+    credencial: Callable[[str], Optional[dict]] = field(default=lambda slug: None)
 
 
 @dataclass
 class Resultado:
-    status: str                     # publicado | ensaiado
+    status: str                     # publicado | ensaiado | assistido (o cliente posta no app e confirma o link)
     remote_id: Optional[str] = None
     url: Optional[str] = None
     nota: Optional[str] = None

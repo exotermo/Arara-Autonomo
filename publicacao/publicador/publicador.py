@@ -18,12 +18,21 @@ import time
 from pathlib import Path
 
 from ..comum import Api, ErroApi
-from . import meta, navegador, youtube
-from .base import Desconhecido, Envio, Falhou, PrecisaHumano
+import os
+
+from . import meta, navegador, tiktok_api, youtube
+from .base import Desconhecido, Envio, Falhou, PrecisaHumano, Resultado
 
 META = {"IG_REELS", "IG_STORY", "FACEBOOK_REELS"}
 YOUTUBE_API = {"YOUTUBE_SHORTS", "YOUTUBE"}  # o Google recusa login em navegador automatizado
 NAVEGADOR = {"TIKTOK", "KWAI"}
+
+
+def kwai_assistido(envio):
+    """O Kwai não tem API: o cliente posta no app e cola o link no painel (a legenda vai no aviso)."""
+    if envio.ensaio:
+        return Resultado("ensaiado", None, None, "Kwai é assistido: no envio real o cliente recebe a legenda e confirma o link")
+    return Resultado("assistido", None, None, "Legenda:\n" + envio.texto.strip())
 
 
 def adaptador_padrao(envio, args, log):
@@ -31,6 +40,12 @@ def adaptador_padrao(envio, args, log):
         return meta.publicar(envio)
     if envio.destino in YOUTUBE_API:
         return youtube.publicar(envio)
+    if envio.destino == "TIKTOK":
+        tk = envio.credencial("tiktok")
+        if tk:
+            return tiktok_api.publicar(envio, tk["accessToken"], tk.get("escopos", ""))
+    if envio.destino == "KWAI" and os.environ.get("ARARA_KWAI_NAVEGADOR", "false").lower() != "true":
+        return kwai_assistido(envio)
     if envio.destino in NAVEGADOR:
         return navegador.publicar(envio, headless=args.headless, log=log)
     raise Falhou(f"destino sem adaptador: {envio.destino}")
@@ -66,9 +81,25 @@ def processar(api, item, args, adaptador=adaptador_padrao, log=print):
             f.write_bytes(api.req("GET", f"/api/v1/publication-kits/{dados['packageId']}/thumb/{tipo}", bruto=True))
             thumbs[tipo] = f
         m = dados["metadata"]
+        dono = dados.get("ownerId")
+
+        def credencial(slug):
+            """Token curto da conta do dono. 404 = não ligou (cai na conta do operador, se houver); 409 = revogou."""
+            if not dono:
+                return None
+            try:
+                return api.req("GET", f"/api/v1/integracoes/{dono}/{slug}/token")
+            except ErroApi as e:
+                if e.status == 404:
+                    return None
+                if e.status == 409:
+                    raise PrecisaHumano(f"o cliente revogou o acesso de {slug}: ele precisa conectar de novo em Integrações") from None
+                raise Falhou(f"API não entregou o token de {slug} (HTTP {e.status}); nada foi enviado") from None
+
         envio = Envio(id=pid, destino=dados["destination"], ensaio=dados["mode"] == "DRY_RUN",
                       visibilidade=dados["visibility"], titulo=m.get("titulo", ""), texto=m["texto"], video=video,
-                      thumb_vertical=thumbs["vertical"], thumb_horizontal=thumbs["horizontal"], pasta=pasta, marcar=marcar)
+                      thumb_vertical=thumbs["vertical"], thumb_horizontal=thumbs["horizontal"], pasta=pasta, marcar=marcar,
+                      credencial=credencial)
     except ErroApi:
         raise
     except Exception as e:

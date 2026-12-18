@@ -163,7 +163,34 @@ def conferir(caminho=CONFIG, log=print):
     return 0
 
 
+def config_do_cliente(tk, base=None):
+    """Token da Página do cliente pedido na hora com o token longo dele; IDs da Página e do Instagram vêm da conexão."""
+    cfg = dict(base or carregar_config())
+    for k in ("META_PAGE_ID", "META_PAGE_TOKEN", "META_IG_USER_ID"):
+        cfg.pop(k, None)
+    pagina = tk.get("pagina_id")
+    if not pagina:
+        raise PrecisaHumano("a conta Meta do cliente não tem Página do Facebook: crie uma e ligue o Instagram profissional a ela")
+    url = f"{cfg['META_GRAPH_URL'].rstrip('/')}/{pagina}?fields=access_token"
+    r = urllib.request.Request(url, headers={"Authorization": "Bearer " + tk["accessToken"]})
+    try:
+        with urllib.request.urlopen(r, timeout=30) as resp:
+            token = json.loads(resp.read()).get("access_token")
+    except urllib.error.HTTPError as e:
+        raise PrecisaHumano(f"a Meta recusou o acesso à Página (HTTP {e.code}): o cliente precisa conectar de novo") from None
+    if not token:
+        raise PrecisaHumano("a Meta não liberou o token da Página: confira se o cliente marcou a Página ao conectar")
+    cfg["META_PAGE_ID"], cfg["META_PAGE_TOKEN"] = pagina, token
+    if tk.get("ig_id"):
+        cfg["META_IG_USER_ID"] = tk["ig_id"]
+    return cfg
+
+
 def publicar(envio, meta=None):
+    if meta is None:
+        tk = envio.credencial("meta")
+        if tk:
+            meta = Meta(cfg=config_do_cliente(tk))
     meta = meta or Meta()
     if envio.destino == "IG_REELS":
         return meta.instagram(envio, "REELS")

@@ -226,6 +226,8 @@ class PublicationController {
         out.put("metadata",json.readTree((String)row.get("metadata")).path((String)row.get("destination")));
         out.put("video",Map.of("path",row.get("local_path"),"sha256",row.get("video_sha256")));
         out.put("packageId",db.queryForObject("SELECT package_id FROM publication WHERE id=?",UUID.class,id));
+        // marco 110: o publicador posta com a conta do dono do vídeo (token curto pela rota de serviço)
+        out.put("ownerId",db.queryForObject("SELECT owner_id FROM content_project WHERE id=?",UUID.class,row.get("project_id")));
         return out;
     }
     private void requireLease(Map<String,Object> row,UUID lease) {
@@ -240,14 +242,14 @@ class PublicationController {
         db.update("UPDATE publication SET lease_until=clock_timestamp()+interval '30 minutes',attempt_ref=coalesce(?,attempt_ref),updated_at=now() WHERE id=?",request.attemptRef(),id);
         return Map.of("id",id,"state","PUBLISHING");
     }
-    record Result(@NotNull UUID leaseId,@NotNull @Pattern(regexp="publicado|ensaiado|falhou|desconhecido|precisa_humano") String status,
+    record Result(@NotNull UUID leaseId,@NotNull @Pattern(regexp="publicado|ensaiado|falhou|desconhecido|precisa_humano|assistido") String status,
                   @Size(max=300) String remoteId,@Size(max=1000) String url,@Size(max=2000) String error) {}
     @PostMapping("/publications/{id}/result")
     Map<String,Object> result(@PathVariable UUID id,@Valid @RequestBody Result request) {
         var row=lock(id);
         String next=switch(request.status()) {
             case "publicado" -> "PUBLISHED"; case "ensaiado" -> "REHEARSED"; case "falhou" -> "FAILED";
-            case "desconhecido" -> "UNKNOWN"; default -> "NEEDS_HUMAN";
+            case "desconhecido" -> "UNKNOWN"; case "assistido" -> "ASSISTED"; default -> "NEEDS_HUMAN";
         };
         if(next.equals(row.get("state")) && request.leaseId().equals(row.get("lease_id"))) return Map.of("id",id,"state",next,"replayed",true);
         requireLease(row,request.leaseId());
@@ -256,6 +258,7 @@ class PublicationController {
             require(request.url()!=null && request.url().startsWith("https://"));
         }
         if("REHEARSED".equals(next) && !"DRY_RUN".equals(row.get("mode"))) throw conflict();
+        if("ASSISTED".equals(next) && "DRY_RUN".equals(row.get("mode"))) throw conflict();
         db.update("UPDATE publication SET state=?,lease_until=NULL,remote_id=coalesce(?,remote_id),remote_url=coalesce(?,remote_url),last_error=?,published_at=CASE WHEN ?='PUBLISHED' THEN now() ELSE published_at END,updated_at=now() WHERE id=?",
             next,request.remoteId(),request.url(),request.error(),next,id);
         UUID project=(UUID)row.get("project_id"); String dest=NAMES.get((String)row.get("destination"));
@@ -268,6 +271,8 @@ class PublicationController {
                 (request.error()==null?"":"\n"+request.error()));
             case "FAILED" -> ProductionController.alert(db,key,project,"⚠️ Publicação em "+dest+" falhou antes de enviar: "+cut(request.error(),400)+
                 "\nNada foi publicado. Para tentar de novo: POST /publications/"+id+"/retry.");
+            case "ASSISTED" -> ProductionController.alert(db,key,project,"📲 "+dest+" é postado por você: baixe o vídeo no painel, poste no app com a legenda abaixo e depois cole o link do post no painel (Publicações → Confirmar).\n\n"+
+                cut(request.error(),1500));
             case "UNKNOWN" -> ProductionController.alert(db,key,project,"⚠️ Publicação em "+dest+" caiu depois do envio: não sei se foi publicada. Não vou repetir sozinho."+
                 "\nConfira na plataforma e informe: POST /publications/"+id+"/reconcile.");
             default -> ProductionController.alert(db,key,project,"✋ "+dest+" pede ação humana (login, verificação ou aviso da plataforma): "+cut(request.error(),400)+

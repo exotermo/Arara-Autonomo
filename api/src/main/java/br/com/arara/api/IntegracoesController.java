@@ -47,11 +47,12 @@ class IntegracoesController {
     private final Cofre cofre;
     private final Acesso acesso;
     private final Afiliados afiliados;
+    private final Conexoes conexoes;
     private final String publicUrl;
 
-    IntegracoesController(JdbcTemplate db, List<ProvedorOAuth> lista, Cofre cofre, Acesso acesso, Afiliados afiliados,
+    IntegracoesController(JdbcTemplate db, List<ProvedorOAuth> lista, Cofre cofre, Acesso acesso, Afiliados afiliados, Conexoes conexoes,
                           @Value("${ARARA_PUBLIC_URL:}") String publicUrl) {
-        this.db = db; this.cofre = cofre; this.acesso = acesso; this.afiliados = afiliados; this.publicUrl = publicUrl.replaceAll("/+$", "");
+        this.db = db; this.conexoes = conexoes; this.cofre = cofre; this.acesso = acesso; this.afiliados = afiliados; this.publicUrl = publicUrl.replaceAll("/+$", "");
         for (String c : List.of("GOOGLE", "TIKTOK", "META"))   // ordem da tela; o Google primeiro (a tela antiga lia items[0])
             lista.stream().filter(p -> p.codigo().equals(c)).findFirst().ifPresent(p -> provedores.put(c.toLowerCase(Locale.ROOT), p));
     }
@@ -252,28 +253,11 @@ class IntegracoesController {
     @GetMapping("/api/v1/integracoes/{usuario}/{slug}/token")
     Map<String, Object> token(@PathVariable UUID usuario, @PathVariable String slug, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
         if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        var p = provedor(slug);
-        var rows = db.queryForList("SELECT refresh_cifrado,escopos,detalhes::text AS detalhes FROM social_connection WHERE user_id=? AND provider=? AND status='ATIVA'",
-            usuario, p.codigo());
-        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Esta conta não ligou " + p.nome());
-        try {
-            var t = p.acesso(new String(cofre.decifrar((byte[]) rows.getFirst().get("refresh_cifrado")), StandardCharsets.UTF_8));
-            if (t.novoSegredo() != null)
-                db.update("UPDATE social_connection SET refresh_cifrado=?,segredo_expira_em=? WHERE user_id=? AND provider=?",
-                    cofre.cifrar(t.novoSegredo().getBytes(StandardCharsets.UTF_8)), t.novoSegredoExpira() == null ? null : Timestamp.from(t.novoSegredoExpira()), usuario, p.codigo());
-            db.update("UPDATE social_connection SET last_used_at=now() WHERE user_id=? AND provider=?", usuario, p.codigo());
-            var r = new LinkedHashMap<String, Object>();
-            r.put("accessToken", t.acesso()); r.put("expiresIn", t.expiraEm()); r.put("escopos", rows.getFirst().get("escopos"));
-            var det = new com.fasterxml.jackson.databind.ObjectMapper().readTree((String) rows.getFirst().get("detalhes"));
-            for (String k : List.of("pagina_id", "ig_id", "open_id")) if (det.hasNonNull(k)) r.put(k, det.path(k).asText());
-            return r;
-        } catch (ResponseStatusException e) {
-            if (e.getStatusCode() == HttpStatus.CONFLICT) {   // o usuário revogou no provedor: pede para ligar de novo
-                db.update("UPDATE social_connection SET status='REVOGADA' WHERE user_id=? AND provider=?", usuario, p.codigo());
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "O acesso foi revogado em " + p.nome() + "; o usuário precisa conectar de novo");
-            }
-            throw e;
-        } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+        var a = conexoes.acesso(usuario, provedor(slug).codigo());
+        var r = new LinkedHashMap<String, Object>();
+        r.put("accessToken", a.token()); r.put("expiresIn", a.expiraEm()); r.put("escopos", String.join(" ", new java.util.TreeSet<>(a.escopos())));
+        for (String k : List.of("pagina_id", "ig_id", "open_id")) if (a.detalhes().hasNonNull(k)) r.put(k, a.detalhes().path(k).asText());
+        return r;
     }
 
     // ================================================================== afiliados

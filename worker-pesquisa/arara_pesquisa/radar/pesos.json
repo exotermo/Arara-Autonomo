@@ -4,10 +4,17 @@
   "preco_max": 15,
   "comissao_max": 10,
   "video_max": 20,
-  "preco_ideal": [25, 150],
-  "preco_limite": [10, 400],
+  "preco_ideal": [
+    25,
+    150
+  ],
+  "preco_limite": [
+    10,
+    400
+  ],
   "comissao_referencia_pct": 12,
   "comissao_desconhecida": 0.5,
   "saturacao_penalidade_max": 10,
-  "risco_zera": true
+  "risco_zera": true,
+  "desempenho_max": 10
 }

@@ -72,3 +72,16 @@ ALTER TABLE publication ADD CONSTRAINT publication_state_check CHECK (state IN
 -- Link de afiliado: guarda a URL original quando um conector de loja a converte.
 ALTER TABLE affiliate_link ADD COLUMN url_original text;
 ALTER TABLE affiliate_link ADD COLUMN conversor text;
+
+-- Entrega no Google Drive (pasta "Arara" criada pelo app): uma linha por arquivo final; nunca reenviado sozinho.
+CREATE TABLE entrega_drive (
+  file_id uuid PRIMARY KEY REFERENCES user_file(id),
+  user_id uuid NOT NULL REFERENCES app_user(id),
+  status text NOT NULL CHECK (status IN ('ENVIANDO','ENVIADO','FALHOU')),
+  tentativas integer NOT NULL DEFAULT 1,
+  drive_id text,
+  link text,
+  erro text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);

@@ -5,6 +5,10 @@ from .nichos import NICHOS, classificar_nicho, riscos
 FONTE_AMAZON = 'amazon_br'
 
 
+# Desempenho real por nicho (GET /api/v1/radar/desempenho), carregado uma vez por execução em __main__; vazio = neutro.
+DESEMPENHO = {}
+
+
 def montar_produto(bruto, nicho_padrao, marketplace='AMAZON', fonte=FONTE_AMAZON, nota_video=None, saturacao=0.0, lumi=None):
     """Devolve (corpo_para_API, sinal). O nicho do título vence o do departamento quando bate com outro nicho."""
     r = riscos(bruto['nome'])
@@ -16,7 +20,7 @@ def montar_produto(bruto, nicho_padrao, marketplace='AMAZON', fonte=FONTE_AMAZON
     sinal = sinais[0]
     pts, detalhe = pontuacao.pontuar(
         {'preco': bruto.get('preco'), 'avaliacao': bruto.get('avaliacao'), 'vendas': bruto.get('vendas') or bruto.get('avaliacoes_qtd') or bruto.get('curtidas'), 'comissao_pct': bruto.get('comissao_pct')},
-        sinais=sinais, nota_video=nota_video, riscos=r, saturacao=saturacao)
+        sinais=sinais, nota_video=nota_video, riscos=r, saturacao=saturacao, desempenho=DESEMPENHO.get(nicho))
     if lumi: detalhe['produto_generico'] = lumi.get('produto')
     detalhe.update({'avaliacoes_qtd': bruto.get('avaliacoes_qtd'), 'vendas': bruto.get('vendas'), 'curtidas': bruto.get('curtidas'), 'comissao_pct': bruto.get('comissao_pct'), 'posicao_lista': bruto.get('posicao'), 'fonte': fonte,
                     'listas': [x['fonte'] for x in sinais], 'subcategoria': bruto.get('subcategoria'), 'departamento': bruto.get('departamento'),

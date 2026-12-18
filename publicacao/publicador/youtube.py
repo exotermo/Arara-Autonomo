@@ -118,15 +118,15 @@ def _erro(codigo, corpo, onde):
 
 
 class YouTube:
-    def __init__(self, cfg=None, espera=5.0, limite_s=600, retomadas=3):
+    def __init__(self, cfg=None, espera=5.0, limite_s=600, retomadas=3, acesso=None):
         self.cfg = cfg if cfg is not None else carregar_config()
-        if not self.cfg.get("client_id") or not self.cfg.get("refresh_token"):
+        if not acesso and (not self.cfg.get("client_id") or not self.cfg.get("refresh_token")):
             raise PrecisaHumano("YouTube não autorizado: salve youtube-client.json e rode 'publicador autorizar youtube'")
         self.api = self.cfg["YOUTUBE_API_URL"].rstrip("/")
         self.up = self.cfg["YOUTUBE_UPLOAD_URL"].rstrip("/")
         self.auditado = str(self.cfg.get("YOUTUBE_AUDITADO", "false")).lower() == "true"
         self.espera, self.limite_s, self.retomadas = espera, limite_s, retomadas
-        self._token = None
+        self._token = acesso   # token curto da conta do cliente (ligada no painel); sem ele, renova com o refresh do operador
 
     def _acesso(self):
         if self._token:
@@ -259,6 +259,12 @@ def aplicar_thumb(video_id, thumb, yt=None):
 def publicar(envio, yt=None):
     if envio.destino not in ("YOUTUBE_SHORTS", "YOUTUBE"):
         raise Falhou(f"destino {envio.destino} não é do YouTube")
+    if yt is None:
+        tk = envio.credencial("google")
+        if tk:
+            cfg = carregar_config()
+            cfg["YOUTUBE_AUDITADO"] = os.environ.get("YOUTUBE_AUDITADO", cfg.get("YOUTUBE_AUDITADO", "false"))
+            yt = YouTube(cfg=cfg, acesso=tk["accessToken"])
     return (yt or YouTube()).publicar(envio)
 
 

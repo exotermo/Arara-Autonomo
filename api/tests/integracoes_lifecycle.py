@@ -2,7 +2,7 @@
 
 Na raiz do repositório: python3 api/tests/integracoes_lifecycle.py   (Docker, Java 21 e portas 18095 e 18096 livres)
 """
-import base64, hashlib, json, sys, threading, urllib.error, urllib.parse, urllib.request, uuid
+import base64, hashlib, json, os, sys, threading, urllib.error, urllib.parse, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -20,9 +20,11 @@ A.EXTRA_ENV = {'ARARA_GOOGLE_CLIENT_ID': 'cliente-teste', 'ARARA_GOOGLE_CLIENT_S
                'ARARA_GOOGLE_AUTH_URL': G + '/auth', 'ARARA_GOOGLE_TOKEN_URL': G + '/token', 'ARARA_GOOGLE_REVOKE_URL': G + '/revoke', 'ARARA_GOOGLE_USERINFO_URL': G + '/userinfo',
                'ARARA_TIKTOK_CLIENT_KEY': 'tt-chave', 'ARARA_TIKTOK_CLIENT_SECRET': 'tt-segredo', 'ARARA_TIKTOK_AUTH_URL': G + '/tt/auth', 'ARARA_TIKTOK_API_URL': G + '/tt',
                'ARARA_META_APP_ID': 'meta-app', 'ARARA_META_APP_SECRET': 'meta-segredo', 'ARARA_META_DIALOG_URL': G + '/fb/dialog', 'ARARA_META_GRAPH_URL': G + '/graph',
-               'ARARA_SHOPEE_AFILIADO_URL': G + '/shopee', 'ARARA_KIWIFY_API_URL': G + '/kiwify', 'ARARA_HOTMART_AUTH_URL': G + '/hotmart/token', 'ARARA_HOTMART_API_URL': G + '/hotmart'}
+               'ARARA_SHOPEE_AFILIADO_URL': G + '/shopee', 'ARARA_KIWIFY_API_URL': G + '/kiwify', 'ARARA_HOTMART_AUTH_URL': G + '/hotmart/token', 'ARARA_HOTMART_API_URL': G + '/hotmart',
+               'ARARA_GOOGLE_DRIVE_URL': G, 'ARARA_YT_ANALYTICS_URL': G + '/yta',
+               'ARARA_FILES_DIR': __import__('tempfile').mkdtemp(prefix='arara-integ-arquivos-')}
 http, sql = A.http, A.sql
-estado = {'desafio': None, 'revogados': [], 'trocas': [], 'revogou_no_google': False, 'n': 0, 'tt_revogados': [], 'meta_revogado': 0}
+estado = {'desafio': None, 'revogados': [], 'trocas': [], 'revogou_no_google': False, 'n': 0, 'tt_revogados': [], 'meta_revogado': 0, 'drive': []}
 SHOPEE_APP, SHOPEE_SECRET = '123456', 'S' * 32
 METAS = {'m-short': {'access_token': 'm-long', 'expires_in': 5184000}, 'm-long': {'access_token': 'm-long', 'expires_in': 5184000}}
 
@@ -49,6 +51,11 @@ class Fake(BaseHTTPRequestHandler):
             if u.path == '/graph/me/accounts': return self.resp(200, {'data': [{'id': 'pg1', 'name': 'Página sem IG'}, {'id': 'pg2', 'name': 'Loja', 'instagram_business_account': {'id': 'ig2', 'username': 'lojadaana'}}]})
         self.resp(401, {})
 
+    def do_PUT(self):
+        n = int(self.headers.get('Content-Length', 0)); dados = self.rfile.read(n)
+        if self.path == '/sessao-drive': estado['drive'].append(('bytes', len(dados))); return self.resp(200, {'id': 'arq1', 'webViewLink': 'https://drive.google.com/file/d/arq1/view'})
+        self.resp(404, {})
+
     def do_DELETE(self):
         if self.path == '/graph/me/permissions' and self.headers.get('Authorization') == 'Bearer m-long': estado['meta_revogado'] += 1; return self.resp(200, {'success': True})
         self.resp(404, {})
@@ -63,6 +70,14 @@ class Fake(BaseHTTPRequestHandler):
             if 'generateShortLink' in q: return self.resp(200, {'data': {'generateShortLink': {'shortLink': 'https://s.shopee.com.br/arara1'}}})
             return self.resp(200, {'data': {'productOfferV2': {'nodes': [{'itemId': 1}]}}})
         f = {k: v[0] for k, v in urllib.parse.parse_qs(bruto).items()}
+        if self.path == '/tt/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count' and self.headers.get('Authorization') == 'Bearer tt-acc':
+            ids = json.loads(bruto)['filters']['video_ids']
+            return self.resp(200, {'data': {'videos': [{'id': i, 'view_count': 1234, 'like_count': 50, 'comment_count': 3, 'share_count': 2} for i in ids]}})
+        if self.path == '/drive/v3/files?fields=id' and self.headers.get('Authorization', '').startswith('Bearer acc-'):
+            estado['drive'].append(('pasta', json.loads(bruto)['name'])); return self.resp(200, {'id': 'pasta1'})
+        if self.path.startswith('/upload/drive/v3/files?uploadType=resumable') and self.headers.get('Authorization', '').startswith('Bearer acc-'):
+            m = json.loads(bruto); estado['drive'].append(('meta', m['name'], m['parents']))
+            b = b''; self.send_response(200); self.send_header('Location', G + '/sessao-drive'); self.send_header('Content-Length', '0'); self.end_headers(); return
         if self.path == '/kiwify/v1/oauth/token':
             return self.resp(200, {'access_token': 'kw-acc'}) if f.get('client_id') == 'kw-id' and f.get('client_secret') == 'kw-seg' else self.resp(401, {})
         if self.path == '/tt/v2/oauth/revoke/': estado['tt_revogados'].append(f.get('token')); return self.resp(200, {})
@@ -82,6 +97,7 @@ class Fake(BaseHTTPRequestHandler):
             estado['trocas'].append({'redirect_uri': f['redirect_uri'], 'pkce': esperado == estado['desafio']})
             if f['code'] == 'ruim' or esperado != estado['desafio']: return self.resp(400, {'error': 'invalid_grant'})
             escopo = 'openid email' + (' https://www.googleapis.com/auth/youtube.upload' if f['code'] != 'semescopo' else '')
+            if f['code'] == 'tudo': escopo += ' https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/yt-analytics.readonly'
             return self.resp(200, {'access_token': f'acc-{estado["n"]}', 'refresh_token': 'refresh-secreto-1', 'scope': escopo, 'expires_in': 3599})
         if f.get('refresh_token') != 'refresh-secreto-1' or estado['revogou_no_google']: return self.resp(400, {'error': 'invalid_grant'})
         self.resp(200, {'access_token': f'acc-{estado["n"]}', 'expires_in': 3599})
@@ -134,7 +150,7 @@ def corpo():
     assert st == 302 and h['Location'] == PUBLIC + '/#/integracoes?conectado=google' and h['Cache-Control'] == 'no-store' and h['Referrer-Policy'] == 'no-referrer', (st, h['Location'])
     assert estado['trocas'][-1] == {'redirect_uri': PUBLIC + '/api/v1/public/integracoes/google/retorno', 'pkce': True}, estado['trocas']
     assert sql("select conta||'/'||status from social_connection") == 'canal@exemplo.com/ATIVA'
-    assert sql("select position('refresh-secreto' in convert_from(refresh_cifrado,'LATIN1')) from social_connection") == '0', 'refresh token cifrado em repouso'
+    assert sql(f"select position('{b'refresh-secreto'.hex()}' in encode(refresh_cifrado,'hex')) from social_connection") == '0', 'refresh token cifrado em repouso'
     st, l, _ = http('/api/v1/me/integracoes', cookie=ana); assert l['items'][0]['conectado'] and l['items'][0]['conta'] == 'canal@exemplo.com' and 'refresh' not in json.dumps(l), l
     assert not http('/api/v1/me/integracoes', cookie=bia)[1]['items'][0]['conectado'], 'cada usuário vê só a sua'
     # esteira de postagem: só o serviço pega token de acesso curto da conta do dono
@@ -184,7 +200,7 @@ def outros(ana, bia, uid):
     st, h = get(f"/api/v1/public/integracoes/meta/retorno?code=mgood&state={q['state'][0]}"); assert h['Location'].endswith('conectado=meta'), h['Location']
     m = {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=ana)[1]['items']}['META']
     assert m['conta'] == '@lojadaana' and [p['escolhida'] for p in m['paginas']] == [False, True] and 'ler as métricas' in m['faltando'], m
-    assert sql("select position('m-long' in convert_from(refresh_cifrado,'LATIN1')) from social_connection where provider='META'") == '0'
+    assert sql(f"select position('{b'm-long'.hex()}' in encode(refresh_cifrado,'hex')) from social_connection where provider='META'") == '0'
     st, tk, _ = http(f'/api/v1/integracoes/{uid}/meta/token', bearer=True); assert tk['pagina_id'] == 'pg2' and tk['ig_id'] == 'ig2', tk
     st, d, _ = http('/api/v1/me/integracoes/meta/pagina', {'paginaId': 'pg1'}, cookie=ana, method='PUT'); assert st == 200 and d == {'paginaId': 'pg1', 'conta': 'Página sem IG', 'instagram': False}, d
     assert http('/api/v1/me/integracoes/meta/pagina', {'paginaId': 'outra'}, cookie=ana, method='PUT')[0] == 400
@@ -196,7 +212,7 @@ def outros(ana, bia, uid):
     assert http('/api/v1/me/integracoes/shopee/credenciais', {'campos': {'appId': 'abc', 'secret': SHOPEE_SECRET}}, cookie=ana, method='PUT')[0] == 400, 'formato'
     st, d, _ = http('/api/v1/me/integracoes/shopee/credenciais', {'campos': {'appId': SHOPEE_APP, 'secret': SHOPEE_SECRET}}, cookie=ana, method='PUT')
     assert st == 200 and d['conta'] == 'AppID ' + SHOPEE_APP, (st, d)
-    assert sql(f"select position('{SHOPEE_SECRET}' in convert_from(campos_cifrados,'LATIN1')) from credencial_cliente") == '0', 'secret cifrado'
+    assert sql(f"select position('{SHOPEE_SECRET.encode().hex()}' in encode(campos_cifrados,'hex')) from credencial_cliente") == '0', 'secret cifrado'
     for prov, campos in (('mercado_livre', {'etiqueta': 'anaml'}), ('amazon', {'tag': 'loja-20'}), ('magalu', {'loja': 'anaofertas'})):
         st, d, _ = http(f'/api/v1/me/integracoes/{prov}/credenciais', {'campos': campos}, cookie=ana, method='PUT'); assert st == 200, (prov, st, d)
     assert http('/api/v1/me/integracoes/amazon/credenciais', {'campos': {'tag': 'semtraco'}}, cookie=bia, method='PUT')[0] == 400
@@ -219,6 +235,77 @@ def outros(ana, bia, uid):
     st, a, _ = http('/api/v1/me/integracoes/avisos', {'resumoEmail': False, 'hora': 21}, cookie=bia, method='PUT'); assert a == {'resumoWhatsapp': True, 'resumoEmail': False, 'hora': 21, 'driveEntrega': False}, a
     assert http('/api/v1/me/integracoes/avisos', {'hora': 3}, cookie=bia, method='PUT')[0] == 400
     print('OK: TikTok, Meta, afiliados e avisos')
+    tarefas(ana, bia, uid)
+
+
+def bruto(caminho, metodo, corpo):
+    h = {'Authorization': 'Bearer ' + A.TOKEN, 'X-Arara': '1', 'Content-Type': 'video/mp4'}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(A.BASE + caminho, data=corpo, headers=h, method=metodo), timeout=30) as r: return r.status, r.read()
+    except urllib.error.HTTPError as e: return e.code, e.read()
+
+
+def publicacao(dono, destino, estado_, url=None, topico='Organizador de cabos', video=None):
+    """Projeto aprovado + pacote + kit + publicação (linhas mínimas). Com `video`, sobe o arquivo final pela rota do serviço."""
+    pid, aid, aid2, pkg, pub = (str(uuid.uuid4()) for _ in range(5))
+    conteudo = video or b'video'
+    sha = hashlib.sha256(conteudo).hexdigest()
+    sql(f"insert into content_project(id,topic,status,owner_id) values('{pid}','{topico}','VIDEO_APPROVED','{dono}')")
+    sql(f"insert into approval_request(id,project_id,project_version,status,expires_at) values('{aid}','{pid}',1,'APPROVED',now()+interval '1 day')")
+    sql(f"insert into approval_request(id,project_id,project_version,status,expires_at,kind) values('{aid2}','{pid}',1,'APPROVED',now()+interval '1 day','PUBLICATION')")
+    sql(f"""insert into production_package(id,project_id,version,approval_id,package) values('{pkg}','{pid}',1,'{aid}','{{"roteiro":{{"titulo":"{topico}"}}}}')""")
+    sql(f"insert into package_final(package_id,sha256,bytes,local_path) values('{pkg}','{sha}',{len(conteudo)},'/tmp/x.mp4')")
+    if video:
+        st, b = bruto(f'/api/v1/production-packages/{pkg}/final-file?sha256={sha}', 'PUT', conteudo); assert st in (200, 201), (st, b)
+    sql(f"insert into publication_kit(package_id,version,metadata,sha256,thumb_vertical,thumb_horizontal) values('{pkg}',1,'{{}}','{sha}','\\x01','\\x01')")
+    u = 'NULL' if url is None else f"'{url}'"
+    sql(f"""insert into publication(id,package_id,project_id,destination,mode,visibility,approval_id,state,remote_url,published_at)
+           values('{pub}','{pkg}','{pid}','{destino}','LIVE','PUBLIC','{aid2}','{estado_}',{u},{'now()' if estado_ == 'PUBLISHED' else 'NULL'})""")
+    return pub
+
+
+def tarefas(ana, bia, uid):
+    """Kwai assistido confirmado pelo dono, métricas do TikTok, entrega no Drive e resumo do dia (uma vez, só com novidade)."""
+    kwai = publicacao(uid, 'KWAI', 'ASSISTED')
+    st, l, _ = http('/api/v1/dashboard/publicacoes', cookie=ana); assert st == 200 and [i['estado'] for i in l['items']] == ['ASSISTED'], l
+    assert http('/api/v1/dashboard/publicacoes', cookie=bia)[1]['items'] == []
+    assert http(f'/api/v1/dashboard/publicacoes/{kwai}/confirmar', {'url': 'https://www.kwai.com/@ana/video/1'}, cookie=bia)[0] == 404
+    assert http(f'/api/v1/dashboard/publicacoes/{kwai}/confirmar', {'url': 'https://golpe.com/x'}, cookie=ana)[0] == 400
+    st, d, _ = http(f'/api/v1/dashboard/publicacoes/{kwai}/confirmar', {'url': 'https://www.kwai.com/@ana/video/1'}, cookie=ana); assert st == 200 and d['estado'] == 'PUBLISHED', d
+    assert http(f'/api/v1/dashboard/publicacoes/{kwai}/confirmar', {'url': 'https://www.kwai.com/@ana/video/1'}, cookie=ana)[0] == 409
+    # métricas do TikTok com o token do dono (o vídeo foi confirmado pelo link)
+    st, d, _ = http('/api/v1/me/integracoes/tiktok/iniciar', {}, cookie=ana); q = urllib.parse.parse_qs(urllib.parse.urlparse(d['url']).query)
+    get(f"/api/v1/public/integracoes/tiktok/retorno?code=ttgood&state={q['state'][0]}")
+    publicacao(uid, 'TIKTOK', 'PUBLISHED', url='https://www.tiktok.com/@ana/video/7311000001')
+    st, d, _ = http('/api/v1/integracoes/tarefas/metricas', {}, bearer=True); assert st == 200 and d['videos'] == 1, d
+    assert sql("select views||'/'||likes||'/'||provedor from metrica_video") == '1234/50/TIKTOK'
+    assert http('/api/v1/integracoes/tarefas/metricas', {}, bearer=True)[1]['videos'] == 0, 'uma coleta por dia'
+    assert http('/api/v1/integracoes/tarefas/metricas', {}, cookie=ana)[0] in (401, 403)
+    assert http('/api/v1/radar/desempenho', bearer=True)[0] == 200
+    # Drive: só com a permissão do Drive e a entrega ligada; cria a pasta Arara uma vez
+    state = iniciar(ana); get(f'/api/v1/public/integracoes/google/retorno?code=tudo&state={state}')
+    video = os.urandom(300_000)
+    publicacao(uid, 'YOUTUBE_SHORTS', 'APPROVED', topico='Fone: teste/drive', video=video)
+    http('/api/v1/integracoes/tarefas/drive', {}, bearer=True)
+    assert estado['drive'] == [], 'sem marcar a entrega, nada sobe'
+    http('/api/v1/me/integracoes/avisos', {'driveEntrega': True}, cookie=ana, method='PUT')
+    http('/api/v1/integracoes/tarefas/drive', {}, bearer=True)
+    assert [e[0] for e in estado['drive']] == ['pasta', 'meta', 'bytes'] and estado['drive'][1][1].startswith('Fone teste drive (') and estado['drive'][1][2] == ['pasta1'] \
+        and estado['drive'][2][1] == len(video), estado['drive']
+    assert sql("select status||' '||link from entrega_drive") == 'ENVIADO https://drive.google.com/file/d/arq1/view'
+    http('/api/v1/integracoes/tarefas/drive', {}, bearer=True); assert len(estado['drive']) == 3, 'cada arquivo uma vez'
+    # resumo do dia: hora de cada um, só com novidade, uma vez por dia
+    sql(f"insert into purchase_order(id,token_hash,plan_code,email,telefone,aceite_whatsapp_em,codigo,status,valor_centavos,idem_key,aceite_termos_em) select gen_random_uuid(),repeat('a',64),code,'ana@exemplo.com','5511999998888',now(),'ARA-AAAA-BBBB','PAGO',100,gen_random_uuid(),now() from plan limit 1")
+    http('/api/v1/me/integracoes/avisos', {'hora': 22}, cookie=ana, method='PUT')
+    assert http('/api/v1/integracoes/tarefas/resumo?hora=21', {}, bearer=True)[1]['enviados'] == 0, 'antes da hora do cliente'
+    assert http('/api/v1/integracoes/tarefas/resumo?hora=22', {}, bearer=True)[1]['enviados'] == 1, 'só a ana tem novidade'
+    linhas = sql("select canal||'|'||para from email_outbox where assunto like 'Arara: seu resumo%' order by canal")
+    assert linhas.split() == ['EMAIL|ana@exemplo.com', 'WHATSAPP|5511999998888'], linhas
+    corpo = sql("select corpo from email_outbox where canal='EMAIL' and assunto like 'Arara: seu resumo%'")
+    assert 'Publicados hoje' in corpo and 'Kwai' in corpo and '1.234 views' in corpo and 'Integrações → Avisos' in corpo, corpo
+    assert http('/api/v1/integracoes/tarefas/resumo?hora=23', {}, bearer=True)[1]['enviados'] == 0, 'uma vez por dia'
+    assert sql("select count(*) from resumo_enviado where canais=''") != '0', 'quem não teve novidade fica marcado sem mensagem'
+    print('OK: Kwai assistido, métricas, Drive e resumo do dia')
 
 
 R.cenario = cenario

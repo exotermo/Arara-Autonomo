@@ -48,6 +48,13 @@ class ApiRadar:
     def fechar_run(self, run_id, status, itens, erro=None):
         return self._chamar('POST', f'/api/v1/radar/runs/{run_id}/fim', {'status': status, 'itens': itens, **({'erro': erro[:300]} if erro else {})})
 
+    def desempenho(self):
+        """Desempenho dos vídeos publicados por nicho (marco 110). Melhor esforço: sem dado, o score fica neutro."""
+        try:
+            return self._chamar('GET', '/api/v1/radar/desempenho').get('nichos') or {}
+        except Exception:
+            return {}
+
     def produto(self, dados):
         return self._chamar('PUT', '/api/v1/radar/products', dados)
 
