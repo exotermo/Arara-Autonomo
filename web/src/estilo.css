@@ -479,27 +479,21 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 
 .cartao.editar-video{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:18px 20px;margin:0 0 16px}.editar-video h2{margin:0 0 4px;font-size:18px}.editar-video p{margin:0;color:var(--suave)}
 
-/* Navegação. A raiz só pinta o fundo, sem misturar as duas laterais. */
+/* A captura da raiz tem o tamanho da janela. A altura de #conteudo pode mudar
+   durante a entrada quando a API preenche os cartões. */
 .editor-palco { position: fixed; inset: 0; overflow: auto; max-width: none; margin: 0; padding: 0; }
-#conteudo { view-transition-name: pagina; }
-/* A grade chega durante a captura. Mantenha a altura estável até o fim da
-   entrada para o navegador não comprimir a lista inteira no espaço inicial. */
-:root[data-nav=radar] .app[data-frente=radar] #conteudo {
-  height: 100dvh;
-  overflow: clip;
-}
 .lateral { view-transition-name: lateral; }
 :root:is([data-nav=abrir], [data-nav=voltar]) :is(.editar-video, .editor-palco) {
   view-transition-name: editor-palco;
 }
 ::view-transition-group(root), ::view-transition-group(lateral),
-::view-transition-new(root), ::view-transition-new(lateral) { animation: none; mix-blend-mode: normal; }
-::view-transition-old(root), ::view-transition-old(lateral) { display: none; }
-::view-transition-group(pagina) { animation: none; }
-::view-transition-old(pagina) {
+::view-transition-new(lateral) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(lateral) { display: none; }
+::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; }
+::view-transition-old(root) {
   animation: pagina-sai calc(var(--mov-rapido) + var(--passo)) var(--curva) both;
 }
-::view-transition-new(pagina) {
+::view-transition-new(root) {
   animation: pagina-entra calc(var(--mov-entrada) - var(--passo) * 1.5) var(--curva) both;
 }
 :root[data-nav=voltar] { --deslocamento: -6px; }
