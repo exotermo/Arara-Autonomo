@@ -20,7 +20,7 @@ class ApiKeys {
     static final int MAXIMO = 10, LIMITE_POR_MINUTO = 60;
     /** Escopo → frente que o plano precisa ter (null: qualquer frente). */
     static final Map<String, String> ESCOPOS = Map.of("projects:read", "VIDEO3D", "projects:write", "VIDEO3D", "radar:read", "RADAR", "radar:write", "RADAR",
-        "files:read", "VIDEO3D", "events:read", "VIDEO3D");
+        "files:read", "VIDEO3D", "events:read", "VIDEO3D", "presets:read", "VIDEO3D", "presets:write", "VIDEO3D");
     private static final String ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
     private static final SecureRandom RNG = new SecureRandom();
     private final JdbcTemplate db;

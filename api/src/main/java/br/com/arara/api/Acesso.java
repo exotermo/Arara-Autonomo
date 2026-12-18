@@ -67,13 +67,6 @@ class Acesso {
             WHERE u.id=? AND e.expira_em>now() AND 'VIDEO3D'=ANY(e.frentes)""", Integer.class, p.userId());
     }
 
-    /** Créditos que cada preset gasta: a cena sob medida chama o Claude sempre e custa mais. Os demais rodam sem o Claude. */
-    static final java.util.Map<String, Integer> CUSTO_PRESET = java.util.Map.of("claude_livre", 2);
-    static int custoPreset(String preset) { return CUSTO_PRESET.getOrDefault(preset == null ? "padrao" : preset, 1); }
-
-    /** Criar um vídeo gasta os créditos do preset. Chamar dentro da transação que cria o projeto: se a criação falhar, o crédito volta. */
-    void consumirCreditoDeVideo(Principal p, String preset) { consumirCreditos(p, custoPreset(preset)); }
-
     /**
      * Debita n créditos dos planos válidos, gastando primeiro o que vence antes. Quem tem a frente VIDEO3D concedida pelo
      * administrador, o administrador e o serviço não gastam (devolve null). Para n=1 devolve o plano debitado, para poder estornar.

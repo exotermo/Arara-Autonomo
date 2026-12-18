@@ -23,7 +23,8 @@ class DashboardController {
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final Acesso acesso;
-    DashboardController(JdbcTemplate db, ObjectMapper json, Acesso acesso) { this.db=db; this.json=json; this.acesso=acesso; }
+    private final Presets presets;
+    DashboardController(JdbcTemplate db, ObjectMapper json, Acesso acesso, Presets presets) { this.db=db; this.json=json; this.acesso=acesso; this.presets=presets; }
 
     record Brief(
         @NotBlank @Size(max=120) String produto,
@@ -33,7 +34,7 @@ class DashboardController {
         @NotBlank @Pattern(regexp="caotico|fofo|serio|absurdo") String tom,
         @NotBlank @Pattern(regexp="9:16") String formato,
         @Min(20) @Max(45) int duracao,
-        @NotBlank @Pattern(regexp="[a-z0-9_-]{2,40}") String preset,
+        @NotBlank @Pattern(regexp="[a-z0-9_-]{2,40}") String preset,   // slug ou id (uuid) do preset
         @Pattern(regexp="AFILIADO|CLIENTE") String origin) {}
 
     /** Tema que vai à pesquisa: produto + ideia, até 500 caracteres. */
@@ -52,7 +53,9 @@ class DashboardController {
     @PostMapping("/projects") @ResponseStatus(HttpStatus.CREATED) @Transactional
     Map<String,Object> create(@Valid @RequestBody Brief b,@RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
         acesso.exigirFrente(who,"VIDEO3D");
-        acesso.consumirCreditoDeVideo(who, b.preset());
+        // O preset (do sistema ou do cliente) é congelado no pedido: editar depois não muda este vídeo.
+        var escolhido=presets.resolver(who,b.preset());
+        acesso.consumirCreditos(who,Presets.custo(escolhido.spec()));
         // Vídeo com link de afiliado é a Frente 2; sem ela, o vídeo é de cliente (só 3D).
         String origin=b.origin()==null ? (acesso.temFrente(who,"LINK") ? "AFILIADO" : "CLIENTE") : b.origin();
         if("AFILIADO".equals(origin)) acesso.exigirFrente(who,"LINK");
@@ -60,7 +63,8 @@ class DashboardController {
         var brief=json.createObjectNode();
         brief.put("produto",b.produto().strip()); brief.put("uso",b.uso().strip()); brief.put("ideia",b.ideia().strip());
         if(b.apelido()!=null && !b.apelido().isBlank()) brief.put("apelido",b.apelido().strip());
-        brief.put("tom",b.tom()); brief.put("formato",b.formato()); brief.put("duracao",b.duracao()); brief.put("preset",b.preset());
+        brief.put("tom",b.tom()); brief.put("formato",b.formato()); brief.put("duracao",b.duracao()); brief.put("preset",escolhido.slug());
+        brief.put("preset_id",escolhido.id().toString()); brief.put("preset_versao",escolhido.versao()); brief.set("preset_spec",escolhido.spec());
         db.update("INSERT INTO content_project(id,topic,status,script_briefing,brief,origin,owner_id) VALUES(?,?,'DRAFT',?,?::jsonb,?,?)",
             id,topic(b),briefing(b),json.writeValueAsString(brief),origin,who.isService() ? null : who.userId());
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PROJECT_CREATED')",id);

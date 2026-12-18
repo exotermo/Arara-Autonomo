@@ -33,7 +33,7 @@ class ApiKeysController {
             FROM api_key WHERE user_id=? AND revogada_em IS NULL ORDER BY criada_em DESC""", who.exigirUsuario()));
     }
 
-    record Nova(@NotBlank @Size(max = 60) String nome, @NotEmpty @Size(max = 6) List<String> escopos, @Min(1) @Max(730) Integer expiraDias) {}
+    record Nova(@NotBlank @Size(max = 60) String nome, @NotEmpty @Size(max = 8) List<String> escopos, @Min(1) @Max(730) Integer expiraDias) {}
 
     @PostMapping @ResponseStatus(HttpStatus.CREATED) @Transactional
     Map<String, Object> criar(@Valid @RequestBody Nova in, @RequestAttribute(Principal.ATRIBUTO) Principal who) {

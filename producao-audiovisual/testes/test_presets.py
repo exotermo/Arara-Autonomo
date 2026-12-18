@@ -129,6 +129,22 @@ class PresetV2(unittest.TestCase):
         self.assertEqual({f for f in PR.SCHEMA["properties"]["figurino"]["enum"] if f}, set(figurinos.FIGURINOS))
         self.assertEqual(set(PR.PADRAO_MOTOR), set(PR.MOTORES))
 
+    def test_api_usa_o_mesmo_schema(self):
+        """A API (build em api/) carrega uma cópia do schema; ela precisa ser idêntica à da esteira."""
+        copia = RAIZ_AV.parent / "api/src/main/resources/preset-schema.json"
+        self.assertEqual(copia.read_bytes(), (PR.PASTA / "schema.json").read_bytes(),
+                         "rode: cp producao-audiovisual/presets/schema.json api/src/main/resources/preset-schema.json")
+
+    def test_sementes_do_banco_sao_os_arquivos(self):
+        """V37 semeia os presets do sistema com o conteúdo dos arquivos (o preset_lifecycle confere pela API)."""
+        import re
+        sql = (RAIZ_AV.parent / "api/src/main/resources/db/migration/V37__presets_cliente.sql").read_text(encoding="utf-8")
+        sementes = {m[0]: json.loads(m[1].replace("''", "'")) for m in re.findall(r"\('([a-z0-9_-]+)', '[^']*', '[a-z0-9_]+', '(.*?)'::jsonb\)", sql)}
+        for nome, spec in sementes.items():
+            with self.subTest(nome):
+                self.assertEqual(spec, json.loads((PR.PASTA / f"{nome}.json").read_text(encoding="utf-8")))
+        self.assertEqual(set(sementes), {"padrao", "caos_total", "demonstracao_calma", "claude_livre"})
+
     def test_padroes_validos_em_todos_os_motores(self):
         for motor in PR.MOTORES:
             with self.subTest(motor):

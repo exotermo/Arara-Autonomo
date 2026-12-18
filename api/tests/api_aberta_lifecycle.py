@@ -15,7 +15,7 @@ A.BASE = f'http://127.0.0.1:{A.PORT}'
 http, sql = A.http, A.sql
 BRIEF = {'produto': 'Organizador de cabos', 'uso': 'prender os cabos atrás da mesa do escritório', 'ideia': 'os cabos fazem greve', 'tom': 'caotico',
          'formato': '9:16', 'duracao': 30, 'preset': 'padrao'}
-TODOS = ['projects:read', 'projects:write', 'radar:read', 'radar:write', 'files:read', 'events:read']
+TODOS = ['projects:read', 'projects:write', 'radar:read', 'radar:write', 'files:read', 'events:read', 'presets:read', 'presets:write']
 
 
 def k(chave, caminho, corpo=None, **kw): return http('/api/v1/open' + caminho, corpo, csrf=False, headers={'Authorization': 'Bearer ' + chave}, **kw)

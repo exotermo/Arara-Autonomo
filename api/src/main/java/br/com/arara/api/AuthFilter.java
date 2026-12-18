@@ -53,6 +53,7 @@ class AuthFilter extends OncePerRequestFilter {
     /** Rotas que um usuário logado pode chamar (o resto é só do token de serviço). */
     static boolean rotaDeUsuario(String uri) {
         return uri.startsWith("/api/v1/dashboard/") || uri.equals("/api/v1/me") || uri.startsWith("/api/v1/me/")
+            || uri.equals("/api/v1/presets") || uri.startsWith("/api/v1/presets/")   // presets de animação: cada um os seus (marco 106)
             || PROJETO_ROTA.matcher(uri).matches();
     }
 

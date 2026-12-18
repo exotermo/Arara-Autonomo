@@ -29,11 +29,12 @@ class PagamentoController {
     private final Pagamentos pagamentos;
     private final Autenticacao auth;
     private final EmailWorker mensagens;
+    private final Presets presets;
     private final String suporteEmail, suporteWhatsapp;
-    PagamentoController(JdbcTemplate db, MercadoPago mp, Pagamentos pagamentos, Autenticacao auth, EmailWorker mensagens,
+    PagamentoController(JdbcTemplate db, MercadoPago mp, Pagamentos pagamentos, Autenticacao auth, EmailWorker mensagens, Presets presets,
                         @Value("${ARARA_SUPORTE_EMAIL:}") String suporteEmail, @Value("${ARARA_SUPORTE_WHATSAPP:}") String suporteWhatsapp,
                         @Value("${ARARA_PLANO_TESTE:false}") boolean planoTeste) {
-        this.db = db; this.mp = mp; this.pagamentos = pagamentos; this.auth = auth; this.mensagens = mensagens;
+        this.db = db; this.mp = mp; this.pagamentos = pagamentos; this.auth = auth; this.mensagens = mensagens; this.presets = presets;
         this.suporteEmail = suporteEmail.strip(); this.suporteWhatsapp = suporteWhatsapp.replaceAll("[^0-9]", "");
         this.planoTeste = planoTeste;
     }
@@ -61,7 +62,7 @@ class PagamentoController {
             String inc = (String) it.get("inclui");
             it.put("inclui", inc == null || inc.isEmpty() ? java.util.List.of() : java.util.List.of(inc.split("\n")));
         }
-        r.put("custoPresets", Acesso.CUSTO_PRESET); r.put("custoPresetPadrao", 1);
+        r.put("custoPresets", presets.custosDoSistema()); r.put("custoPresetPadrao", 1);
         r.putAll(confianca());
         return r;
     }

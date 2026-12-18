@@ -431,3 +431,22 @@ o que ele quer é 2D de verdade, com boneco plano, parecendo de papel recortado 
 vetor chapado, corte seco a cada ~1,3 s e legenda no topo). O render, a telemetria e os presets voltaram ao estado anterior
 ao 104 (`git revert`); o 3D não muda. Próximos passos, no plano de 18/12: preset v2 em JSON guardado no banco e criado pelo
 cliente, motor `2d_papel` próprio (`blender/estudio2d/`), e depois os estilos explicativo e quiz.
+
+## Marco 106 — presets no banco, criados pelo cliente (o PROMPT_MESTRE em JSON)
+
+- **Formato único:** `producao-audiovisual/presets/schema.json` (JSON Schema do preset v2: motor, câmera, legendas,
+  gráficos, paleta, voz, `instrucoes_claude`). A esteira valida com `presets.py`, sem dependências; a API valida com o
+  networknt, usando a cópia `api/src/main/resources/preset-schema.json` (o teste da esteira confere que são iguais). O
+  schema é público em `/api/v1/public/preset-schema.json`. `x-motores` diz o que cada motor tem e se já produz vídeo.
+- **Banco (V37):** tabela `animation_preset`. Os do sistema têm dono NULL e vêm semeados dos `presets/*.json`; os de
+  cliente têm dono, até 20 por conta, slug único por dono e sem repetir os do sistema. Apagar desativa.
+- **API:** `/api/v1/presets` (painel) e `/api/v1/open/presets` (chave com `presets:read`/`presets:write`) para listar,
+  ver, criar, editar (a versão sobe), apagar, duplicar e validar. Presets do sistema só o administrador edita.
+- **Pedido:** `preset` aceita slug ou id. O custo vem do próprio preset (`claude: "sempre"` = 2 créditos; o resto, 1),
+  no lugar do mapa fixo. O spec é **congelado** em `content_project.brief.preset_spec` e a API o põe no pacote
+  (`visual.preset_spec`) ao gravar o roteiro; o que o agente de roteiro mandar nesse campo é descartado.
+- **Gateway:** o preset do pacote vale mais que o arquivo; voz e estilo de legenda só mudam se o preset os define.
+  `instrucoes_claude` vai para `pedido_cliente.md`, como conteúdo do usuário e não como instrução.
+- **Testes:** `api/tests/preset_lifecycle.py` e `testes/test_presets.py`/`test_gateway.py`. A regressão de pagamento,
+  editor, prévia, comandos de WhatsApp, API aberta, tarefa de roteiro e permissões passa.
+- Falta: o editor na tela (Codex) e o motor `2d_papel` (Claude).

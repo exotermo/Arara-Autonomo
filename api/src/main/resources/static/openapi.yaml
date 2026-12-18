@@ -21,7 +21,7 @@ paths:
       parameters: [ { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } } ]
       responses: { "200": { description: ok }, "403": { description: sem escopo } }
     post:
-      summary: Cria um projeto de vídeo (escopo projects:write; exige a frente VIDEO3D e gasta 1 crédito se o plano for por vídeo)
+      summary: Cria um projeto de vídeo (escopo projects:write; exige a frente VIDEO3D e gasta os créditos do preset, 1 ou 2, se o plano for por crédito)
       requestBody:
         required: true
         content:
@@ -37,7 +37,7 @@ paths:
                 tom: { type: string, enum: [caotico, fofo, serio, absurdo] }
                 formato: { type: string, enum: ["9:16"] }
                 duracao: { type: integer, minimum: 20, maximum: 45 }
-                preset: { type: string, pattern: "^[a-z0-9_-]{2,40}$" }
+                preset: { type: string, pattern: "^[a-z0-9_-]{2,40}$", description: "slug ou id de um preset (GET /presets); o spec é congelado no pedido" }
       responses: { "201": { description: criado }, "400": { description: dados inválidos }, "403": { description: sem escopo, frente ou crédito } }
   /projects/{id}:
     get:
@@ -75,11 +75,56 @@ paths:
         - { name: after, in: query, schema: { type: integer, default: 0 } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
       responses: { "200": { description: "itens e next (use como after na próxima chamada)" } }
+  /presets:
+    get:
+      summary: Presets de animação do sistema e os seus (escopo presets:read)
+      responses: { "200": { description: "items (id, slug, titulo, motor, sistema, versao, custo em créditos, spec), limite e créditos" } }
+    post:
+      summary: Cria um preset seu (escopo presets:write). O corpo é o próprio preset; o slug sai de "nome" ou do título. Até 20 por conta
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Preset" } } } }
+      responses: { "201": { description: criado }, "400": { description: "preset inválido (a mensagem lista os campos)" }, "409": { description: slug repetido ou limite de 20 } }
+  /presets/validar:
+    post:
+      summary: Confere um preset sem gravar (escopo presets:read)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Preset" } } } }
+      responses: { "200": { description: "ok, erros e custo" } }
+  /presets/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get:
+      summary: Um preset (escopo presets:read)
+      responses: { "200": { description: ok }, "404": { description: não existe ou não é seu } }
+    put:
+      summary: Substitui um preset seu; a versão sobe e o slug fica (escopo presets:write). Vídeos já pedidos não mudam
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Preset" } } } }
+      responses: { "200": { description: ok }, "400": { description: inválido }, "403": { description: preset do sistema } }
+    delete:
+      summary: Apaga um preset seu (escopo presets:write)
+      responses: { "200": { description: apagado } }
+  /presets/{id}/duplicar:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    post:
+      summary: Copia um preset (do sistema ou seu) para editar (escopo presets:write)
+      responses: { "201": { description: criado } }
   /openapi.yaml:
     get:
       summary: Esta especificação (pública, sem chave)
       security: []
       responses: { "200": { description: ok } }
 components:
+  schemas:
+    Preset:
+      description: "Preset de animação v2 (o prompt mestre em JSON). Formato completo (JSON Schema) em /api/v1/public/preset-schema.json; todos os campos são opcionais menos titulo."
+      type: object
+      required: [titulo]
+      properties:
+        titulo: { type: string, maxLength: 80 }
+        descricao: { type: string, maxLength: 200 }
+        motor: { type: string, enum: [3d_cartoon, 2d_papel, 3d_explicativo, lowpoly_quiz] }
+        claude: { type: string, enum: [so_se_falhar, sempre, nunca], description: "sempre = cena sob medida (2 créditos)" }
+        cenario: { type: [string, "null"] }
+        camera: { type: object, properties: { corte_s: { type: number, minimum: 0.8, maximum: 3 }, zoom_lento: { type: number, minimum: 0, maximum: 0.1 } } }
+        legendas: { type: object, properties: { posicao: { type: string, enum: [topo, meio, baixo] }, palavras_por_bloco: { type: integer, minimum: 1, maximum: 4 } } }
+        narracao: { type: object, properties: { voz: { type: string, enum: [pm_santa, pm_alex, pf_dora] }, velocidade: { type: number, minimum: 0.8, maximum: 1.3 } } }
+        instrucoes_claude: { type: string, maxLength: 1500, description: "só com claude = sempre" }
   securitySchemes:
     chaveApi: { type: http, scheme: bearer, description: "Chave de API do Arara (ak_...)" }
