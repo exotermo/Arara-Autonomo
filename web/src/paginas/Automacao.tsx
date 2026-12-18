@@ -161,7 +161,7 @@ function Webhooks() {
 export function Automacao() {
   return (
     <section aria-labelledby="automacao">
-      <h2 id="automacao">Automação e API</h2>
+      <h2 id="automacao">API e automação</h2>
       <div className="grupo-integracoes">
         <ChavesApi />
         <Webhooks />

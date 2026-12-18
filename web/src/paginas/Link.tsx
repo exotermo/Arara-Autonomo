@@ -145,12 +145,9 @@ function Preparar({ p, usuario }: { p: DetalheProjeto; usuario: string }) {
   </>
 }
 
-type Canal = { provider: string; nome?: string; tipo?: string; conectado: boolean; conta?: string; faltando?: string[] }
-
 function Redes() {
   const { dados, erro } = useSondagem(api.integracoes, 60000, [])
-  const itens: Canal[] = dados?.items ?? []
-  const canais = itens.filter(c => c.tipo === 'oauth' || c.provider === 'GOOGLE')
+  const canais = dados?.items.filter(c => c.tipo === 'oauth') ?? []
   return <section className="bloco redes-postagem">
     <h2>Redes sociais</h2>
     <p>A postagem automática está em desenvolvimento. Por enquanto, baixe o vídeo e cole a legenda na rede escolhida.</p>

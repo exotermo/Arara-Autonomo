@@ -157,7 +157,36 @@ export interface DemoProduto { nome: string; marketplace: string; preco: number 
 export interface ChaveApi { id: string; nome: string; prefixo: string; escopos: string; criadaEm: string; ultimoUsoEm: string | null; expiraEm: string | null }
 export interface WebhookCfg { id: string; url: string; eventos: string; ativo: boolean; falhasSeguidas: number; desativadoMotivo: string | null; criadoEm: string; pendentes: number; ultimaEntrega: string | null }
 export interface EntregaWebhook { id: number; tipo: string; status: 'PENDENTE' | 'ENVIADO' | 'FALHOU'; tentativas: number; httpStatus: number | null; erro: string | null; criadoEm: string; enviadoEm: string | null; proximoEnvio: string }
-export interface IntegracaoGoogle { provider: 'GOOGLE'; configurado: boolean; conectado: boolean; conta?: string; desde?: string; status?: 'ATIVA' | 'REVOGADA' }
+export interface ItemBase {
+  provider: string
+  slug: string
+  nome: string
+  tipo: 'oauth' | 'credencial' | 'assistido'
+  configurado: boolean
+  conectado: boolean
+  limite?: string
+  conta?: string
+  desde?: string
+  status?: 'ATIVA' | 'REVOGADA'
+}
+export interface ItemOAuth extends ItemBase {
+  tipo: 'oauth'
+  faltando?: string[]
+  paginas?: { id: string; nome: string; instagram?: string; escolhida: boolean }[]
+}
+export interface ItemCredencial extends ItemBase {
+  tipo: 'credencial'
+  descricao: string
+  geraLink: boolean
+  leVendas: boolean
+  erro?: string
+  campos: { nome: string; rotulo: string; segredo: boolean; dica?: string }[]
+}
+export type ItemIntegracao = ItemOAuth | ItemCredencial | (ItemBase & { tipo: 'assistido' })
+export interface Avisos { resumoWhatsapp: boolean; resumoEmail: boolean; hora: number; driveEntrega: boolean }
+export interface IntegracoesConta { items: ItemIntegracao[]; avisos: Avisos }
+export interface LinkAfiliado { loja: string; convertido: boolean; url: string }
+
 export interface PreviaVisao { status: 'AGUARDANDO_EMAIL' | 'NA_FILA' | 'ESGOTADO' | 'PRONTO'; produto: string; videoDisponivel: boolean; vagasRestantes: number; vagasDia: number; expiraEm?: string; progressoPct?: number; progressoTexto?: string }
 export interface PreviaAdmin { id: string; email: string; produto: string; status: string; projetoId: string | null; confirmadoEm: string | null; criadoEm: string }
 export interface PedidoAdmin { id: string; email: string; plano: string; status: PedidoPublico['status']; valorCentavos: number; criadoEm: string; pagoEm: string | null; convitePendente: string | null }
@@ -180,9 +209,16 @@ export const api = {
   removerWebhook: (id: string) => pedir<{ id: string }>(`/api/v1/me/webhooks/${id}`, undefined, 'DELETE'),
   testarWebhook: (id: string) => pedir<{ enviado: boolean }>(`/api/v1/me/webhooks/${id}/teste`, {}),
   entregasWebhook: (id: string) => pedir<{ items: EntregaWebhook[] }>(`/api/v1/me/webhooks/${id}/entregas`),
-  integracoes: () => pedir<{ items: IntegracaoGoogle[] }>('/api/v1/me/integracoes'),
-  integracaoGoogleIniciar: () => pedir<{ url: string }>('/api/v1/me/integracoes/google/iniciar', {}),
-  integracaoGoogleDesconectar: () => pedir<{ desconectado: boolean; revogadoNoGoogle: boolean }>('/api/v1/me/integracoes/google', undefined, 'DELETE'),
+  integracoes: () => pedir<IntegracoesConta>('/api/v1/me/integracoes'),
+  integracaoIniciar: (slug: string) => pedir<{ url: string }>(`/api/v1/me/integracoes/${slug}/iniciar`, {}),
+  integracaoDesconectar: (slug: string) =>
+    pedir<{ desconectado: boolean; revogadoNoProvedor?: boolean }>(`/api/v1/me/integracoes/${slug}`, undefined, 'DELETE'),
+  integracaoCredenciais: (slug: string, campos: Record<string, string>) =>
+    pedir<{ conectado: boolean; conta: string }>(`/api/v1/me/integracoes/${slug}/credenciais`, { campos }, 'PUT'),
+  integracaoPaginaMeta: (paginaId: string) =>
+    pedir<{ paginaId: string; conta: string; instagram: boolean }>('/api/v1/me/integracoes/meta/pagina', { paginaId }, 'PUT'),
+  afiliadoConverter: (url: string) => pedir<LinkAfiliado>('/api/v1/me/integracoes/afiliados/converter', { url }),
+  salvarAvisos: (parcial: Partial<Avisos>) => pedir<Avisos>('/api/v1/me/integracoes/avisos', parcial, 'PUT'),
   previaEstado: () => pedir<{ disponivel: boolean; vagasRestantes: number; vagasDia: number }>('/api/v1/public/previas/estado'),
   previaPedir: (d: { email: string; produto: string; uso: string; aceiteTermos: boolean }) => pedir<{ ok: boolean }>('/api/v1/public/previas', d),
   previaVer: (t: string) => pedir<PreviaVisao>(`/api/v1/public/previas/${t}`),
