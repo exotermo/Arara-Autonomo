@@ -249,7 +249,16 @@ export function Comprar() {
         <div className="ck-cartao" role="status">
           <h1>{pedido.status === 'REEMBOLSADO' ? 'Pedido reembolsado' : pedido.status === 'ESGOTADO' ? 'Você está na lista de espera' : 'Pix expirado ou cancelado'}</h1>
           {pedido.status === 'ESGOTADO' && <p>As vagas de hoje acabaram e nada foi cobrado. Guardamos o seu e-mail: volte amanhã para garantir a sua.</p>}
-          {pedido.status === 'CANCELADO' && <p>O prazo de 30 minutos do Pix acabou e ele foi cancelado: nada foi cobrado. Se você pagou no último instante, o pagamento é reconhecido sozinho e o comprovante chega por e-mail{pedido.comprovanteWhatsapp ? ' e WhatsApp' : ''}; se não chegar em 1 hora, fale com o suporte informando o pedido <strong>{pedido.codigo}</strong>.</p>}
+          {pedido.status === 'CANCELADO' && (
+            <div className="ck-cancelado">
+              <p className="ck-cancelado-titulo"><span aria-hidden="true">✓</span> Nada foi cobrado</p>
+              <p>O prazo de <strong>30 minutos</strong> do Pix acabou e ele foi <strong>cancelado</strong>. O código antigo não funciona mais.</p>
+              <div className="ck-cancelado-pagou">
+                <strong>Pagou no último instante?</strong>
+                <span>Fique tranquilo: o pagamento é <strong>reconhecido sozinho</strong> e o comprovante chega por e-mail{pedido.comprovanteWhatsapp ? ' e WhatsApp' : ''}. Se não chegar em <strong>1 hora</strong>, fale com o suporte informando o pedido <span className="ck-url">{pedido.codigo}</span>.</span>
+              </div>
+            </div>
+          )}
           <button className="botao primario" onClick={novo}>Fazer um novo pedido</button>
           <Vendedor c={c} />
         </div>
