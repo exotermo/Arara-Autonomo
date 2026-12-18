@@ -9,17 +9,19 @@ import { useEffect, useState } from 'react'
 //   #/radar       frente 3: produtos em alta
 //   #/presets     biblioteca de presets · #/integracoes redes sociais · #/conta perfil e segurança
 //   #/entrar      login com 2FA · #/convite/<código> primeiro acesso · #/comprar compra de plano (pública)
-export type Pagina = 'recibo' | 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'configuracoes' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo' | 'previa' | 'editor'
-export type Rota = { pagina: 'recibo'; codigo: string } | { pagina: Exclude<Pagina, 'projeto' | 'convite' | 'previa' | 'editor' | 'recibo'> } | { pagina: 'projeto'; id: string } | { pagina: 'editor'; id: string } | { pagina: 'convite'; codigo: string } | { pagina: 'previa'; token?: string }
+export type Pagina = 'preset' | 'recibo' | 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'configuracoes' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo' | 'previa' | 'editor'
+export type Rota = { pagina: 'preset'; id: string } | { pagina: 'recibo'; codigo: string } | { pagina: Exclude<Pagina, 'preset' | 'projeto' | 'convite' | 'previa' | 'editor' | 'recibo'> } | { pagina: 'projeto'; id: string } | { pagina: 'editor'; id: string } | { pagina: 'convite'; codigo: string } | { pagina: 'previa'; token?: string }
 export type Frente = 'roteiro' | 'link' | 'radar' | 'neutra'
 
-const SIMPLES: Record<string, Exclude<Pagina, 'projeto' | 'convite' | 'previa' | 'editor' | 'recibo'>> = {
+const SIMPLES: Record<string, Exclude<Pagina, 'preset' | 'projeto' | 'convite' | 'previa' | 'editor' | 'recibo'>> = {
   '#/configuracoes': 'configuracoes',
   '#/estudio': 'estudio', '#/novo': 'novo', '#/link': 'link', '#/radar': 'radar', '#/presets': 'presets', '#/integracoes': 'integracoes', '#/arquivos': 'arquivos', '#/conta': 'conta', '#/entrar': 'entrar', '#/comprar': 'comprar', '#/termos': 'termos', '#/demo': 'demo',
 }
 
 export function lerRota(completo: string): Rota {
   const hash = completo.split('?')[0]   // #/novo?produto=… leva parâmetros
+  const preset = hash.match(/^#\/presets\/([a-zA-Z0-9_-]+)$/)
+  if (preset) return { pagina: 'preset', id: preset[1] }
   const m = hash.match(/^#\/projeto\/([0-9a-f-]{36})$/)
   if (m) return { pagina: 'projeto', id: m[1] }
   const ed = hash.match(/^#\/projeto\/([0-9a-f-]{36})\/editor$/)

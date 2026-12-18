@@ -1,3 +1,4 @@
+import type { Catalogo, PresetApi, SchemaPreset, Spec, Validacao } from './presets'
 // Cliente da API Arara (via proxy do Vite, que injeta o token).
 
 export type StatusProjeto =
@@ -151,6 +152,14 @@ export interface PreviaVisao { status: 'AGUARDANDO_EMAIL' | 'NA_FILA' | 'ESGOTAD
 export interface PreviaAdmin { id: string; email: string; produto: string; status: string; projetoId: string | null; confirmadoEm: string | null; criadoEm: string }
 export interface PedidoAdmin { id: string; email: string; plano: string; status: PedidoPublico['status']; valorCentavos: number; criadoEm: string; pagoEm: string | null; convitePendente: string | null }
 export const api = {
+  presets: () => pedir<Catalogo>('/api/v1/presets'),
+  preset: (id: string) => pedir<PresetApi>(`/api/v1/presets/${id}`),
+  criarPreset: (spec: Spec) => pedir<PresetApi>('/api/v1/presets', spec),
+  editarPreset: (id: string, spec: Spec) => pedir<PresetApi>(`/api/v1/presets/${id}`, spec, 'PUT'),
+  apagarPreset: (id: string) => pedir<void>(`/api/v1/presets/${id}`, undefined, 'DELETE'),
+  duplicarPreset: (id: string) => pedir<PresetApi>(`/api/v1/presets/${id}/duplicar`, {}),
+  validarPreset: (spec: Spec) => pedir<Validacao>('/api/v1/presets/validar', spec),
+  presetSchema: () => pedir<SchemaPreset>('/api/v1/public/preset-schema.json'),
   chavesApi: () => pedir<{ escopos: string[]; items: ChaveApi[] }>('/api/v1/me/api-keys'),
   criarChaveApi: (d: { nome: string; escopos: string[]; expiraDias?: number }) => pedir<{ id: string; chave: string; prefixo: string }>('/api/v1/me/api-keys', d),
   revogarChaveApi: (id: string) => pedir<{ id: string }>(`/api/v1/me/api-keys/${id}`, undefined, 'DELETE'),

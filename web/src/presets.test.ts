@@ -1,41 +1,67 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it } from 'vitest'
-import { CartaoPreset, filtrarPresets } from './paginas/Presets'
-import { presetInicial } from './paginas/NovoVideo'
-import { PRESETS } from './presets'
-import { parametros } from './rota'
-import { custoPreset } from './useCustoPresets'
+import { afterEach, expect, it, vi } from 'vitest'
+import { api } from './api'
+import { alterar, creditos, errosPorCampo, presetInicial } from './editorPreset'
+import { CartaoPreset } from './paginas/Presets'
+import type { PresetApi } from './presets'
+import { lerRota } from './rota'
 
-it('prioriza a tabela, depois o padrão da API e por fim um crédito', () => {
-  const tabela = { custoPresets: { claude_livre: 4 }, custoPresetPadrao: 3 }
-  expect(custoPreset(tabela, 'claude_livre')).toBe(4)
-  expect(custoPreset(tabela, 'padrao')).toBe(3)
-  expect(custoPreset({}, 'padrao')).toBe(1)
+const sistema: PresetApi = {
+  id: 'a1', slug: 'padrao', titulo: 'Padrão', descricao: '', motor: '3d_cartoon',
+  sistema: true, versao: 1, custo: 1, atualizadoEm: '', spec: {},
+}
+const meu: PresetApi = { ...sistema, id: 'b2', slug: 'meu', sistema: false, custo: 3 }
+
+afterEach(() => vi.unstubAllGlobals())
+
+it('abre as duas rotas do editor', () => {
+  for (const id of ['novo', meu.id]) expect(lerRota(`#/presets/${id}`)).toEqual({ pagina: 'preset', id })
 })
 
-it('pré-seleciona apenas presets prontos pelo hash', () => {
-  const inicial = (id: string) => presetInicial(parametros(`#/novo?produto=Fita&preset=${id}`))
-  expect(inicial('caos_total')).toBe('caos_total')
-  expect(inicial('inexistente')).toBe('padrao')
-  for (const p of PRESETS.filter(p => !p.pronto)) expect(inicial(p.id)).toBe('padrao')
+it('aceita slug ou id e envia o id dos presets do cliente', () => {
+  const lista = [meu, sistema]
+  for (const ref of [meu.id, meu.slug]) expect(presetInicial(lista, ref)).toBe(meu.id)
+  for (const ref of [sistema.id, 'inexistente', null]) expect(presetInicial(lista, ref)).toBe('padrao')
 })
 
-it('mostra apenas os modelos 2D no filtro 2D', () => {
-  const modelos = filtrarPresets('2D')
-  expect(modelos.map(p => p.id)).toContain('recorte_2d')
-  expect(modelos.every(p => p.estilo === '2D')).toBe(true)
+it('mantém somente os campos alterados, inclusive zero, false e null', () => {
+  let s = alterar({}, 'titulo', 'Teste')
+  s = alterar(s, 'camera.zoom_lento', 0)
+  s = alterar(s, 'graficos.quiz.ativo', false)
+  s = alterar(s, 'cenario', null)
+  expect(s).toStrictEqual({ titulo: 'Teste', camera: { zoom_lento: 0 }, graficos: { quiz: { ativo: false } }, cenario: null })
+  expect(alterar(s, 'graficos.quiz.ativo', undefined)).not.toHaveProperty('graficos')
 })
 
-it('bloqueia o uso apenas quando o saldo é insuficiente', () => {
-  const p = PRESETS.find(p => p.id === 'claude_livre')!
-  const cartao = (saldo: number | null, custo?: number) =>
-    renderToStaticMarkup(createElement(CartaoPreset, { p, saldo, custo }))
-  const bloqueado = cartao(1, 2)
-  expect(bloqueado).toMatch(/<button[^>]*disabled[^>]*>Créditos insuficientes/)
-  expect(bloqueado).toContain('#/comprar')
-  expect(bloqueado).not.toContain('#/novo')
-  for (const html of [cartao(2, 2), cartao(null, 2), cartao(0)]) {
-    expect(html).toContain('#/novo?preset=claude_livre')
-  }
+it('preserva campos da cópia ao editar e não altera o original', () => {
+  const original = { titulo: 'Meu', camera: { corte_s: 1.2, zoom_lento: 0.02 } }
+  expect(alterar(original, 'camera.corte_s', 2)).toEqual({ titulo: 'Meu', camera: { corte_s: 2, zoom_lento: 0.02 } })
+  expect(original.camera.corte_s).toBe(1.2)
+})
+
+it('associa a lista de erros e a mensagem do 400 aos controles', () => {
+  expect(errosPorCampo(['camera.corte_s: fora da faixa; titulo: obrigatório', 'motor: indisponível; escolha outro'])).toEqual({
+    'camera.corte_s': 'fora da faixa', titulo: 'obrigatório', motor: 'indisponível; escolha outro',
+  })
+})
+
+it('valida o spec sem salvar e exibe o custo devolvido pela API', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true, erros: [], custo: 5 })))
+  vi.stubGlobal('fetch', fetch)
+  const spec = { titulo: 'Meu 2D rápido', motor: '2d_papel', camera: { corte_s: 1.2 } } as const
+  const v = await api.validarPreset(spec)
+  expect(fetch).toHaveBeenCalledWith('/api/v1/presets/validar', expect.objectContaining({
+    method: 'POST', body: JSON.stringify(spec), headers: expect.objectContaining({ 'X-Arara': '1' }),
+  }))
+  expect(creditos(v.custo)).toBe('5 créditos')
+})
+
+it('respeita saldo, isenção e propriedade nos cartões', () => {
+  const cartao = (p: PresetApi, saldo: number) => renderToStaticMarkup(createElement(CartaoPreset, { p, saldo, ocupado: false, agir: vi.fn() }))
+  expect(cartao(meu, 2)).toMatch(/<button[^>]*disabled[^>]*>Créditos insuficientes/)
+  expect(cartao(meu, 3)).toContain('#/novo?preset=b2')
+  expect(cartao(meu, -1)).toContain('#/presets/b2')
+  expect(cartao(sistema, -1)).not.toMatch(/Editar|Apagar/)
+  expect(cartao(sistema, 1)).toContain('Duplicar')
 })

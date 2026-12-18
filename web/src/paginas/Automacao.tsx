@@ -8,6 +8,7 @@ const copiar = (t: string) => navigator.clipboard?.writeText(t).catch(() => unde
 
 const NOME_ESCOPO: Record<string, string> = {
   'projects:read': 'Ver projetos', 'projects:write': 'Criar vídeos', 'files:read': 'Baixar o vídeo final', 'events:read': 'Consultar eventos',
+  'presets:read': 'Consultar presets (presets:read)', 'presets:write': 'Gerenciar presets (presets:write)',
   'radar:read': 'Ver produtos do Radar', 'radar:write': 'Aprovar/descartar produtos',
 }
 const NOME_EVENTO: Record<string, string> = {

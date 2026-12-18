@@ -129,6 +129,15 @@ export function Integracoes() {
       </div>
 
       <Automacao />
+      <article className="cartao api-presets">
+        <h3>Presets pela API</h3>
+        <p>Use <code>presets:read</code> para listar e consultar presets e <code>presets:write</code> para criar, editar, duplicar ou apagar os seus.</p>
+        <a href="/api/v1/public/preset-schema.json">Consultar o schema JSON</a>
+        <pre><code>{`curl -X POST ${location.origin}/api/v1/open/presets \\
+  -H "Authorization: Bearer $ARARA_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"titulo":"Meu 2D rápido","motor":"2d_papel","camera":{"corte_s":1.2}}'`}</code></pre>
+      </article>
       <h2>Outras integrações</h2>
       <div className="grupo-integracoes">
         <Catalogo via />

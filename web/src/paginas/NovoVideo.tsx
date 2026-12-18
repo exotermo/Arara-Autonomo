@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, type Brief } from '../api'
 import { ir, parametros } from '../rota'
-import { creditos, useCustoPresets } from '../useCustoPresets'
-import { PRESETS } from '../presets'
+import { creditos, presetInicial, referencia } from '../editorPreset'
+import { motores, type Catalogo } from '../presets'
 
 const TONS: { valor: Brief['tom']; nome: string; desc: string; emoji: string }[] = [
   { valor: 'caotico', nome: 'Caótico', desc: 'Exagero, gritaria, câmera tremida', emoji: '🌀' },
@@ -23,15 +23,23 @@ export function validar(b: Brief, passo: number): string | null {
   return null
 }
 
-export function presetInicial(origem: URLSearchParams) {
-  return PRESETS.find(p => p.pronto && p.id === origem.get('preset'))?.id ?? VAZIO.preset
+export function NovoVideo({ aoCriar }: { aoCriar: () => void }) {
+  const [catalogo, setCatalogo] = useState<Catalogo>()
+  const [erro, setErro] = useState('')
+  useEffect(() => {
+    api.presets().then(setCatalogo).catch(e => setErro(e.message))
+  }, [])
+  if (erro) return <p role="alert" className="erro">Não foi possível carregar os presets. {erro}</p>
+  if (!catalogo) return <p role="status">Carregando presets…</p>
+  return <Assistente catalogo={catalogo} aoCriar={aoCriar} />
 }
 
-export function NovoVideo({ saldo, aoCriar }: { saldo?: number | null; aoCriar: () => void }) {
+function Assistente({ catalogo, aoCriar }: { catalogo: Catalogo; aoCriar: () => void }) {
+  const { items, creditos: saldo } = catalogo
   const origem = parametros(location.hash)   // vindo do Radar: #/novo?produto=…&radar=<id>
-  const [b, setB] = useState<Brief>(() => ({ ...VAZIO, preset: presetInicial(origem), produto: (origem.get('produto') ?? '').slice(0, 120) }))
-  const custo = useCustoPresets()
-  const gasto = custo(b.preset)
+  const [b, setB] = useState<Brief>(() => ({ ...VAZIO, preset: presetInicial(items, origem.get('preset')), produto: (origem.get('produto') ?? '').slice(0, 120) }))
+  const escolhido = items.find(p => referencia(p) === b.preset)
+  const gasto = escolhido?.custo
   const [passo, setPasso] = useState(0)
   const [pedirAprovacao, setPedirAprovacao] = useState(true)
   const [enviando, setEnviando] = useState(false)
@@ -119,18 +127,19 @@ export function NovoVideo({ saldo, aoCriar }: { saldo?: number | null; aoCriar: 
               <small>Vídeos de até 3 min (em atos) chegam no marco 056.</small>
             </label>
             <fieldset>
-              <legend>Preset de animação{saldo != null && ` · você tem ${creditos(saldo)}`}</legend>
-              {saldo != null && gasto != null && gasto > saldo && (
+              <legend>Preset de animação{saldo >= 0 && ` · você tem ${creditos(saldo)}`}</legend>
+              {saldo >= 0 && gasto != null && gasto > saldo && (
                 <p role="alert" className="erro">Créditos insuficientes. Este preset gasta {creditos(gasto)}. <a href="#/comprar">Ver planos</a></p>
               )}
               <div className="opcoes opcoes-preset">
-                {PRESETS.map((p) => {
-                  const valor = custo(p.id)
+                {items.map((p) => {
+                  const ref = referencia(p)
                   return (
-                    <button key={p.id} type="button" disabled={!p.pronto} aria-pressed={b.preset === p.id}
-                      className={`opcao larga ${b.preset === p.id ? 'escolhida' : ''}`} onClick={() => muda('preset', p.id)}>
-                      <strong>{p.nome}{valor != null && ` · ${creditos(valor)}`}</strong>
-                      <small>{p.pronto ? p.desc : 'Em breve · ' + p.desc}</small>
+                    <button key={p.id} type="button" aria-pressed={b.preset === ref}
+                      className={`opcao larga ${b.preset === ref ? 'escolhida' : ''}`} onClick={() => muda('preset', ref)}>
+                      <strong>{p.titulo} · {creditos(p.custo)}</strong>
+                      <small>{motores[p.motor]} · {p.sistema ? 'Do Arara' : 'Meu preset'}</small>
+                      <small>{p.descricao}</small>
                     </button>
                   )
                 })}
@@ -146,13 +155,13 @@ export function NovoVideo({ saldo, aoCriar }: { saldo?: number | null; aoCriar: 
               <dt>Ideia</dt><dd>{b.ideia}</dd>
               {b.apelido?.trim() && (<><dt>Apelido sugerido</dt><dd>{b.apelido}</dd></>)}
               <dt>Tom</dt><dd>{TONS.find((t) => t.valor === b.tom)?.nome}</dd>
-              <dt>Formato</dt><dd>{b.formato} · {b.duracao} s · {PRESETS.find((p) => p.id === b.preset)?.nome}{gasto != null && ` · ${creditos(gasto)}`}</dd>
+              <dt>Formato</dt><dd>{b.formato} · {b.duracao} s · {escolhido?.titulo}{gasto != null && ` · ${creditos(gasto)}`}</dd>
             </dl>
             <label className="caixa">
               <input type="checkbox" checked={pedirAprovacao} onChange={(e) => setPedirAprovacao(e.target.checked)} />
               Enviar o tema para aprovação no WhatsApp agora
             </label>
-            <p className="nota">Depois do tema: pesquisa do produto → link → roteiro (você aprova cada um no WhatsApp) → cena 3D →
+            <p className="nota">Depois do tema: pesquisa do produto → link → roteiro (você aprova cada um no WhatsApp) → cena →
               render → prévia para aprovar.</p>
           </>
         )}
