@@ -20,7 +20,8 @@ import java.util.UUID;
 @RequestMapping("/api/v1/me/webhooks")
 class WebhooksController {
     static final List<String> EVENTOS = List.of("project.created", "project.status_changed", "script.approval_requested", "video.ready", "video.approved",
-        "video.rejected", "production.finished", "production.failed", "radar.product.approved", "plan.activated");
+        "video.rejected", "production.finished", "production.failed", "radar.product.approved", "plan.activated",
+        "publication.published", "publication.assisted", "daily.summary");
     static final int MAXIMO = 10;
     private final JdbcTemplate db;
     private final Cofre cofre;

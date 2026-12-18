@@ -306,6 +306,14 @@ def tarefas(ana, bia, uid):
     assert http('/api/v1/integracoes/tarefas/resumo?hora=23', {}, bearer=True)[1]['enviados'] == 0, 'uma vez por dia'
     assert sql("select count(*) from resumo_enviado where canais=''") != '0', 'quem não teve novidade fica marcado sem mensagem'
     print('OK: Kwai assistido, métricas, Drive e resumo do dia')
+    # Swagger público da API aberta e dos webhooks, servido pela própria API (lista fechada de arquivos)
+    with urllib.request.urlopen(A.BASE + '/api/v1/public/docs', timeout=15) as r: html = r.read().decode(); assert 'swagger-ui-bundle.js' in html and 'text/html' in r.headers['Content-Type']
+    with urllib.request.urlopen(A.BASE + '/api/v1/public/docs/swagger-ui-bundle.js', timeout=15) as r: assert len(r.read()) > 1_000_000
+    with urllib.request.urlopen(A.BASE + '/api/v1/open/openapi.yaml', timeout=15) as r: assert 'daily.summary:' in r.read().decode()
+    for ruim in ('application.yml', 'index.html', '..%2Fapplication.yml'):
+        try: urllib.request.urlopen(A.BASE + '/api/v1/public/docs/' + ruim, timeout=15); raise AssertionError(ruim)
+        except urllib.error.HTTPError as e: assert e.code in (400, 404), (ruim, e.code)
+    print('OK: Swagger público')
 
 
 R.cenario = cenario

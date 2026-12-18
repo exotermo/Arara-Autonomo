@@ -17,6 +17,7 @@ class OpenApiEspecificacaoTest {
         String caminho = null;
         var rota = Pattern.compile("^  (/[^:]*):\\s*$"); var metodo = Pattern.compile("^    (get|post|put|patch|delete):\\s*$");
         for (String linha : yaml.split("\n")) {
+            if (!linha.isEmpty() && !linha.startsWith(" ")) caminho = null;   // nova seção de topo (webhooks, components)
             var r = rota.matcher(linha); if (r.matches()) { caminho = r.group(1); continue; }
             var m = metodo.matcher(linha); if (m.matches() && caminho != null) documentadas.add(m.group(1).toUpperCase() + " " + caminho);
         }
@@ -38,5 +39,22 @@ class OpenApiEspecificacaoTest {
         }
         assertFalse(reais.isEmpty());
         assertEquals(reais, documentadas);
+    }
+
+    /** Cada evento que o painel deixa assinar está na seção webhooks (OpenAPI 3.1), e nada além deles e do teste. */
+    @Test void webhooksDocumentadosSaoOsEventosAssinaveis() throws Exception {
+        String yaml;
+        try (var in = getClass().getResourceAsStream("/static/openapi.yaml")) { yaml = new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+        var documentados = new TreeSet<String>();
+        boolean dentro = false;
+        var nome = Pattern.compile("^  ([a-z][a-z._]+):\\s*$");
+        for (String linha : yaml.split("\n")) {
+            if (!linha.isEmpty() && !linha.startsWith(" ")) { dentro = linha.startsWith("webhooks:"); continue; }
+            var m = nome.matcher(linha);
+            if (dentro && m.matches()) documentados.add(m.group(1));
+        }
+        var esperados = new TreeSet<>(WebhooksController.EVENTOS);
+        esperados.add("webhook.test");
+        assertEquals(esperados, documentados);
     }
 }

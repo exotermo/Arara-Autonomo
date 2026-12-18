@@ -21,7 +21,7 @@ import java.util.UUID;
  * Resumo do dia (marco 110): na hora escolhida pelo cliente (padrão 20h, fuso de São Paulo), uma mensagem curta por
  * WhatsApp e por e-mail com o que ficou pronto, o que espera por ele, o que foi publicado, desempenho e comissões.
  * Dia sem nada: não manda. Uma vez por cliente e dia (resumo_enviado). Sai pela fila de mensagens ao cliente
- * (email_outbox → EmailWorker), e vira o evento de webhook resumo.diario.
+ * (email_outbox → EmailWorker), e vira o evento de webhook daily.summary.
  */
 @Component
 class ResumoDiarioWorker {
@@ -76,7 +76,7 @@ class ResumoDiarioWorker {
         }
         db.update("UPDATE resumo_enviado SET canais=? WHERE user_id=? AND dia=?", String.join(",", canais), usuario, hoje);
         try {
-            db.queryForList("SELECT arara_emitir(?,'resumo.diario',NULL,?::jsonb)", usuario, json.writeValueAsString(d));
+            db.queryForList("SELECT arara_emitir(?,'daily.summary',NULL,?::jsonb)", usuario, json.writeValueAsString(d));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) { /* o resumo já saiu; o evento é extra */ }
         return true;
     }

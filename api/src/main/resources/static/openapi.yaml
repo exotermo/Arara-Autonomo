@@ -5,7 +5,8 @@ info:
   description: |
     Automação para n8n, Zapier, Make e scripts. Autenticação só por chave de API (Authorization: Bearer ak_...), criada em
     Integrações > Automação e API. A chave vale só nesta API, com os escopos escolhidos, e nunca alcança o painel.
-    Limite de 60 pedidos por minuto por chave (429 com Retry-After). Webhooks de saída: veja docs/integracoes/README.md.
+    Limite de 60 pedidos por minuto por chave (429 com Retry-After). Webhooks de saída: seção "webhooks" abaixo
+    (cadastro em Integrações > Automação e API). Documentação navegável: /api/docs.
 servers:
   - url: https://SEU-DOMINIO/api/v1/open
 security:
@@ -125,8 +126,173 @@ paths:
       summary: Esta especificação (pública, sem chave)
       security: []
       responses: { "200": { description: ok } }
+webhooks:
+  project.created:
+    post:
+      summary: "Projeto criado. Campos em data: status, origin."
+      description: "Evento `project.created`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "project.created", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  project.status_changed:
+    post:
+      summary: "Mudança de etapa do projeto. Campos em data: status, previous."
+      description: "Evento `project.status_changed`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "project.status_changed", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  script.approval_requested:
+    post:
+      summary: "Roteiro aguardando a sua aprovação"
+      description: "Evento `script.approval_requested`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "script.approval_requested", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  video.ready:
+    post:
+      summary: "Prévia do vídeo pronta para você aprovar"
+      description: "Evento `video.ready`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "video.ready", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  video.approved:
+    post:
+      summary: "Você aprovou o vídeo"
+      description: "Evento `video.approved`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "video.approved", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  video.rejected:
+    post:
+      summary: "Você recusou o vídeo"
+      description: "Evento `video.rejected`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "video.rejected", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  production.finished:
+    post:
+      summary: "Produção do vídeo terminou"
+      description: "Evento `production.finished`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "production.finished", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  production.failed:
+    post:
+      summary: "Produção do vídeo falhou"
+      description: "Evento `production.failed`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "production.failed", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  radar.product.approved:
+    post:
+      summary: "Você aprovou um produto do Radar. Campos em data: productId."
+      description: "Evento `radar.product.approved`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "radar.product.approved", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  plan.activated:
+    post:
+      summary: "Um plano seu foi ativado. Campos em data: plano."
+      description: "Evento `plan.activated`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "plan.activated", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  publication.published:
+    post:
+      summary: "Vídeo publicado numa rede (com o link). Campos em data: publicationId, destination, url."
+      description: "Evento `publication.published`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "publication.published", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  publication.assisted:
+    post:
+      summary: "Postagem que espera você: Kwai, ou rascunho do TikTok na caixa do app (publique e cole o link no painel). Campos em data: publicationId, destination."
+      description: "Evento `publication.assisted`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "publication.assisted", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  daily.summary:
+    post:
+      summary: "Resumo do dia (na hora escolhida em Integrações → Avisos; só em dia com novidade). Campos em data: dia, videosProntos, aprovacoesPendentes, publicados, esperandoVoce, falhas, viewsTotais, vendasHoje, comissaoHoje, creditos."
+      description: "Evento `daily.summary`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "daily.summary", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
+  webhook.test:
+    post:
+      summary: "Botão \"Enviar teste\""
+      description: "Evento `webhook.test`. POST JSON assinado para o seu endereço; responda 2xx em até 8 s. Repetições usam o mesmo Arara-Event-Id."
+      parameters:
+        - { name: Arara-Event-Id, in: header, required: true, schema: { type: string }, description: "Id do evento: use para ignorar repetições" }
+        - { name: Arara-Signature, in: header, required: true, schema: { type: string, example: "t=1766000000,v1=5f2b…" }, description: "v1 = HMAC-SHA256(segredo whsec_…, \"<t>.<corpo bruto>\") em hexadecimal; recuse se t tiver mais de 5 minutos" }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Evento" }, example: { id: 123, type: "webhook.test", createdAt: "2026-12-22T20:00:00Z", projectId: null, data: {} } } }
+      responses: { "2XX": { description: "recebido (qualquer outro status repete com espera crescente, até 6 tentativas; 5 eventos seguidos sem sucesso desligam o endereço)" } }
 components:
   schemas:
+    Evento:
+      type: object
+      required: [id, type, createdAt, data]
+      description: "Só ids e status: nenhum conteúdo privado viaja. Busque o resto pela API aberta usando projectId."
+      properties:
+        id: { type: integer }
+        type: { type: string }
+        createdAt: { type: string, format: date-time }
+        projectId: { type: [string, "null"], format: uuid }
+        data: { type: object }
     Preset:
       description: "Preset de animação v2 (o prompt mestre em JSON). Formato completo (JSON Schema) em /api/v1/public/preset-schema.json; todos os campos são opcionais menos titulo."
       type: object

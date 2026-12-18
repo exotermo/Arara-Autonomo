@@ -504,3 +504,34 @@ cliente, motor `2d_papel` próprio (`blender/estudio2d/`), e depois os estilos e
     `legendas.ass`.
 - **Legenda embaixo** nos dois motores, porque no 3D o rosto fica no terço de cima.
 - **Presets de sistema** `explicativo_natal` e `quiz_lowpoly` (V39). Todos os motores do schema estão prontos.
+
+## Marco 110 — Integrações plug and play (18/12/2026)
+
+- **Conectores OAuth com um botão** (`ProvedorOAuth`):
+  - **Google** num botão só: YouTube para postar, Drive para entregar na pasta "Arara" do app (`drive.file`) e Analytics.
+  - **TikTok:** Login Kit v2, com o refresh girado e guardado.
+  - **Meta:** token longo, mais a Página com Instagram ligado, que o cliente pode trocar.
+  - O segredo fica cifrado. O token curto só sai para o serviço (`/api/v1/integracoes/{usuario}/{provedor}/token`).
+  - Quem concedeu só parte das permissões vê "falta permissão".
+- **Afiliados** (`Afiliados`):
+  - o cliente cola as credenciais, que são testadas antes de salvar e guardadas cifradas;
+  - **Shopee** pela API: link curto e comissões;
+  - **Mercado Livre, Magalu e Amazon** pelo ID de afiliado;
+  - **Hotmart e Kiwify:** vendas.
+  - O link do produto aprovado vira o do dono, e a URL original fica guardada.
+- **Publicação com a conta do cliente:**
+  - YouTube, Meta e **TikTok pela Content Posting API**. Até a auditoria, o vídeo chega como rascunho na caixa de entrada do app e a publicação fica `ASSISTED`.
+  - **Kwai assistido:** o cliente posta e cola o link (`POST /api/v1/dashboard/publicacoes/{id}/confirmar`).
+- **Métricas diárias:**
+  - YouTube Analytics, TikTok `video.list`, Instagram insights e vendas, que vão para `metrica_video` e `venda_afiliado`.
+  - O Radar soma ou tira até 5 pontos pelo desempenho do nicho (`GET /api/v1/radar/desempenho`).
+- **Resumo do dia** (padrão 20h, hora do cliente):
+  - sai por WhatsApp e e-mail pela fila `email_outbox`, só em dia com novidade e uma vez por dia;
+  - ligado por `ARARA_RESUMO_ATIVO`.
+- **Webhooks novos:** `publication.published`, `publication.assisted` e `daily.summary`.
+- **Swagger** da API aberta e dos webhooks em `/api/docs`, servido pela própria API (webjar 5.20.1). O teste confere rotas e eventos.
+- **Passo a passo** das contas de desenvolvedor em `docs/integracoes/credenciais.md`.
+- **Falta:**
+  - as chaves reais (Google, TikTok, Meta), que o usuário cadastra;
+  - a auditoria do TikTok e a revisão da Meta para abrir ao público;
+  - a tela nova (Codex).

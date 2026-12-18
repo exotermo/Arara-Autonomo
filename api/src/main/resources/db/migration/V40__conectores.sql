@@ -85,3 +85,16 @@ CREATE TABLE entrega_drive (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Webhooks: publicação concluída (com o link) e postagem que espera o cliente (Kwai, rascunho do TikTok).
+CREATE FUNCTION arara_trg_publicacao() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE dono uuid;
+BEGIN
+  IF NEW.state IS DISTINCT FROM OLD.state AND NEW.mode = 'LIVE' AND NEW.state IN ('PUBLISHED','ASSISTED') THEN
+    SELECT owner_id INTO dono FROM content_project WHERE id = NEW.project_id;
+    PERFORM arara_emitir(dono, CASE NEW.state WHEN 'PUBLISHED' THEN 'publication.published' ELSE 'publication.assisted' END, NEW.project_id,
+      jsonb_strip_nulls(jsonb_build_object('publicationId', NEW.id, 'destination', NEW.destination, 'url', NEW.remote_url)));
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER publicacao_webhook AFTER UPDATE OF state ON publication FOR EACH ROW EXECUTE FUNCTION arara_trg_publicacao();

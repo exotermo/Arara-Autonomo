@@ -32,6 +32,8 @@ Sem webhook? `GET /events?after=<cursor>` devolve os eventos novos dos seus proj
 
 ## 2. Webhooks
 
+Documentação navegável (Swagger) da API aberta e destes eventos: `/api/docs`.
+
 Cadastre um endereço **HTTPS público** e escolha os eventos. O segredo de assinatura (`whsec_…`) aparece uma única vez. Use "Enviar teste" para ver chegando.
 
 | Evento | Quando |
@@ -44,6 +46,9 @@ Cadastre um endereço **HTTPS público** e escolha os eventos. O segredo de assi
 | `production.finished` / `production.failed` | fim da produção do vídeo |
 | `radar.product.approved` | você aprovou um produto do Radar |
 | `plan.activated` | um plano seu foi ativado |
+| `publication.published` | vídeo publicado numa rede (`data.destination`, `data.url`) |
+| `publication.assisted` | postagem que espera você: Kwai, ou rascunho do TikTok na caixa do app |
+| `daily.summary` | resumo do dia (hora escolhida em Integrações → Avisos; só em dia com novidade) |
 | `webhook.test` | botão de teste |
 
 Corpo (JSON): `{"id":123,"type":"video.ready","createdAt":"…","projectId":"…","data":{…}}`. **Só ids e status**: nenhum conteúdo privado viaja. Busque o resto pela API aberta usando `projectId`.
