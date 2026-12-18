@@ -28,6 +28,13 @@
 
 .ck-resumo { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-bottom: .9rem; border-bottom: 1px solid var(--linha); }
 .ck-resumo > div { display: grid; gap: .25rem; }
+.ck-codigo { font-size: .95rem; color: var(--suave); font-weight: 600; }
+.ck-codigo strong { font-family: ui-monospace, monospace; font-size: 1.05rem; color: var(--tinta); background: var(--f-suave); padding: .1rem .45rem; border-radius: 6px; letter-spacing: .04em; }
+.ck-descricao { margin: 0; font-size: .95rem; color: var(--tinta); line-height: 1.5; }
+.ck-destino { list-style: none; margin: .3rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.ck-destino li { display: grid; gap: .05rem; padding: .45rem .75rem; border-radius: 10px; border: 1px solid var(--linha); background: var(--f-suave); }
+.ck-destino span { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); }
+.ck-destino strong { font-size: .95rem; overflow-wrap: anywhere; }
 .ck-rotulo { font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); font-family: ui-monospace, monospace; }
 .ck-valor { font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 800; white-space: nowrap; }
 
@@ -56,9 +63,12 @@
 .ck-vendedor-suporte { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .9rem; color: var(--suave); }
 .ck-vendedor-suporte > span { flex-basis: 100%; }
 .ck-vendedor-suporte .botao { font-size: .88rem; padding: .45rem .9rem; }
-.ck-avisos { list-style: none; margin: 0; padding: .8rem 1rem; display: grid; gap: .45rem; border-radius: 12px; background: var(--f-suave); font-size: .82rem; color: var(--suave); }
-.ck-avisos li { display: flex; gap: .5rem; align-items: flex-start; }
-.ck-avisos svg { flex: none; margin-top: .15rem; color: var(--verde); }
+.ck-avisos { display: grid; gap: .55rem; padding: 1rem 1.1rem; border-radius: 14px; background: var(--amarelo-claro); border: 1px solid color-mix(in srgb, var(--amarelo) 45%, transparent); border-left: 5px solid var(--amarelo); color: var(--tinta); }
+.ck-avisos h2 { display: flex; align-items: center; gap: .45rem; margin: 0; font-size: 1.02rem; font-weight: 800; }
+.ck-avisos ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.ck-avisos li { position: relative; padding-left: 1.4rem; font-size: .95rem; line-height: 1.5; }
+.ck-avisos li::before { content: '✓'; position: absolute; left: 0; top: 0; font-weight: 800; color: var(--verde); }
+.ck-url { font-family: ui-monospace, monospace; font-weight: 700; background: var(--cartao); padding: .05rem .4rem; border-radius: 6px; border: 1px solid var(--linha); white-space: nowrap; }
 .ck-rodape { font-size: .8rem; color: var(--suave); text-align: center; margin: 0; }
 .ck-rodape a { color: inherit; }
 

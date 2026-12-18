@@ -70,11 +70,14 @@ function Passos({ atual }: { atual: 1 | 2 | 3 }) {
 
 function Avisos() {
   return (
-    <ul className="ck-avisos">
-      <li><Cadeado tamanho={14} /><span>Só pague o Pix gerado nesta página, no endereço <strong>{DOMINIO}</strong>.</span></li>
-      <li><Cadeado tamanho={14} /><span>Nunca pedimos senha, código de verificação ou pagamento pelo WhatsApp.</span></li>
-      <li><Cadeado tamanho={14} /><span>A confirmação é automática, direto com o Mercado Pago. Não precisa mandar comprovante.</span></li>
-    </ul>
+    <section className="ck-avisos" aria-label="Para sua segurança">
+      <h2><Cadeado tamanho={18} /> Para sua segurança</h2>
+      <ul>
+        <li><strong>Só pague o Pix gerado nesta página</strong>, no endereço <span className="ck-url">{DOMINIO}</span>.</li>
+        <li><strong>Nunca pedimos senha, código de verificação ou pagamento pelo WhatsApp.</strong></li>
+        <li><strong>A confirmação é automática</strong>, direto com o Mercado Pago. Não precisa mandar comprovante.</li>
+      </ul>
+    </section>
   )
 }
 
@@ -182,10 +185,13 @@ export function Comprar() {
           <Passos atual={2} />
           <div className="ck-resumo">
             <div>
-              <span className="ck-rotulo">Pedido {pedido.codigo}</span>
+              <span className="ck-codigo">Pedido <strong>{pedido.codigo}</strong></span>
               <h1>{pedido.plano}</h1>
-              {pedido.descricao && <p className="nota">{pedido.descricao}</p>}
-              <p className="nota">Para {pedido.emailMascarado}{pedido.telefoneMascarado ? ` · WhatsApp ${pedido.telefoneMascarado}` : ''}</p>
+              {pedido.descricao && <p className="ck-descricao">{pedido.descricao}</p>}
+              <ul className="ck-destino" aria-label="Onde você recebe o comprovante">
+                <li><span>E-mail</span><strong>{pedido.emailMascarado}</strong></li>
+                {pedido.telefoneMascarado && <li><span>WhatsApp</span><strong>{pedido.telefoneMascarado}</strong></li>}
+              </ul>
             </div>
             <strong className="ck-valor">{BRL(pedido.valorCentavos)}</strong>
           </div>
