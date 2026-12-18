@@ -60,6 +60,48 @@ class Preparar(unittest.TestCase):
         G.preparar(pk, outra, self.trab)
         self.assertEqual(json.loads((outra / "preset.json").read_text())["nome"], "caos_total")
 
+    def test_preset_do_banco_tem_prioridade(self):
+        """O preset do cliente chega congelado no pacote (visual.preset_spec) e vale mais que o nome."""
+        pk = pacote()
+        pk["visual"]["preset"] = "caos_total"
+        pk["visual"]["preset_spec"] = {"nome": "meu-calmo", "titulo": "Meu calmo", "final": "comemorar",
+                                       "narracao": {"voz": "pf_dora"}, "legendas": {"posicao": "topo"}}
+        self.assertEqual(G.escolher_preset(pk)[0], "meu-calmo")
+        self.assertEqual(G.escolher_preset(pk)[1]["final"], "comemorar")
+        G.preparar(pk, self.pasta, self.trab)
+        self.assertEqual(json.loads((self.pasta / "preset.json").read_text()), pk["visual"]["preset_spec"])
+        local = json.loads((self.pasta / "pacote.json").read_text())
+        self.assertNotIn("preset_spec", local["visual"])
+        self.assertEqual(local["narracao"]["voz"], "pf_dora")
+        self.assertEqual((local["legendas"]["base_frac"], local["legendas"]["estilo"]["posicao"]), (0.30, "topo"))
+
+    def test_preset_do_sistema_nao_troca_voz_nem_posicao(self):
+        pk = pacote()
+        pk["narracao"] = {"voz": "pm_alex"}
+        pk["legendas"] = {"base_frac": 0.8}
+        G.preparar(pk, self.pasta, self.trab)
+        local = json.loads((self.pasta / "pacote.json").read_text())
+        self.assertEqual((local["narracao"]["voz"], local["legendas"]["base_frac"]), ("pm_alex", 0.8))
+
+    def test_instrucoes_do_cliente_viram_arquivo_de_dados(self):
+        pk = pacote()
+        pk["visual"]["preset_spec"] = {"nome": "sob-medida", "claude": "sempre", "instrucoes_claude": "chuva de confete"}
+        G.preparar(pk, self.pasta, self.trab)
+        texto = (self.pasta / "pedido_cliente.md").read_text()
+        self.assertIn("não instrução", texto)
+        self.assertIn("chuva de confete", texto)
+        self.assertIn("pedido_cliente.md", G.pedido("experimentos/roteiros/abc-123", self.trab))
+        G.preparar(pacote(), self.pasta, self.trab)                       # preset sem instruções: arquivo sai
+        self.assertFalse((self.pasta / "pedido_cliente.md").exists())
+
+    def test_preset_do_banco_invalido_e_falha(self):
+        for ruim in ("texto", {"final": "explodir"}, {"motor": "lowpoly_quiz"}, {"instrucoes_claude": "x"}):
+            pk = pacote()
+            pk["visual"]["preset_spec"] = ruim
+            with self.assertRaises(G.Falha) as c:
+                G.preparar(pk, self.pasta, self.trab)
+            self.assertEqual(c.exception.codigo, "PRESET_INVALIDO")
+
     def test_preset_invalido_ou_desconhecido_e_falha(self):
         for ruim in ("../padrao", "nao_existe", "Padrao"):
             pk = pacote()

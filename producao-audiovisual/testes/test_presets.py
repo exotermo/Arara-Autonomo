@@ -63,8 +63,15 @@ class Validacao(unittest.TestCase):
             "tremor demais": ({"gags": {"tremor": {"intensidade": 0.5}}}, "intensidade"),
             "baixa cedo demais": ({"produto": {"baixa_apos_s": 0.2}}, "baixa_apos_s"),
             "final": ({"final": "explodir"}, "final deve"),
-            "cenario": ({"cenario": "lua"}, "cenario desconhecido"),
-            "figurino": ({"figurino": "armadura"}, "figurino desconhecido"),
+            "cenario": ({"cenario": "lua"}, "cenario: valor 'lua'"),
+            "figurino": ({"figurino": "armadura"}, "figurino: valor 'armadura'"),
+            "cenario de outro motor": ({"cenario": "fachada"}, "cenario desconhecido para o motor 3d_cartoon"),
+            "motor": ({"motor": "massinha"}, "motor deve"),
+            "cor": ({"visual": {"paleta": {"fundo": "azul"}}}, "visual.paleta.fundo: formato"),
+            "subcampo extra": ({"legendas": {"tamanho": 9}}, "legendas: campos desconhecidos"),
+            "corte rápido demais": ({"camera": {"corte_s": 0.2}}, "camera.corte_s"),
+            "voz da Microsoft": ({"narracao": {"voz": "francisca"}}, "narracao.voz"),
+            "instruções longas": ({"claude": "sempre", "instrucoes_claude": "x" * 1501}, "instrucoes_claude"),
             "campo extra": ({"preco": 1}, "campos desconhecidos"),
         }
         for nome, (campos, trecho) in casos.items():
@@ -83,6 +90,50 @@ class Validacao(unittest.TestCase):
     def test_merge_nao_altera_o_padrao(self):
         PR.completo({"gags": {"reacoes": ["susto"]}})
         self.assertEqual(len(PR.PADRAO["gags"]["reacoes"]), 4)
+
+
+class PresetV2(unittest.TestCase):
+    def test_v1_vira_3d_cartoon(self):
+        p = PR.carregar("caos_total")
+        self.assertEqual((p["versao"], p["motor"]), (2, "3d_cartoon"))
+        self.assertEqual(p["legendas"]["posicao"], "baixo")
+
+    def test_padrao_do_2d_papel(self):
+        p = PR.completo({"motor": "2d_papel", "camera": {"corte_s": 1.8}})
+        self.assertEqual(p["camera"], {"corte_s": 1.8, "zoom_lento": 0.05})
+        self.assertEqual((p["legendas"]["posicao"], p["legendas"]["caixa_palavra_chave"]), ("topo", True))
+        self.assertTrue(p["graficos"]["lupa"])
+        self.assertEqual([e for e in PR.validar({"motor": "2d_papel", "cenario": "fachada"}) if "em construção" not in e], [])
+
+    def test_motor_em_construcao(self):
+        self.assertIn("em construção", " | ".join(PR.validar({"motor": "lowpoly_quiz"})))
+
+    def test_instrucoes_so_com_claude_sempre(self):
+        self.assertIn("só vale com claude", " | ".join(PR.validar({"instrucoes_claude": "faça chover"})))
+        self.assertEqual(PR.validar({"claude": "sempre", "instrucoes_claude": "faça chover"}), [])
+
+    def test_custo(self):
+        self.assertEqual(PR.custo({}), 1)
+        self.assertEqual(PR.custo(PR.carregar("claude_livre")), 2)
+        self.assertEqual(PR.custo({"motor": "2d_papel"}), 1)
+
+    def test_schema_nao_e_preset(self):
+        self.assertNotIn("schema", PR.listar())
+
+    def test_schema_bate_com_o_acervo(self):
+        """As listas do schema.json (que a API também usa) precisam ser as do acervo de verdade."""
+        cen3d = sorted(p.stem for p in PR.CENARIOS.glob("*.json"))
+        self.assertEqual(sorted(PR.MOTORES["3d_cartoon"]["cenarios"]), cen3d)
+        enum_cen = {c for c in PR.SCHEMA["properties"]["cenario"]["enum"] if c}
+        self.assertEqual(enum_cen, {c for m in PR.MOTORES.values() for c in m["cenarios"]})
+        self.assertEqual({f for f in PR.SCHEMA["properties"]["figurino"]["enum"] if f}, set(figurinos.FIGURINOS))
+        self.assertEqual(set(PR.PADRAO_MOTOR), set(PR.MOTORES))
+
+    def test_padroes_validos_em_todos_os_motores(self):
+        for motor in PR.MOTORES:
+            with self.subTest(motor):
+                erros = [e for e in PR.validar(PR.completo({"motor": motor})) if "em construção" not in e]
+                self.assertEqual(erros, [])
 
 
 if __name__ == "__main__":

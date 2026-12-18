@@ -1,52 +1,85 @@
-"""Presets de animação (`presets/<nome>.json`): como um episódio é encenado, sem o Claude escrever a cena.
+"""Presets de animação v2: o PROMPT_MESTRE.md em JSON. Diz como um episódio é feito, sem o Claude escrever a cena.
 
-Um preset define a encenação a partir do roteiro: planos de câmera, quais reações encaixar em cada fala, o tremor
-de câmera, o ritmo do produto em uso e o fecho. O `gateway/modelo_cena.py` lê o preset (copiado como `preset.json` na
-pasta da cena) e monta a cena inteira por código. O Claude só entra se o teste da esteira reprovar (modo
-"so_se_falhar") ou sempre ("sempre"); "nunca" falha sem chamar o Claude. Isso é o que derruba o custo por vídeo
-(ver docs/plataforma/produto.md).
+Um preset escolhe o MOTOR (3D cartoon, 2D papel, ...) e a encenação a partir do roteiro: planos e ritmo de corte,
+reações em cada fala, tremor, ritmo do produto em uso, fecho, paleta, gráficos, estilo da legenda e voz. O template
+de cena do motor (`gateway/modelo_cena.py` no 3D, `gateway/modelo_cena_2d.py` no 2D) lê o preset (copiado como
+`preset.json` na pasta da cena) e monta a cena inteira por código. O Claude só entra se o teste da esteira reprovar
+("so_se_falhar") ou sempre ("sempre"); "nunca" falha sem chamar o Claude. Isso é o que derruba o custo por vídeo.
 
-Formato (todos os campos são opcionais; o que falta vem de PADRAO):
-    "nome", "titulo", "descricao": textos,
-    "cenario":  nome de um cenário do acervo, ou null (usa o `roteiro.cenario` do pacote),
-    "figurino": figurino do protagonista, ou null (usa o do cenário),
-    "claude":   "so_se_falhar" | "sempre" | "nunca",
-    "abertura": {"plano": "geral"},
-    "gags":     {"plano": "personagem", "reacoes": [...], "tremor": {"ativo": bool, "intensidade": m, "velocidade": hz}},
-    "produto":  {"baixa_apos_s": 1.4 a 3.5, "ocupacao_close": 0.3 a 0.55},
-    "final":    "olhar_camera" | "comemorar" | "sei_la" | "facepalm"
+Onde moram: os do sistema são os `presets/<nome>.json` (sementes do banco, V37); os dos clientes ficam no banco
+(`animation_preset`) e chegam à esteira congelados no pacote, em `visual.preset_spec`.
 
-Sem bpy: roda em testes comuns e no gateway.
+Formato: `schema.json` ao lado é a fonte única (a API valida pelo mesmo arquivo). Todos os campos são opcionais; o
+que falta vem de PADRAO e do padrão do motor (PADRAO_MOTOR). Preset v1 (sem "versao"/"motor") vale como 3d_cartoon.
+
+Sem bpy: roda em testes comuns, no Blender e no gateway.
 """
 import copy
 import json
+import re
 from pathlib import Path
 
 PASTA = Path(__file__).resolve().parent
 CENARIOS = PASTA.parent / "blender/acervo/cenarios"
+SCHEMA = json.loads((PASTA / "schema.json").read_text(encoding="utf-8"))
+MOTORES = {k: v for k, v in SCHEMA["x-motores"].items() if k != "description"}
 
 # Mantida igual ao registro de animacao/reacoes.py (teste em test_blender.py confere).
-REACOES = ("susto", "sei_la", "facepalm", "comemorar", "raiva", "desmaiar", "cochilar")
-FINAIS = ("olhar_camera", "comemorar", "sei_la", "facepalm")
-MODOS_CLAUDE = ("so_se_falhar", "sempre", "nunca")
-PLANOS = ("geral", "medio", "close")
+REACOES = tuple(SCHEMA["properties"]["gags"]["properties"]["reacoes"]["items"]["enum"])
+FINAIS = tuple(SCHEMA["properties"]["final"]["enum"])
+MODOS_CLAUDE = tuple(SCHEMA["properties"]["claude"]["enum"])
+PLANOS = tuple(SCHEMA["properties"]["abertura"]["properties"]["plano"]["enum"])
 # Nas gags, "personagem" enquadra o protagonista (cabeça ao quadril) onde quer que o cenário o ponha; os outros são os
 # planos do cenário, que só servem se o cenário aponta para o protagonista.
-PLANOS_GAGS = PLANOS + ("personagem",)
+PLANOS_GAGS = tuple(SCHEMA["properties"]["gags"]["properties"]["plano"]["enum"])
 
 PADRAO = {
-    "nome": "padrao", "titulo": "Episódio padrão", "descricao": "",
-    "cenario": None, "figurino": None, "claude": "so_se_falhar",
+    "versao": 2, "nome": "padrao", "titulo": "Episódio padrão", "descricao": "",
+    "motor": "3d_cartoon", "claude": "so_se_falhar",
+    "cenario": None, "figurino": None,
     "abertura": {"plano": "geral"},
     "gags": {"plano": "personagem", "reacoes": ["susto", "sei_la", "facepalm", "comemorar"],
              "tremor": {"ativo": True, "intensidade": 0.012, "velocidade": 3.0}},
     "produto": {"baixa_apos_s": 2.0, "ocupacao_close": 0.42},
     "final": "olhar_camera",
+    "visual": {"paleta": {"fundo": "#e9e0cc", "primaria": "#4f7fbf", "destaque": "#ffd21f", "contorno": "#2b2622"},
+               "contorno_px": 2, "fundo": "cenario"},
+    "personagem": {"pele": "#e0a77a", "cabelo": "#3b2a20", "roupa": "#4f7fbf", "calca": "#34405a"},
+    "camera": {"corte_s": 2.5, "zoom_lento": 0.0},
+    "graficos": {"etiqueta_tema": False, "icones_certo_errado": False, "lupa": False, "passos_numerados": False,
+                 "rastro_queda": False, "quiz": {"ativo": False, "contagem_s": 5}},
+    "legendas": {"posicao": "baixo", "palavras_por_bloco": 3, "cor_destaque": "#ffd21f", "caixa_palavra_chave": False,
+                 "maiusculas": True},
+    "narracao": {"voz": "pm_santa", "velocidade": 1.0},
+    "instrucoes_claude": "",
+}
+
+# O que cada motor muda no padrão (o estilo de referência de cada um; ver docs/arquitetura/marcos.md, marco 105).
+PADRAO_MOTOR = {
+    "3d_cartoon": {},
+    "2d_papel": {   # vídeo do piolho: corte seco a cada ~1,3 s, zoom lento, legenda no topo com caixa na palavra-chave
+        "camera": {"corte_s": 1.3, "zoom_lento": 0.05},
+        "graficos": {"lupa": True, "icones_certo_errado": True, "rastro_queda": True},
+        "legendas": {"posicao": "topo", "palavras_por_bloco": 3, "caixa_palavra_chave": True},
+        "visual": {"contorno_px": 2.5},
+    },
+    "3d_explicativo": {
+        "camera": {"corte_s": 1.0, "zoom_lento": 0.03},
+        "visual": {"paleta": {"fundo": "#fbe7d3", "primaria": "#f26b1d", "destaque": "#ffffff"}, "fundo": "liso"},
+        "graficos": {"etiqueta_tema": True, "icones_certo_errado": True, "passos_numerados": True},
+        "legendas": {"posicao": "meio", "palavras_por_bloco": 1},
+    },
+    "lowpoly_quiz": {
+        "camera": {"corte_s": 2.0},
+        "graficos": {"quiz": {"ativo": True, "contagem_s": 5}},
+        "legendas": {"posicao": "topo", "palavras_por_bloco": 4, "cor_destaque": "#f28c28"},
+    },
 }
 
 
 def listar():
-    return sorted(p.stem for p in PASTA.glob("*.json"))
+    """Presets do sistema guardados como arquivo (o schema.json não é preset)."""
+    return sorted(p.stem for p in PASTA.glob("*.json") if p.name != "schema.json")
 
 
 def _mesclar(base, extra):
@@ -59,57 +92,100 @@ def _mesclar(base, extra):
 
 
 def completo(spec):
-    """O preset com os padrões nos campos que faltam."""
-    return _mesclar(copy.deepcopy(PADRAO), copy.deepcopy(spec))
+    """O preset com os padrões nos campos que faltam: PADRAO, depois o padrão do motor, depois o próprio spec."""
+    spec = spec if isinstance(spec, dict) else {}
+    motor = spec.get("motor") if spec.get("motor") in PADRAO_MOTOR else "3d_cartoon"
+    base = _mesclar(copy.deepcopy(PADRAO), copy.deepcopy(PADRAO_MOTOR[motor]))
+    s = _mesclar(base, copy.deepcopy(spec))
+    s["versao"], s["motor"] = 2, motor        # v1 (sem versão/motor) é o 3D cartoon
+    return s
+
+
+def _validar_schema(valor, regra, caminho, erros):
+    """Subconjunto do JSON Schema usado em schema.json (sem dependências: roda no Blender e no gateway)."""
+    if "$ref" in regra:
+        regra = SCHEMA["$defs"][regra["$ref"].rsplit("/", 1)[1]]
+    nome = caminho or "preset"
+    tipos = regra.get("type")
+    if tipos is not None:
+        tipos = tipos if isinstance(tipos, list) else [tipos]
+        def casa(t):
+            return {"object": isinstance(valor, dict), "array": isinstance(valor, list),
+                    "string": isinstance(valor, str), "boolean": isinstance(valor, bool), "null": valor is None,
+                    "integer": isinstance(valor, int) and not isinstance(valor, bool),
+                    "number": isinstance(valor, (int, float)) and not isinstance(valor, bool)}[t]
+        if not any(casa(t) for t in tipos):
+            erros.append(f"{nome}: precisa ser {' ou '.join(tipos)}")
+            return
+    if "enum" in regra and valor not in regra["enum"]:
+        opcoes = [x for x in regra["enum"] if x is not None]
+        erros.append(f"{nome} deve ser um de {tuple(opcoes)}" if caminho in _NOMES_ANTIGOS
+                     else f"{nome}: valor {valor!r} fora das opções {opcoes}")
+        return
+    if isinstance(valor, str):
+        if len(valor) > regra.get("maxLength", 10**9) or len(valor) < regra.get("minLength", 0):
+            erros.append(f"{nome}: texto de {regra.get('minLength', 0)} a {regra.get('maxLength')} caracteres")
+        if "pattern" in regra and not re.search(regra["pattern"], valor):
+            erros.append(f"{nome}: formato inválido")
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        lo, hi = regra.get("minimum"), regra.get("maximum")
+        if (lo is not None and valor < lo) or (hi is not None and valor > hi):
+            erros.append(f"{nome}: número entre {lo} e {hi}")
+    if isinstance(valor, list):
+        if not regra.get("minItems", 0) <= len(valor) <= regra.get("maxItems", 10**9):
+            erros.append(f"{nome}: de {regra.get('minItems', 0)} a {regra.get('maxItems')} itens")
+        for k, item in enumerate(valor):
+            if "items" in regra:
+                _validar_schema(item, regra["items"], f"{nome}[{k}]", erros)
+    if isinstance(valor, dict) and "properties" in regra:
+        props = regra["properties"]
+        extras = sorted(set(valor) - set(props))
+        if extras and regra.get("additionalProperties") is False:
+            erros.append(f"campos desconhecidos: {extras}" if not caminho else f"{nome}: campos desconhecidos {extras}")
+        for k, v in valor.items():
+            if k in props:
+                _validar_schema(v, props[k], f"{caminho}.{k}" if caminho else k, erros)
+
+
+# Mensagens que os testes e o painel antigo já conheciam ("claude deve ser um de ...").
+_NOMES_ANTIGOS = {"claude", "final", "abertura.plano", "gags.plano", "motor"}
 
 
 def validar(spec, figurinos=None, cenarios=None):
-    """Devolve a lista de problemas (vazia = válido). figurinos/cenarios: conjuntos aceitos, se conhecidos."""
-    erros = []
+    """Devolve a lista de problemas (vazia = válido). Forma pelo schema.json; regras entre campos aqui.
+    figurinos/cenarios: conjuntos aceitos, se conhecidos (os testes passam o acervo real)."""
     if not isinstance(spec, dict):
         return ["o preset precisa ser um objeto JSON"]
-    desconhecidos = set(spec) - set(PADRAO)
-    if desconhecidos:
-        erros.append(f"campos desconhecidos: {sorted(desconhecidos)}")
-    s = completo({k: v for k, v in spec.items() if k in PADRAO})
-
-    for campo in ("nome", "titulo", "descricao"):
-        if not isinstance(s[campo], str) or len(s[campo]) > 200:
-            erros.append(f"{campo}: texto de até 200 caracteres")
-    if not (isinstance(s["nome"], str) and s["nome"].replace("-", "").replace("_", "").isalnum()
-            and s["nome"].islower() and 2 <= len(s["nome"]) <= 40):
-        erros.append("nome: 2 a 40 letras minúsculas, números, - ou _")
+    erros = []
+    _validar_schema(spec, SCHEMA, "", erros)
+    if "nome" in spec and isinstance(spec["nome"], str) and not re.fullmatch(SCHEMA["properties"]["nome"]["pattern"], spec["nome"]):
+        erros = [e for e in erros if not e.startswith("nome:")] + ["nome: 2 a 40 letras minúsculas, números, - ou _"]
+    if erros:
+        return erros
+    s = completo(spec)
+    regras = MOTORES[s["motor"]]
+    if not regras["pronto"]:
+        erros.append(f"motor {s['motor']!r} ainda em construção; use um de {motores_prontos()}")
     if s["cenario"] is not None:
-        ok = cenarios if cenarios is not None else {p.stem for p in CENARIOS.glob("*.json")}
+        ok = set(regras["cenarios"])
+        if cenarios is not None and s["motor"] == "3d_cartoon":
+            ok &= set(cenarios)
         if s["cenario"] not in ok:
-            erros.append(f"cenario desconhecido: {s['cenario']!r}")
+            erros.append(f"cenario desconhecido para o motor {s['motor']}: {s['cenario']!r}")
     if s["figurino"] is not None and figurinos is not None and s["figurino"] not in figurinos:
         erros.append(f"figurino desconhecido: {s['figurino']!r}")
-    if s["claude"] not in MODOS_CLAUDE:
-        erros.append(f"claude deve ser um de {MODOS_CLAUDE}")
-    if s["abertura"].get("plano") not in PLANOS:
-        erros.append(f"abertura.plano deve ser um de {PLANOS}")
-
-    g = s["gags"]
-    if g.get("plano") not in PLANOS_GAGS:
-        erros.append(f"gags.plano deve ser um de {PLANOS_GAGS}")
-    r = g.get("reacoes")
-    if not (isinstance(r, list) and 1 <= len(r) <= 8 and all(x in REACOES for x in r)):
-        erros.append(f"gags.reacoes: de 1 a 8 itens entre {REACOES}")
-    t = g.get("tremor", {})
-    if not isinstance(t.get("ativo"), bool):
-        erros.append("gags.tremor.ativo: verdadeiro ou falso")
-    for chave, lo, hi in (("intensidade", 0.0, 0.05), ("velocidade", 0.5, 8.0)):
-        if not (isinstance(t.get(chave), (int, float)) and lo <= t[chave] <= hi):
-            erros.append(f"gags.tremor.{chave}: número entre {lo} e {hi}")
-
-    pr = s["produto"]
-    for chave, lo, hi in (("baixa_apos_s", 1.4, 3.5), ("ocupacao_close", 0.3, 0.55)):
-        if not (isinstance(pr.get(chave), (int, float)) and lo <= pr[chave] <= hi):
-            erros.append(f"produto.{chave}: número entre {lo} e {hi}")
-    if s["final"] not in FINAIS:
-        erros.append(f"final deve ser um de {FINAIS}")
+    if s["instrucoes_claude"].strip() and s["claude"] != "sempre":
+        erros.append("instrucoes_claude: só vale com claude = 'sempre' (cena sob medida)")
     return erros
+
+
+def motores_prontos():
+    return tuple(m for m, r in MOTORES.items() if r["pronto"])
+
+
+def custo(spec):
+    """Créditos que um vídeo com este preset gasta: o Claude escrevendo a cena sempre custa 2; o resto, 1."""
+    return 2 if completo(spec if isinstance(spec, dict) else {})["claude"] == "sempre" else 1
 
 
 def carregar(nome, figurinos=None, cenarios=None):
