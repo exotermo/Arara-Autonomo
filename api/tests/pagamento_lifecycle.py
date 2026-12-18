@@ -17,7 +17,7 @@ MP_PORT = 18099
 TOKEN_MP, SEGREDO = 'TESTE-TOKEN-MP', 'segredo-teste-webhook'
 SMTP_PORT = 18098
 SEGREDO_POMBO = 'segredo-ficticio-pombo'
-A.EXTRA_ENV = {'ARARA_POMBO_OUTBOUND_ENABLED': 'true', 'ARARA_POMBO_POLL_MS': '250', 'POMBO_CLIENT_ID': 'ficticio', 'POMBO_CLIENT_SECRET': 'ficticio',
+A.EXTRA_ENV = {'ARARA_PIX_VENCIDO_POLL_MS': '1000', 'ARARA_POMBO_OUTBOUND_ENABLED': 'true', 'ARARA_POMBO_POLL_MS': '250', 'POMBO_CLIENT_ID': 'ficticio', 'POMBO_CLIENT_SECRET': 'ficticio',
                'POMBO_OPERATOR_PHONE': '5511999999999', 'POMBO_WEBHOOK_SECRET': SEGREDO_POMBO, 'POMBO_TENANT_ID': 'tenant', 'POMBO_INTEGRATION_ID': 'integration',
                'POMBO_CHANNEL_ID': 'canal-zap', 'POMBO_OPERATOR_CONTACT_ID': 'contato-operador',
                'ARARA_VENDEDOR_NOME': 'Fulano de Tal', 'ARARA_SUPORTE_EMAIL': 'suporte@exemplo.test', 'ARARA_SUPORTE_WHATSAPP': '(11) 98888-7777','ARARA_SMTP_HOST': '127.0.0.1', 'ARARA_SMTP_PORT': str(SMTP_PORT), 'ARARA_SMTP_FROM': 'Arara <nao-responda@exemplo.test>', 'ARARA_SMTP_TLS': 'false',
@@ -106,6 +106,17 @@ class MP(BaseHTTPRequestHandler):
             estado['pagamentos'][pid]['status'] = 'refunded'
             return self._enviar(201, {'id': 1, 'payment_id': int(pid), 'status': 'approved'})
         self._enviar(404, {})
+
+    def do_PUT(self):
+        if not self._auth(): return
+        n = int(self.headers.get('Content-Length') or 0); corpo = json.loads(self.rfile.read(n) or b'{}')
+        pid = self.path.rsplit('/', 1)[-1]; estado['recebidos'].append((self.path, corpo))
+        if pid not in estado['pagamentos']: return self._enviar(404, {})
+        pg = estado['pagamentos'][pid]
+        if corpo.get('status') == 'cancelled':
+            if pg['status'] != 'pending': return self._enviar(400, {'message': 'Payment can not be cancelled'})
+            pg['status'] = 'cancelled'
+        self._enviar(200, pg)
 
     def do_GET(self):
         if not self._auth(): return
@@ -282,6 +293,21 @@ def corpo():
     st, e, _ = http('/api/v1/public/pedidos', {**pedido, 'email': 'outro@exemplo.com'}); assert st == 503 and 'qr' not in json.dumps(e).lower() and 'Nada foi cobrado' in json.dumps(e, ensure_ascii=False), (st, e)
     assert sql("select status from purchase_order where email='outro@exemplo.com'") == 'CANCELADO'
     estado['cair'] = False
+    # Pix vencido: a tela que acompanha o pedido cancela no Mercado Pago (o QR deixa de valer) e mostra CANCELADO
+    st, ve, _ = http('/api/v1/public/pedidos', {**pedido, 'email': 'vence@exemplo.com'}); assert st == 201, (st, ve)
+    vid = sql("select id from purchase_order where email='vence@exemplo.com'"); vpid = sql(f"select mp_payment_id from purchase_order where id='{vid}'")
+    sql(f"update purchase_order set expira_em=now()-interval '10 seconds', ultima_conferencia=null where id='{vid}'")
+    assert http(f"/api/v1/public/pedidos/{ve['token']}")[1]['status'] == 'CANCELADO', 'Pix vencido vira cancelado'
+    assert estado['pagamentos'][vpid]['status'] == 'cancelled' and estado['recebidos'][-1] == (f'/v1/payments/{vpid}', {'status': 'cancelled'}), estado['recebidos'][-1]
+    # pago no último segundo e cancelado aqui depois: o aviso do Mercado Pago ainda libera o acesso
+    estado['pagamentos'][vpid]['status'] = 'approved'; sql(f"update purchase_order set ultima_conferencia=null where id='{vid}'")
+    assert A.http(f'/api/v1/public/mercadopago/webhook?data.id={vpid}', {'data': {'id': vpid}})[0] == 200
+    assert sql(f"select status from purchase_order where id='{vid}'") == 'PAGO', 'pagamento atrasado reconhecido'
+    sql(f"update purchase_order set pago_em=now()-interval '2 days' where id='{vid}'")   # não ocupa a vaga de hoje no cenário das vagas
+    # quem fechou a página: a varredura cancela sozinha
+    st, ab, _ = http('/api/v1/public/pedidos', {**pedido, 'email': 'abandonou@exemplo.com'}); assert st == 201
+    sql("update purchase_order set expira_em=now()-interval '2 minutes' where email='abandonou@exemplo.com'")
+    esperar(lambda: sql("select status from purchase_order where email='abandonou@exemplo.com'") == 'CANCELADO', 15)
     # limite de pedidos em aberto por e-mail
     for i in range(3): assert http('/api/v1/public/pedidos', {**pedido, 'email': 'abusa@exemplo.com'})[0] == 201
     assert http('/api/v1/public/pedidos', {**pedido, 'email': 'abusa@exemplo.com'})[0] == 429

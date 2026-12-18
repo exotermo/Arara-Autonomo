@@ -137,7 +137,10 @@ class PagamentoController {
     private void conferirSeCabe(UUID id) {
         boolean cabe = db.update("UPDATE purchase_order SET ultima_conferencia=now() WHERE id=? AND (ultima_conferencia IS NULL OR ultima_conferencia<now()-interval '5 seconds')", id) == 1;
         if (!cabe) return;
-        try { pagamentos.sincronizar(id); } catch (RuntimeException e) { log.warn("Não consegui conferir o pagamento do pedido {}", id); }
+        try {
+            boolean vencido = Boolean.TRUE.equals(db.queryForObject("SELECT status='PENDENTE' AND expira_em<now() FROM purchase_order WHERE id=?", Boolean.class, id));
+            if (vencido) pagamentos.expirar(id); else pagamentos.sincronizar(id);
+        } catch (RuntimeException e) { log.warn("Não consegui conferir o pagamento do pedido {}", id); }
     }
 
     private Map<String, Object> visao(UUID id) {
@@ -172,7 +175,8 @@ class PagamentoController {
         if (rows.isEmpty()) return Map.of("ok", true);
         UUID id = (UUID) rows.getFirst().get("id");
         boolean assinaturaOk = mp.assinaturaConfere(assinatura, requisicao, dataId);
-        boolean pendente = "PENDENTE".equals(rows.getFirst().get("status"));
+        // CANCELADO entra também: um Pix pago no limite do vencimento ainda precisa ser reconhecido quando o aviso chegar.
+        boolean pendente = "PENDENTE".equals(rows.getFirst().get("status")) || "CANCELADO".equals(rows.getFirst().get("status"));
         db.update("INSERT INTO payment_event(order_id,mp_payment_id,assinatura_ok,conferiu) VALUES(?,?,?,?)", id, dataId, mp.temSegredo() ? assinaturaOk : null, pendente);
         if (mp.temSegredo() && !assinaturaOk) log.warn("Webhook do pedido {} com assinatura que não confere (só registrado; o pagamento é conferido na fonte)", id);
         if (pendente) conferirSeCabe(id);

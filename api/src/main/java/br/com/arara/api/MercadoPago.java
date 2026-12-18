@@ -70,6 +70,12 @@ class MercadoPago {
         return chamar("GET", "/v1/payments/" + id, null, null);
     }
 
+    /** Cancela um Pix ainda não pago (vencido): depois disso o QR não pode mais ser pago. Se já foi aprovado, o Mercado Pago recusa e nada muda. */
+    JsonNode cancelar(String id) {
+        if (!idValido(id)) throw new IllegalArgumentException("id de pagamento inválido");
+        return chamar("PUT", "/v1/payments/" + id, "{\"status\":\"cancelled\"}", null);
+    }
+
     JsonNode reembolsar(String id, UUID idem) {
         if (!idValido(id)) throw new IllegalArgumentException("id de pagamento inválido");
         return chamar("POST", "/v1/payments/" + id + "/refunds", "{}", idem);

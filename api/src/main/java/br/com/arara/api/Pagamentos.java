@@ -2,6 +2,7 @@ package br.com.arara.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -13,6 +14,7 @@ import java.util.UUID;
 /** Regras de pedido: confere o pagamento na fonte (Mercado Pago) e só então muda o estado, uma única vez. */
 @Component
 class Pagamentos {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(Pagamentos.class);
     private final JdbcTemplate db;
     private final MercadoPago mp;
     private final int vagasDia;
@@ -127,7 +129,8 @@ class Pagamentos {
                 if (!valor) return false;   // valor divergente nunca libera acesso
                 // Marcar como pago e liberar o acesso são uma coisa só: se a liberação falhar, o pedido continua pendente e a próxima conferência repete.
                 return Boolean.TRUE.equals(tx.execute(st -> {
-                    boolean marcou = db.update("UPDATE purchase_order SET status='PAGO',pago_em=now() WHERE id=? AND status='PENDENTE'", pedido) == 1;
+                    // CANCELADO também: se o Pix foi pago no último segundo e só depois o vencimento o cancelou aqui, o dinheiro entrou e o acesso é devido.
+                    boolean marcou = db.update("UPDATE purchase_order SET status='PAGO',pago_em=now() WHERE id=? AND status IN ('PENDENTE','CANCELADO')", pedido) == 1;
                     if (marcou) aoPagar(pedido);
                     return marcou;
                 }));
@@ -139,6 +142,30 @@ class Pagamentos {
             default -> { }
         }
         return false;
+    }
+
+    /**
+     * Pix vencido: confere na fonte e, se ainda não foi pago, cancela no Mercado Pago (o QR deixa de valer) e aqui.
+     * Se o cancelamento lá falhar, cancela aqui mesmo assim; um pagamento que chegue depois ainda é aceito por {@link #sincronizar}.
+     */
+    void expirar(UUID pedido) {
+        if (sincronizar(pedido)) return;
+        var rows = db.queryForList("SELECT mp_payment_id FROM purchase_order WHERE id=? AND status='PENDENTE' AND expira_em<now()", pedido);
+        if (rows.isEmpty()) return;
+        String mpId = (String) rows.getFirst().get("mp_payment_id");
+        if (mpId != null) {
+            try { mp.cancelar(mpId); if (sincronizar(pedido)) return; }
+            catch (RuntimeException e) { log.warn("Não consegui cancelar no Mercado Pago o Pix vencido do pedido {}", pedido); }
+        }
+        db.update("UPDATE purchase_order SET status='CANCELADO' WHERE id=? AND status='PENDENTE' AND expira_em<now()", pedido);
+    }
+
+    /** Quem fechou a página também tem o Pix vencido cancelado (e a vaga do dia devolvida). */
+    @Scheduled(fixedDelayString = "${ARARA_PIX_VENCIDO_POLL_MS:60000}", initialDelay = 20_000)
+    void varrerVencidos() {
+        for (UUID id : db.queryForList("SELECT id FROM purchase_order WHERE status='PENDENTE' AND expira_em<now()-interval '1 minute' ORDER BY expira_em LIMIT 20", UUID.class)) {
+            try { expirar(id); } catch (RuntimeException e) { log.warn("Falha ao expirar o pedido {}", id); }
+        }
     }
 
     /** Reembolso ou estorno: o plano deixa de valer agora e o convite ainda não usado é cancelado. */

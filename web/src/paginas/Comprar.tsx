@@ -94,6 +94,8 @@ function useContagem(ate: string | null | undefined) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
+const restanteZerou = (p: PedidoPublico | null) => !!p?.expiraEm && new Date(p.expiraEm).getTime() <= Date.now()
+
 /** Compra pública: escolhe o plano, paga o Pix e acompanha a confirmação. Não exige conta; o convite vem depois do pagamento. */
 export function Comprar() {
   const [planos, setPlanos] = useState<PlanoPublico[] | null>(null)
@@ -122,9 +124,10 @@ export function Comprar() {
   useEffect(() => {   // enquanto o Pix está aberto, confere a cada 4 s
     const token = sessionStorage.getItem(CHAVE)
     if (!token || pedido?.status !== 'PENDENTE') return
-    const t = setInterval(() => api.statusPedido(token).then(setPedido).catch(() => {}), 4000)
+    const vencido = () => !!pedido?.expiraEm && new Date(pedido.expiraEm).getTime() <= Date.now()
+    const t = setInterval(() => api.statusPedido(token).then(setPedido).catch(() => {}), vencido() ? 2000 : 4000)
     return () => clearInterval(t)
-  }, [pedido?.status])
+  }, [pedido?.status, pedido?.expiraEm, restanteZerou(pedido)])
 
   const restante = useContagem(pedido?.status === 'PENDENTE' ? pedido.expiraEm : null)
   const escolhido = planos?.find((p) => p.code === plano)
@@ -199,7 +202,8 @@ export function Comprar() {
             {pedido.qrCodeBase64 && <img className="qr-pix" alt="QR code do Pix" width="216" height="216" src={`data:image/png;base64,${pedido.qrCodeBase64}`} />}
             <div className="ck-pix-texto">
               <p><strong>Abra o app do seu banco</strong>, escolha Pix e leia o QR code, ou copie o código abaixo.</p>
-              {restante && <p className={`ck-tempo ${restante < '05:00' ? 'pouco' : ''}`} role="timer">Este Pix vale por mais <strong>{restante}</strong></p>}
+              {restante && restante !== '00:00' && <p className={`ck-tempo ${restante < '05:00' ? 'pouco' : ''}`} role="timer">Este Pix vale por mais <strong>{restante}</strong></p>}
+              {restante === '00:00' && <p className="erro" role="alert">Este Pix venceu e <strong>não deve mais ser pago</strong>. Estamos cancelando no Mercado Pago…</p>}
               <div className="ck-copia">
                 <input readOnly value={pedido.copiaECola ?? ''} aria-label="Pix copia e cola" onFocus={(e) => e.currentTarget.select()} />
                 <button type="button" className="botao" onClick={copiar}>{copiado ? 'Copiado ✓' : 'Copiar código'}</button>
@@ -245,7 +249,7 @@ export function Comprar() {
         <div className="ck-cartao" role="status">
           <h1>{pedido.status === 'REEMBOLSADO' ? 'Pedido reembolsado' : pedido.status === 'ESGOTADO' ? 'Você está na lista de espera' : 'Pix expirado ou cancelado'}</h1>
           {pedido.status === 'ESGOTADO' && <p>As vagas de hoje acabaram e nada foi cobrado. Guardamos o seu e-mail: volte amanhã para garantir a sua.</p>}
-          {pedido.status === 'CANCELADO' && <p>Nada foi cobrado. Se você chegou a pagar, fale com o suporte informando o pedido {pedido.codigo}.</p>}
+          {pedido.status === 'CANCELADO' && <p>O prazo de 30 minutos do Pix acabou e ele foi cancelado: nada foi cobrado. Se você pagou no último instante, o pagamento é reconhecido sozinho e o comprovante chega por e-mail{pedido.comprovanteWhatsapp ? ' e WhatsApp' : ''}; se não chegar em 1 hora, fale com o suporte informando o pedido <strong>{pedido.codigo}</strong>.</p>}
           <button className="botao primario" onClick={novo}>Fazer um novo pedido</button>
           <Vendedor c={c} />
         </div>
