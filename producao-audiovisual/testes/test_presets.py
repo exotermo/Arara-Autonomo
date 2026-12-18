@@ -138,12 +138,13 @@ class PresetV2(unittest.TestCase):
     def test_sementes_do_banco_sao_os_arquivos(self):
         """V37 semeia os presets do sistema com o conteúdo dos arquivos (o preset_lifecycle confere pela API)."""
         import re
-        sql = (RAIZ_AV.parent / "api/src/main/resources/db/migration/V37__presets_cliente.sql").read_text(encoding="utf-8")
+        migracoes = RAIZ_AV.parent / "api/src/main/resources/db/migration"
+        sql = "".join((migracoes / f).read_text(encoding="utf-8") for f in ("V37__presets_cliente.sql", "V38__preset_papel_2d.sql"))
         sementes = {m[0]: json.loads(m[1].replace("''", "'")) for m in re.findall(r"\('([a-z0-9_-]+)', '[^']*', '[a-z0-9_]+', '(.*?)'::jsonb\)", sql)}
         for nome, spec in sementes.items():
             with self.subTest(nome):
                 self.assertEqual(spec, json.loads((PR.PASTA / f"{nome}.json").read_text(encoding="utf-8")))
-        self.assertEqual(set(sementes), {"padrao", "caos_total", "demonstracao_calma", "claude_livre"})
+        self.assertEqual(set(sementes), {"padrao", "caos_total", "demonstracao_calma", "claude_livre", "papel_2d"})
 
     def test_padroes_validos_em_todos_os_motores(self):
         for motor in PR.MOTORES:

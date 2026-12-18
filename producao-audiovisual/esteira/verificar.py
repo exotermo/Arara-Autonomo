@@ -219,6 +219,12 @@ def _boca(rosto):
     return [x0 + 0.3 * w, y0 + 0.6 * h, x1 - 0.3 * w, y0 + 0.92 * h]
 
 
+def faixa_legenda(base_frac=0.80):
+    """Faixa vertical (fração da altura) que a legenda pode ocupar, a partir da base do bloco: (0.58, 0.88) na legenda
+    de baixo de sempre (base 0.80); (0.08, 0.38) na do topo do 2D papel (base 0.30)."""
+    return (round(base_frac - 0.22, 4), round(base_frac + 0.08, 4))
+
+
 def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1280, faixa_legenda=0.58):
     """PRODUTO_ILEGIVEL: nas falas com mostra_produto o produto precisa aparecer grande o bastante por
     TEMPO_PRODUTO s, não pode tapar a boca enquanto o personagem fala, não fica colado no rosto por mais de
@@ -232,7 +238,11 @@ def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1
     quadros = tel["quadros"]
     total = max(int(q) for q in quadros)
     area_min = AREA_PRODUTO * largura * altura
-    topo_legenda = faixa_legenda * altura
+    # faixa_legenda: número (topo da legenda de baixo, forma antiga) ou (topo, base) da faixa da legenda
+    faixa = tuple(faixa_legenda) if isinstance(faixa_legenda, (tuple, list)) else (faixa_legenda, 1.0)
+    if faixa[1] >= 0.85:          # legenda embaixo: abaixo dela já é a borda do quadro, não conta como legível
+        faixa = (faixa[0], 1.0)
+    topo_legenda, base_legenda = faixa[0] * altura, faixa[1] * altura
     problemas, det = [], {"mostra_em": [round(t, 2) for t in ts if t is not None]}
 
     def caixa(q, zona):
@@ -246,15 +256,15 @@ def conferir_produto(tel, beats, palavras, atraso, fps=24, largura=720, altura=1
         grandes = [q for q in range(q0, q1 + 1) if any(
             (c := caixa(q, z)) and (c[2] - c[0]) * (c[3] - c[1]) >= area_min for z in ZONAS_PRODUTO)]
         bons = sum(1 for q in grandes if any(
-            (c := caixa(q, z)) and (c[2] - c[0]) * (c[3] - c[1]) >= area_min and (c[1] + c[3]) / 2 < topo_legenda
+            (c := caixa(q, z)) and (c[2] - c[0]) * (c[3] - c[1]) >= area_min and not (topo_legenda <= (c[1] + c[3]) / 2 <= base_legenda)
             for z in ZONAS_PRODUTO))
         det.setdefault("segundos_legivel", []).append(round(bons / fps, 2))
         if len(grandes) < TEMPO_PRODUTO * fps:
             problemas.append(f"{t:.2f}s: produto visível e grande por só {len(grandes) / fps:.1f}s "
                              f"(mínimo {TEMPO_PRODUTO}s ocupando {AREA_PRODUTO:.0%} do quadro)")
         elif bons < TEMPO_PRODUTO * fps:
-            problemas.append(f"{t:.2f}s: produto grande, mas na faixa da legenda (centro abaixo de "
-                             f"{faixa_legenda:.0%} da altura) quase o tempo todo: só {bons / fps:.1f}s acima dela; "
+            problemas.append(f"{t:.2f}s: produto grande, mas na faixa da legenda (centro entre "
+                             f"{faixa[0]:.0%} e {faixa[1]:.0%} da altura) quase o tempo todo: só {bons / fps:.1f}s fora dela; "
                              f"suba o produto ou o uso para a altura do rosto (H.usar_produto + cam.close_produto)")
     falando = [(w["inicio"] + atraso, w["fim"] + atraso) for w in palavras if w.get("quem", "personagem") != "narrador"]
     tapadas = set()
@@ -429,7 +439,7 @@ def verificar(video, palavras, ass, atraso=0.35, telemetria=None, recursos=None,
                    "quadros": q_corpo[:200]}
     if beats is not None:
         pal = json.loads(Path(palavras).read_text())["palavras"]
-        prob_prod, det_prod = conferir_produto(tel, beats, pal, atraso, fps, largura, altura)
+        prob_prod, det_prod = conferir_produto(tel, beats, pal, atraso, fps, largura, altura, faixa_segura)
         it["produto"] = {"ok": None if prob_prod is None else not prob_prod, "problemas": (prob_prod or [])[:30],
                          **det_prod}
     if recursos and pasta:

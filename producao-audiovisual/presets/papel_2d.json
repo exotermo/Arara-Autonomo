@@ -1,0 +1,9 @@
+{
+  "versao": 2,
+  "nome": "papel_2d",
+  "titulo": "2D papel",
+  "descricao": "Desenho chapado de boneco recortado, corte a cada 1,3 s, lupa e ✓ no produto, legenda no topo com palavra-chave em destaque.",
+  "motor": "2d_papel",
+  "gags": {"reacoes": ["susto", "facepalm", "sei_la", "comemorar"]},
+  "final": "olhar_camera"
+}

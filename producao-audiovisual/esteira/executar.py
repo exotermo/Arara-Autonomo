@@ -119,6 +119,7 @@ def main():
     escolhidas = [e for e in a.etapas.split(",") if e] or (ETAPAS[:4] if a.teste else
                                                            [e for e in ETAPAS if e != "teste"])
     v, leg, aud, n = pk["visual"], pk["legendas"], pk["audio"], pk["narracao"]
+    faixa = m_verificar.faixa_legenda(leg["base_frac"])     # (0.58, 0.88) na legenda de baixo de sempre
     wav, palavras_json = saida / "narracao.wav", saida / "palavras.json"
     trilha, ass, srt = saida / "trilha.wav", saida / "legendas.ass", saida / "legendas.srt"
     eventos_json = saida / "legendas_eventos.json"
@@ -178,14 +179,17 @@ def main():
     def e_legendas():
         _, dur = duracao()
         d = json.loads(palavras_json.read_text())
+        estilo = leg.get("estilo")             # estilo do preset v2 (ex.: 2D papel: topo, 3 palavras, caixa)
+        blocos = leg.get("blocos") or (m_legendas.blocos_por_palavras(d["palavras"], estilo["palavras_por_bloco"])
+                                       if estilo else None)
         texto_ass, info = m_legendas.gerar(d["palavras"], v["atraso"], dur, v["resolucao"][0],
-                                           pk["censura"]["palavras"], leg.get("blocos"), leg["max_car"], leg["fonte"],
-                                           leg["base_frac"], rotulos=m_pacote.rotulos(pk))
+                                           pk["censura"]["palavras"], blocos, leg["max_car"], leg["fonte"],
+                                           leg["base_frac"], rotulos=m_pacote.rotulos(pk), estilo=estilo)
         ass.write_text(texto_ass, encoding="utf-8")
-        srt.write_text(m_legendas.srt(d["palavras"], v["atraso"], pk["censura"]["palavras"], leg.get("blocos"),
+        srt.write_text(m_legendas.srt(d["palavras"], v["atraso"], pk["censura"]["palavras"], blocos,
                                       leg["max_car"]), encoding="utf-8")
         eventos_json.write_text(json.dumps(m_legendas.eventos_destaque(
-            d["palavras"], v["atraso"], dur, pk["censura"]["palavras"], leg.get("blocos"), leg["max_car"]),
+            d["palavras"], v["atraso"], dur, pk["censura"]["palavras"], blocos, leg["max_car"]),
             ensure_ascii=False, indent=1), encoding="utf-8")
         return info
 
@@ -216,11 +220,11 @@ def main():
         det = {"quadros": qs}
         if ass.exists() and tel_teste.exists():
             problemas, _ = m_verificar.conferir_legendas(ass, json.loads(tel_teste.read_text()), v["resolucao"][0],
-                                                         v["resolucao"][1], v["fps"])
+                                                         v["resolucao"][1], v["fps"], faixa)
             det["legendas_problemas"] = problemas[:20]
             if problemas:
                 raise m_pacote.ErroPacote("LEGENDA_COBRE_ZONA", "; ".join(problemas[:8]) +
-                                          " (afaste rosto e produto da faixa da legenda, 58% a 88% da altura)")
+                                          f" (afaste rosto e produto da faixa da legenda, {faixa[0]:.0%} a {faixa[1]:.0%} da altura)")
         if tel_teste.exists():
             dados_tel = json.loads(tel_teste.read_text())
             corpo, _ = m_verificar.conferir_corpo(dados_tel, v["fps"])
@@ -257,7 +261,7 @@ def main():
                     "V.Bicicleta(objs['bike'], p).pedalar(...) ou L.andar(...); pose parada ou só a raiz deslizando não serve)"))
             prod, det_prod = m_verificar.conferir_produto(
                 dados_tel, pk["roteiro"].get("beats", []), json.loads(palavras_json.read_text())["palavras"],
-                v["atraso"], v["fps"], v["resolucao"][0], v["resolucao"][1])
+                v["atraso"], v["fps"], v["resolucao"][0], v["resolucao"][1], faixa)
             det["produto"] = det_prod
             if prod:
                 raise m_pacote.ErroPacote("PRODUTO_ILEGIVEL", "; ".join(prod[:6]) + (
@@ -315,7 +319,7 @@ def main():
         rel = m_verificar.verificar(mp4, palavras_json, ass, v["atraso"], tel if tel.exists() else None,
                                     rec if rec.exists() else None, pk["_base"], total, v["resolucao"][0],
                                     v["resolucao"][1], v["fps"], aud["lufs"], marcas, saida / "conferencia.png",
-                                    beats=pk["roteiro"].get("beats", []))
+                                    faixa_segura=faixa, beats=pk["roteiro"].get("beats", []))
         (saida / "relatorio.json").write_text(json.dumps(rel, ensure_ascii=False, indent=1))
         it = rel["itens"]
         ex.res["metadados"] = {"duracao_s": it["duracao"]["video_s"], "resolucao": it["video"]["resolucao"],

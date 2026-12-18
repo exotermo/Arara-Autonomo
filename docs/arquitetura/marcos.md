@@ -450,3 +450,31 @@ cliente, motor `2d_papel` próprio (`blender/estudio2d/`), e depois os estilos e
 - **Testes:** `api/tests/preset_lifecycle.py` e `testes/test_presets.py`/`test_gateway.py`. A regressão de pagamento,
   editor, prévia, comandos de WhatsApp, API aberta, tarefa de roteiro e permissões passa.
 - Falta: o editor na tela (Codex) e o motor `2d_papel` (Claude).
+
+## Marco 107: motor 2D papel, versão 1
+
+- **Motor próprio** em `producao-audiovisual/blender/estudio2d/`. O Blender é o mesmo, mas a cena é outra: polígonos
+  chapados (bmesh ngon) com uma cópia escura levemente maior atrás de cada um, que faz o contorno. A câmera é
+  ortográfica, de frente, e o render sai no Workbench chapado, sem luz.
+- **Partes:**
+  - `papel` (formas e animação em degrau);
+  - `boneco` (boneco recortado com pivôs, IK de dois ossos, trocas de olho e boca, fala, piscada e respiração; o que
+    está na mão fica em pé);
+  - `acoes` (as reações do 3D mais coçar, apontar e joinha);
+  - `graficos` (✓/✗, lupa, proibido, Z, confete, linhas de susto, queda com rastro, cartão do produto, calendário com X);
+  - `cenarios` (quarto, cozinha, fachada; os cenários do 3D viram o 2D equivalente em `nomes.py`);
+  - `camera` (corte seco a cada `camera.corte_s`, perto do começo de uma palavra, com zoom lento dentro do plano);
+  - `medir` (telemetria de rosto e produto que ignora peça escondida).
+- **Template e gateway:** `gateway/modelo_cena_2d.py` monta o episódio sem Claude. O gateway escolhe modelo e instruções
+  pelo motor (`MODELOS`): no 2D grava só o nome do cenário e não manda movimento ao Claude, porque deslocamento vira
+  corte de câmera. As instruções do Claude para o 2D ficam em `gateway/instrucoes-cena-2d.md`.
+- **Legendas do estilo:** blocos de até 3 palavras em MAIÚSCULAS, a palavra falada na cor de destaque e uma
+  palavra-chave por frase em caixa (número, senão a palavra forte mais longa). A posição (topo, meio, baixo) muda a
+  faixa que a verificação protege (`faixa_legenda`).
+- **Preset de sistema** `papel_2d` (V38). `x-motores.2d_papel.pronto` passa a `true` nas duas cópias do schema.
+- **Medido:** no episódio de teste (Headset, 28 s, 720×1280, sem IA paga), os quadros de teste levaram 56 s e o episódio
+  completo 2 min 34 s (narração, render, legendas, montagem e verificação aprovada). O 3D leva cerca de 4,5 min.
+- **Falta:**
+  - a prévia e o vídeo de exemplo do preset no painel (Codex);
+  - mais cenários e gags de queda guiadas pelo roteiro;
+  - os motores `3d_explicativo` e `lowpoly_quiz`.

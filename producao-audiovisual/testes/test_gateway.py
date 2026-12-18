@@ -168,6 +168,28 @@ class Preparar(unittest.TestCase):
         self.assertEqual(G.escrever_movimento(pk, self.pasta, avisos.append), [])
         self.assertFalse((self.pasta / "movimento.md").exists())
 
+    def test_motor_2d_usa_o_modelo_e_o_cenario_2d(self):
+        """2D papel: modelo de cena próprio, cenário 3D vira o 2D equivalente e a legenda sobe para o topo."""
+        pk = pacote(cenario="escritorio")
+        pk["visual"]["preset"] = "papel_2d"
+        G.preparar(pk, self.pasta, self.trab)
+        self.assertEqual((self.pasta / "cena.py").read_text(), G.MODELOS["2d_papel"][0].read_text())
+        self.assertEqual(json.loads((self.pasta / "cenario.json").read_text()), {"nome": "quarto", "motor": "2d_papel"})
+        local = json.loads((self.pasta / "pacote.json").read_text())
+        self.assertEqual(local["legendas"]["base_frac"], 0.30)
+        self.assertTrue(G.MODELOS["2d_papel"][1].is_file())
+        outra = Path(self.tmp.name) / "outra"
+        pk = pacote(cenario="lua")                     # no 2D, cenário desconhecido cai no quarto
+        pk["visual"]["preset_spec"] = {"nome": "meu-2d", "titulo": "Meu 2D", "motor": "2d_papel"}
+        G.preparar(pk, outra, self.trab)
+        self.assertEqual(json.loads((outra / "cenario.json").read_text())["nome"], "quarto")
+
+    def test_motor_em_construcao_e_falha(self):
+        pk = pacote()
+        pk["visual"]["preset_spec"] = {"nome": "quiz", "titulo": "Quiz", "motor": "lowpoly_quiz"}
+        with self.assertRaises(G.Falha):
+            G.preparar(pk, self.pasta, self.trab)
+
     def test_cenario_desconhecido(self):
         for nome in ("lua", "../quarto", ""):
             with self.assertRaises(G.Falha):

@@ -98,6 +98,51 @@ def blocos_auto(palavras, max_car=15, max_linhas=2):
     return blocos
 
 
+PALAVRAS_FRACAS = {"a", "o", "as", "os", "um", "uma", "de", "da", "do", "das", "dos", "e", "é", "em", "no", "na", "nos",
+                   "nas", "que", "se", "pra", "para", "por", "com", "sem", "mas", "ou", "eu", "ele", "ela", "você",
+                   "isso", "esse", "essa", "aqui", "lá", "não", "sim", "tá", "já", "até", "mais", "muito", "meu",
+                   "minha", "seu", "sua", "quando", "como", "porque", "então", "ao", "à", "num", "numa"}
+
+
+def blocos_por_palavras(palavras, n=3, max_car=20):
+    """Estilo 2D papel: blocos de até n palavras numa linha só (duas se passar de max_car), sem atravessar frases."""
+    blocos = []
+    for ws in _frases(palavras):
+        partes = -(-len(ws) // n)                      # blocos equilibrados: 10 palavras em 3 = 3, 3, 2, 2
+        tamanhos = [len(ws) // partes + (1 if k < len(ws) % partes else 0) for k in range(partes)]
+        i = 0
+        for t in tamanhos:
+            pedaco = ws[i:i + t]
+            i += t
+            if len(" ".join(pedaco)) > max_car and len(pedaco) > 1:
+                corte = (len(pedaco) + 1) // 2
+                blocos.append([corte, len(pedaco) - corte])
+            else:
+                blocos.append([len(pedaco)])
+    return blocos
+
+
+def palavras_chave(palavras, blocos):
+    """Índices (em palavras) da palavra-chave de cada frase: número, senão a palavra forte mais longa (>= 5 letras).
+    Ela ganha caixa no estilo 2D papel ("3 VEZES", "PIOLHO"); frases sem palavra forte ficam sem caixa."""
+    chave, k = set(), 0
+    for ws in _frases(palavras):
+        idx = list(range(k, k + len(ws)))
+        k += len(ws)
+        nums = [i for i in idx if any(c.isdigit() for c in palavras[i]["palavra"])]
+        fortes = [i for i in idx if norm(palavras[i]["palavra"]) not in PALAVRAS_FRACAS and len(norm(palavras[i]["palavra"])) >= 5]
+        if nums:
+            chave.add(nums[0])
+        elif fortes:
+            chave.add(max(fortes, key=lambda i: len(norm(palavras[i]["palavra"]))))
+    return chave
+
+
+def _cor_ass(hexa):
+    h = hexa.lstrip("#").upper()
+    return f"&H00{h[4:6]}{h[2:4]}{h[0:2]}&"
+
+
 def _preparar(palavras, censura, blocos, max_car):
     P = [dict(w) for w in palavras]
     cens = {norm(c) for c in censura}
@@ -173,12 +218,20 @@ def eventos_destaque(palavras, atraso, fim_video, censura=(), blocos=None, max_c
 
 
 def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max_car=15,
-          fonte="Noto Sans Black", base_frac=0.80, graca=0.12, rotulos=None):
-    """rotulos: {"narrador": "NARRADOR", "personagem": "NOME"}; None = sem rótulo (pacotes antigos)."""
+          fonte="Noto Sans Black", base_frac=0.80, graca=0.12, rotulos=None, estilo=None):
+    """rotulos: {"narrador": "NARRADOR", "personagem": "NOME"}; None = sem rótulo (pacotes antigos).
+    estilo: legendas do preset v2 ({palavras_por_bloco, cor_destaque, caixa_palavra_chave, maiusculas}); None = o de
+    sempre. Com estilo, a fonte fica menor (blocos de poucas palavras numa linha) e a palavra-chave de cada frase
+    ganha caixa (contorno grosso na cor de destaque, texto escuro), como no vídeo de referência do 2D papel."""
     P, B = _preparar(palavras, censura, blocos, max_car)
     escala = largura / 720
     H = round(largura * 16 / 9)
-    tam = round(68 * escala)
+    tam = round((50 if estilo else 68) * escala)
+    destaque_cor = _cor_ass(estilo["cor_destaque"]) if estilo and estilo.get("cor_destaque") else AMARELO
+    chaves = palavras_chave(P, B) if estilo and estilo.get("caixa_palavra_chave") else set()
+    if estilo and estilo.get("maiusculas", True):
+        for w in P:
+            w["mostra"] = w["mostra"].upper()
     margem_v = round(H * (1 - base_frac))
 
     def ts(t):
@@ -188,10 +241,17 @@ def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max
         return f"{int(h)}:{int(m):02d}:{s:05.2f}"
 
     def texto(linhas, ativa):
-        normal, destaque = (ESCURO, VERMELHO) if _quem(linhas) == "personagem" else (BRANCO, AMARELO)
+        normal, destaque = (ESCURO, VERMELHO) if _quem(linhas) == "personagem" else (BRANCO, destaque_cor)
         partes = []
         for linha in linhas:
-            partes.append(" ".join(f"{{\\c{destaque if i == ativa else normal}}}{w['mostra']}" for i, w in linha))
+            ws = []
+            for i, w in linha:
+                if i in chaves:      # caixa: contorno grosso na cor de destaque e texto escuro (sem sombra)
+                    ws.append(f"{{\\c{ESCURO}\\3c{destaque_cor}\\bord{round(9 * escala)}\\shad0}}{w['mostra']}"
+                              f"{{\\3c&H00141414&\\bord{round(5 * escala)}\\shad{round(3 * escala)}}}")
+                else:
+                    ws.append(f"{{\\c{destaque if i == ativa else normal}}}{w['mostra']}")
+            partes.append(" ".join(ws))
         return "\\N".join(partes)
 
     eventos, grupos = _eventos(P, B, atraso, fim_video, graca)
