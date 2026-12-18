@@ -27,6 +27,15 @@ class OpenApiEspecificacaoTest {
             else if (m.isAnnotationPresent(PostMapping.class)) { http = "POST"; p = m.getAnnotation(PostMapping.class).value()[0]; }
             if (http != null) reais.add(http + " " + p);
         }
+        // presets (marco 106): o PresetController atende o painel e a API aberta (/api/v1/open/presets)
+        for (Method m : PresetController.class.getDeclaredMethods()) {
+            String http = null; String[] v = null;
+            if (m.isAnnotationPresent(GetMapping.class)) { http = "GET"; v = m.getAnnotation(GetMapping.class).value(); }
+            else if (m.isAnnotationPresent(PostMapping.class)) { http = "POST"; v = m.getAnnotation(PostMapping.class).value(); }
+            else if (m.isAnnotationPresent(PutMapping.class)) { http = "PUT"; v = m.getAnnotation(PutMapping.class).value(); }
+            else if (m.isAnnotationPresent(DeleteMapping.class)) { http = "DELETE"; v = m.getAnnotation(DeleteMapping.class).value(); }
+            if (http != null) reais.add(http + " /presets" + (v.length == 0 ? "" : v[0]));
+        }
         assertFalse(reais.isEmpty());
         assertEquals(reais, documentadas);
     }
