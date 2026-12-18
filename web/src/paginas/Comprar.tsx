@@ -67,9 +67,9 @@ function Passos({ atual }: { atual: 1 | 2 | 3 }) {
 function Avisos() {
   return (
     <ul className="ck-avisos">
-      <li><Cadeado tamanho={14} /> Só pague o Pix gerado nesta página, no endereço <strong>{DOMINIO}</strong>.</li>
-      <li><Cadeado tamanho={14} /> Nunca pedimos senha, código de verificação ou pagamento pelo WhatsApp.</li>
-      <li><Cadeado tamanho={14} /> A confirmação é automática, direto com o Mercado Pago. Não precisa mandar comprovante.</li>
+      <li><Cadeado tamanho={14} /><span>Só pague o Pix gerado nesta página, no endereço <strong>{DOMINIO}</strong>.</span></li>
+      <li><Cadeado tamanho={14} /><span>Nunca pedimos senha, código de verificação ou pagamento pelo WhatsApp.</span></li>
+      <li><Cadeado tamanho={14} /><span>A confirmação é automática, direto com o Mercado Pago. Não precisa mandar comprovante.</span></li>
     </ul>
   )
 }
@@ -161,8 +161,8 @@ export function Comprar() {
             <label>Seu WhatsApp<input type="tel" required inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascararCelular(e.target.value))} autoComplete="tel-national" placeholder="(11) 91234-5678" aria-invalid={telefone.length > 0 && !telOk} /></label>
           </div>
           <p className="nota">O comprovante e o acesso chegam no e-mail{querZap ? ' e no WhatsApp' : ''}. Usamos o seu contato só para este pedido.</p>
-          <label className="aceite"><input type="checkbox" checked={querZap} onChange={(e) => setQuerZap(e.target.checked)} /> Quero receber o comprovante no WhatsApp.</label>
-          <label className="aceite"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /> Li e aceito os <a href="#/termos" target="_blank" rel="noopener">termos, a política de privacidade e a política de reembolso</a>.</label>
+          <label className="aceite"><input type="checkbox" checked={querZap} onChange={(e) => setQuerZap(e.target.checked)} /><span>Quero receber o comprovante no WhatsApp.</span></label>
+          <label className="aceite"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /><span>Li e aceito os <a href="#/termos" target="_blank" rel="noopener">termos, a política de privacidade e a política de reembolso</a>.</span></label>
           {!disponivel && <p className="erro" role="alert">O pagamento ainda não está disponível. Volte em breve.</p>}
           {erro && <p className="erro" role="alert">{erro}</p>}
           <button className="botao primario ck-pagar" type="submit" disabled={ocupado || !disponivel || !aceite || !plano}>

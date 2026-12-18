@@ -22,6 +22,8 @@
 .ck-campos { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 .ck-campos label { display: grid; gap: .3rem; font-weight: 600; font-size: .88rem; }
 .ck-campos input[aria-invalid="true"] { border-color: var(--vermelho); }
+.ck .aceite { font-size: .9rem; font-weight: 500; line-height: 1.45; }
+.ck .aceite input { margin-top: .2rem; flex: none; }
 .ck-pagar { justify-content: center; font-size: 1rem; padding: .85rem 1.2rem; }
 
 .ck-resumo { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-bottom: .9rem; border-bottom: 1px solid var(--linha); }
