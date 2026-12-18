@@ -10,7 +10,6 @@ planos de câmera, uma reação em cada fala, produto em uso em close, tremor de
 | `caos_total` | susto, raiva, facepalm, desmaiar; tremor forte; produto baixa em 1,6 s | só se o teste reprovar |
 | `demonstracao_calma` | sei lá e comemorar; câmera firme; produto 3 s em close, maior; fecha comemorando | só se o teste reprovar |
 | `claude_livre` | o Claude escreve a cena do zero para o roteiro | sempre |
-| `recorte_2d` | como o `padrao`, com visual 2D: cor chapada, contorno preto, sem sombra (Workbench) | só se o teste reprovar |
 
 ## Como o custo cai
 
@@ -49,16 +48,3 @@ mais de 10 s (o teste não pegava; agora `PERSONAGEM_FORA_DE_QUADRO` pega).
 2. `python3 -m unittest testes.test_presets` valida o arquivo.
 3. Rode o `--teste` da esteira num pacote real com `visual.preset` = nome e confira a folha de contato.
 4. Para aparecer no painel, acrescente a linha em `PRESETS` de `web/src/paginas/NovoVideo.tsx` com `pronto: true`.
-
-## Estilo 2D (`"estilo": "2d"`)
-
-Mesma cena, mesmo protagonista e mesma biblioteca de animação; muda só o render (`blender/estudio/render.py`,
-`configurar_2d`): motor Workbench com luz chapada, a cor de cada material copiada da Base Color do Principled,
-fundo liso e contorno de desenho feito com "casca invertida" (`contornar`: Solidify com normais viradas e um
-material preto, que só aparece pela borda porque o Workbench descarta a face de trás). O render lê o `estilo` do
-`preset.json` ao lado da cena, então funciona também quando o Claude reescreve a cena. A telemetria mede sem a casca
-(`telemetria.sem_contorno`), senão a manga "entraria" no moletom.
-
-Medido no episódio do headset (26,6 s, 670 quadros, 720×1280): render 3D ~17 min; 2D 75 s só os quadros e
-4,5 min a esteira inteira (narração, legendas, render com telemetria, montagem e verificação aprovada).
-

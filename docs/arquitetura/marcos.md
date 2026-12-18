@@ -423,3 +423,11 @@ cabe no beta de Natal; o 2D com desenho e personagens próprios fica para janeir
   em 2D (narração, legendas, render com telemetria, montagem e verificação aprovada) leva 4,5 min.
 - Falta: marcar `pronto: true` no painel (`web/src/presets.ts`) depois que o Codex terminar a página de presets, e o vídeo
   de exemplo em `web/public/presets/`.
+
+## Marco 105 — marco 104 revertido: o 2D tem de ser 2D de verdade
+
+O "Recorte 2D" do marco 104 era o mesmo 3D com um filtro de desenho (Workbench, cor chapada e contorno). O usuário recusou:
+o que ele quer é 2D de verdade, com boneco plano, parecendo de papel recortado (referência: vídeo do piolho de passarinho,
+vetor chapado, corte seco a cada ~1,3 s e legenda no topo). O render, a telemetria e os presets voltaram ao estado anterior
+ao 104 (`git revert`); o 3D não muda. Próximos passos, no plano de 18/12: preset v2 em JSON guardado no banco e criado pelo
+cliente, motor `2d_papel` próprio (`blender/estudio2d/`), e depois os estilos explicativo e quiz.
