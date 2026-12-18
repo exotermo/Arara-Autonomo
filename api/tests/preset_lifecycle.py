@@ -38,7 +38,7 @@ def cenario():
     # catálogo do sistema: sementes da V37 iguais aos arquivos da esteira
     st, l, _ = http('/api/v1/presets', cookie=ana); assert st == 200 and l['limite'] == 20 and l['creditos'] == 3, (st, l)
     sistema = {i['slug']: i for i in l['items']}
-    assert set(sistema) == {'padrao', 'caos_total', 'demonstracao_calma', 'claude_livre', 'papel_2d'} and all(i['sistema'] for i in l['items']), sistema
+    assert set(sistema) == {'padrao', 'caos_total', 'demonstracao_calma', 'claude_livre', 'papel_2d', 'explicativo_natal', 'quiz_lowpoly'} and all(i['sistema'] for i in l['items']), sistema
     for slug, item in sistema.items():
         arq = json.loads(Path(f'producao-audiovisual/presets/{slug}.json').read_text(encoding='utf-8'))
         assert item['spec'] == arq, f'semente {slug} difere do arquivo'
@@ -51,7 +51,7 @@ def cenario():
     # validação pelo schema (mesmas regras da esteira) e regras entre campos
     st, v, _ = http('/api/v1/presets/validar', {'motor': 'massinha', 'camera': {'corte_s': 0.1}, 'cor': 1}, cookie=ana)
     assert st == 200 and not v['ok'] and any(e.startswith('motor') for e in v['erros']) and any('corte_s' in e for e in v['erros']), v
-    assert any('em construção' in e for e in http('/api/v1/presets/validar', {'motor': 'lowpoly_quiz'}, cookie=ana)[1]['erros'])
+    assert http('/api/v1/presets/validar', {'titulo': 'Quiz', 'motor': 'lowpoly_quiz', 'cenario': 'cozinha'}, cookie=ana)[1]['ok'], 'todos os motores prontos'
     assert any('instrucoes_claude' in e for e in http('/api/v1/presets/validar', {'instrucoes_claude': 'faça chover'}, cookie=ana)[1]['erros'])
     assert http('/api/v1/presets/validar', {'claude': 'sempre', 'instrucoes_claude': 'faça chover'}, cookie=ana)[1] == {'ok': True, 'erros': [], 'custo': 2}
     for ruim in ({'titulo': 'x', 'visual': {'paleta': {'fundo': 'azul'}}}, {'titulo': 'x', 'cenario': 'fachada'}, {'descricao': 'sem título'},

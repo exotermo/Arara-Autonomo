@@ -494,3 +494,40 @@ class PersonagemForaDeQuadro(unittest.TestCase):
     def test_sem_zona_rosto_nao_se_aplica(self):
         self.assertEqual(verificar.conferir_personagem({"quadros": {"1": {"produto": None}}}, 24), (None, []))
         self.assertEqual(verificar.conferir_personagem({}, 24), (None, []))
+
+
+class GraficosAss(unittest.TestCase):
+    """Gráficos de tela (explicativo e quiz) em ASS à parte."""
+
+    def setUp(self):
+        import graficos_ass
+        self.G = graficos_ass
+        self.pal = [{"palavra": w, "inicio": i * 0.5, "fim": i * 0.5 + 0.4} for i, w in
+                    enumerate("o cabo caiu de novo então ele tentou fita e depois o organizador resolveu tudo".split())]
+        self.pk = {"produto": {"nome_generico": "Organizador de cabos — adesivo"},
+                   "roteiro": {"problema": "cabo caindo da mesa", "beats": [
+                       {"ancora": "cabo"}, {"ancora": "então"}, {"ancora": "fita"}, {"ancora": "organizador", "mostra_produto": True},
+                       {"ancora": "tudo"}]}}
+
+    def test_sem_grafico_ligado_nao_gera(self):
+        self.assertIsNone(self.G.gerar({"graficos": {}}, self.pk, self.pal, 0.35, 9.0))
+
+    def test_explicativo_tem_etiqueta_passos_e_icones(self):
+        txt = self.G.gerar({"graficos": {"etiqueta_tema": True, "passos_numerados": True, "icones_certo_errado": True},
+                            "visual": {"paleta": {"primaria": "#f26b1d"}}}, self.pk, self.pal, 0.35, 9.0)
+        self.assertIn("ORGANIZADOR DE CABOS", txt)
+        self.assertIn("&H001D6BF2&", txt)                        # cor do tema em BGR
+        for n in ("}1", "}2", "}3"):
+            self.assertIn(n, txt)
+        self.assertNotIn("Fala", txt)                           # nada de legenda aqui
+
+    def test_quiz_tem_a_resposta_certa_no_produto(self):
+        q = self.G.quiz_do_pacote(self.pk)
+        self.assertEqual(q["opcoes"][q["correta"]], "Organizador de cabos")
+        self.assertTrue(q["pergunta"].startswith("O que resolve cabo caindo"))
+        txt = self.G.gerar({"graficos": {"quiz": {"ativo": True, "contagem_s": 5}}}, self.pk, self.pal, 0.35, 9.0)
+        self.assertIn("ORGANIZADOR DE CABOS", txt)
+        self.assertIn("&H006BB23B&", txt)                       # verde da resposta
+        self.assertNotIn("passos", txt)
+        self.pk["roteiro"]["quiz"] = {"pergunta": "Qual?", "opcoes": ["A1", "B1", "C1"], "correta": 2}
+        self.assertEqual(self.G.quiz_do_pacote(self.pk)["correta"], 2)

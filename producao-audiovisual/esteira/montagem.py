@@ -26,9 +26,11 @@ def encoder_h264():
     return ["-c:v", "libopenh264", "-b:v", "6M", "-maxrate", "8M", "-profile:v", "high"]
 
 
-def montar_ffmpeg(padrao_quadros, trilha, ass, saida, duracao, fps=24):
+def montar_ffmpeg(padrao_quadros, trilha, ass, saida, duracao, fps=24, graficos=None):
+    """graficos: ASS de gráficos de tela (graficos_ass.py), queimado depois da legenda (fica por cima)."""
+    filtro = f"[0:v]ass={ass}" + (f",ass={graficos}" if graficos and Path(graficos).exists() else "") + "[v]"
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-framerate", str(fps), "-i", str(padrao_quadros),
-           "-i", str(trilha), "-filter_complex", f"[0:v]ass={ass}[v]", "-map", "[v]", "-map", "1:a",
+           "-i", str(trilha), "-filter_complex", filtro, "-map", "[v]", "-map", "1:a",
            *encoder_h264(), "-pix_fmt", "yuv420p", "-r", str(fps), "-c:a", "aac", "-b:a", "192k", "-ac", "2",
            "-ar", "48000", "-t", f"{duracao:.4f}", "-movflags", "+faststart", str(saida)]
     subprocess.run(cmd, check=True)
@@ -132,7 +134,8 @@ def montar_filmcraft(padrao_quadros, trilha, srt, saida, duracao, fps=24, largur
 
 def montar(backend, **kw):
     if backend == "ffmpeg":
-        return montar_ffmpeg(kw["padrao_quadros"], kw["trilha"], kw["ass"], kw["saida"], kw["duracao"], kw.get("fps", 24))
+        return montar_ffmpeg(kw["padrao_quadros"], kw["trilha"], kw["ass"], kw["saida"], kw["duracao"], kw.get("fps", 24),
+                             kw.get("graficos"))
     if backend == "filmcraft":
         return montar_filmcraft(kw["padrao_quadros"], kw["trilha"], kw.get("srt"), kw["saida"], kw["duracao"],
                                 kw.get("fps", 24), kw.get("largura", 720), kw.get("altura", 1280), kw.get("cli"),

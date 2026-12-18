@@ -95,7 +95,7 @@ class Preparar(unittest.TestCase):
         self.assertFalse((self.pasta / "pedido_cliente.md").exists())
 
     def test_preset_do_banco_invalido_e_falha(self):
-        for ruim in ("texto", {"final": "explodir"}, {"motor": "lowpoly_quiz"}, {"instrucoes_claude": "x"}):
+        for ruim in ("texto", {"final": "explodir"}, {"motor": "massinha"}, {"instrucoes_claude": "x"}):
             pk = pacote()
             pk["visual"]["preset_spec"] = ruim
             with self.assertRaises(G.Falha) as c:
@@ -184,11 +184,16 @@ class Preparar(unittest.TestCase):
         G.preparar(pk, outra, self.trab)
         self.assertEqual(json.loads((outra / "cenario.json").read_text())["nome"], "quarto")
 
-    def test_motor_em_construcao_e_falha(self):
-        pk = pacote()
-        pk["visual"]["preset_spec"] = {"nome": "quiz", "titulo": "Quiz", "motor": "lowpoly_quiz"}
-        with self.assertRaises(G.Falha):
-            G.preparar(pk, self.pasta, self.trab)
+    def test_motores_3d_novos_usam_o_modelo_3d(self):
+        """Explicativo e quiz são a cena 3D com outro estilo: mesmo modelo, cenário do acervo 3D e legenda embaixo."""
+        for k, preset in enumerate(("explicativo_natal", "quiz_lowpoly")):
+            pk = pacote()
+            pk["visual"]["preset"] = preset
+            pasta = Path(self.tmp.name) / f"m{k}"
+            G.preparar(pk, pasta, self.trab)
+            self.assertEqual((pasta / "cena.py").read_text(), G.MODELO.read_text())
+            self.assertEqual(json.loads((pasta / "cenario.json").read_text()), json.loads((G.PRESETS / "banheiro.json").read_text()))
+            self.assertEqual(json.loads((pasta / "pacote.json").read_text())["legendas"]["base_frac"], 0.80)
 
     def test_cenario_desconhecido(self):
         for nome in ("lua", "../quarto", ""):

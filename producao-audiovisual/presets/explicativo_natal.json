@@ -1,0 +1,9 @@
+{
+  "versao": 2,
+  "nome": "explicativo_natal",
+  "titulo": "Explicativo massinha",
+  "descricao": "Boneco de massinha em fundo infinito creme com faixa laranja, etiqueta do tema, passos numerados, ✓/✗ e corte a cada 1 s.",
+  "motor": "3d_explicativo",
+  "gags": {"reacoes": ["sei_la", "susto", "comemorar"], "tremor": {"ativo": false, "intensidade": 0.0, "velocidade": 3.0}},
+  "final": "olhar_camera"
+}

@@ -1,0 +1,9 @@
+{
+  "versao": 2,
+  "nome": "quiz_lowpoly",
+  "titulo": "Quiz low-poly",
+  "descricao": "Mundo em blocos chapados com pergunta, opções A/B/C, contagem regressiva e a resposta certa em verde: o produto.",
+  "motor": "lowpoly_quiz",
+  "gags": {"reacoes": ["sei_la", "facepalm", "susto"]},
+  "final": "comemorar"
+}

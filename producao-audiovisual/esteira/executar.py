@@ -24,6 +24,7 @@ AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
 import audio as m_audio  # noqa: E402
+import graficos_ass as m_graficos  # noqa: E402
 import caminhos  # noqa: E402
 import legendas as m_legendas  # noqa: E402
 import montagem as m_montagem  # noqa: E402
@@ -122,6 +123,7 @@ def main():
     faixa = m_verificar.faixa_legenda(leg["base_frac"])     # (0.58, 0.88) na legenda de baixo de sempre
     wav, palavras_json = saida / "narracao.wav", saida / "palavras.json"
     trilha, ass, srt = saida / "trilha.wav", saida / "legendas.ass", saida / "legendas.srt"
+    graficos_ass = saida / "graficos.ass"
     eventos_json = saida / "legendas_eventos.json"
     mp4 = saida / f"{pk['id']}.mp4"
     previa_mp4 = saida / f"{pk['id']}_previa.mp4"
@@ -176,6 +178,15 @@ def main():
             raise m_pacote.ErroPacote("MUSICA_SEM_LICENCA", f"{arq.name} não consta em recursos.json")
         return {**mu, "arquivo": str(arq)}
 
+    def preset_da_cena():
+        """Preset completo (com os padrões do motor) do preset.json ao lado da cena; None sem o arquivo."""
+        arq = Path(cena).parent / "preset.json"
+        if not arq.exists():
+            return None
+        sys.path.insert(0, str(AQUI.parent / "presets"))
+        import presets as m_presets
+        return m_presets.completo(json.loads(arq.read_text(encoding="utf-8")))
+
     def e_legendas():
         _, dur = duracao()
         d = json.loads(palavras_json.read_text())
@@ -186,6 +197,15 @@ def main():
                                            pk["censura"]["palavras"], blocos, leg["max_car"], leg["fonte"],
                                            leg["base_frac"], rotulos=m_pacote.rotulos(pk), estilo=estilo)
         ass.write_text(texto_ass, encoding="utf-8")
+        # gráficos de tela do preset (explicativo, quiz): arquivo à parte, por cima da legenda na montagem
+        preset = preset_da_cena()
+        txt_g = m_graficos.gerar(preset, pk, d["palavras"], v["atraso"], dur, v["resolucao"][0], v["resolucao"][1],
+                                 leg["fonte"]) if preset and preset.get("motor") != "2d_papel" else None
+        if txt_g:
+            graficos_ass.write_text(txt_g, encoding="utf-8")
+            info["graficos"] = txt_g.count("Dialogue:")
+        elif graficos_ass.exists():
+            graficos_ass.unlink()
         srt.write_text(m_legendas.srt(d["palavras"], v["atraso"], pk["censura"]["palavras"], blocos,
                                       leg["max_car"]), encoding="utf-8")
         eventos_json.write_text(json.dumps(m_legendas.eventos_destaque(
@@ -293,6 +313,7 @@ def main():
         destaque = pk["montagem"].get("destaque_filmcraft", "graficos")
         eventos = json.loads(eventos_json.read_text()) if eventos_json.exists() else None
         det = m_montagem.montar(pk["montagem"]["backend"], padrao_quadros=quadros / "%04d.png", trilha=trilha, ass=ass,
+                                graficos=graficos_ass,
                                 srt=srt, saida=mp4, duracao=dur, fps=v["fps"], largura=v["resolucao"][0],
                                 altura=v["resolucao"][1], destaque=destaque, eventos=eventos, base_frac=leg["base_frac"])
         if pk["montagem"].get("projeto_filmcraft") and m_montagem.filmcraft_disponivel():

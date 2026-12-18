@@ -123,8 +123,8 @@
     "description": "Regras que o JSON Schema não expressa, lidas pela API e pelo presets.py: se o motor já produz vídeo e que cenários ele tem.",
     "3d_cartoon": {"pronto": true, "cenarios": ["banheiro", "cozinha", "escritorio", "garagem", "parque", "quarto", "sala"]},
     "2d_papel": {"pronto": true, "cenarios": ["quarto", "cozinha", "fachada"]},
-    "3d_explicativo": {"pronto": false, "cenarios": []},
-    "lowpoly_quiz": {"pronto": false, "cenarios": []}
+    "3d_explicativo": {"pronto": true, "cenarios": ["banheiro", "cozinha", "escritorio", "garagem", "parque", "quarto", "sala"]},
+    "lowpoly_quiz": {"pronto": true, "cenarios": ["banheiro", "cozinha", "escritorio", "garagem", "parque", "quarto", "sala"]}
   },
   "$defs": {
     "cor": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}

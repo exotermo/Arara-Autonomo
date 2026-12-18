@@ -67,12 +67,12 @@ PADRAO_MOTOR = {
         "camera": {"corte_s": 1.0, "zoom_lento": 0.03},
         "visual": {"paleta": {"fundo": "#fbe7d3", "primaria": "#f26b1d", "destaque": "#ffffff"}, "fundo": "liso"},
         "graficos": {"etiqueta_tema": True, "icones_certo_errado": True, "passos_numerados": True},
-        "legendas": {"posicao": "meio", "palavras_por_bloco": 1},
+        "legendas": {"posicao": "baixo", "palavras_por_bloco": 1},   # no 3D o rosto fica no terço de cima
     },
     "lowpoly_quiz": {
         "camera": {"corte_s": 2.0},
         "graficos": {"quiz": {"ativo": True, "contagem_s": 5}},
-        "legendas": {"posicao": "topo", "palavras_por_bloco": 4, "cor_destaque": "#f28c28"},
+        "legendas": {"posicao": "baixo", "palavras_por_bloco": 4, "cor_destaque": "#f28c28"},  # topo é do quiz
     },
 }
 

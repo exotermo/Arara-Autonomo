@@ -67,6 +67,11 @@ if SPEC.get("luz"):
     from estudio import luzes
     luzes.PRESETS[SPEC["luz"]["preset"]](**SPEC["luz"].get("params", {}))
 marca = SPEC["marcas"]["protagonista"]
+# Motores sobre a cena 3D (marco 109): o explicativo troca o cômodo por fundo infinito; o low-poly dizima tudo no fim.
+MOTOR = PRESET["motor"]
+if MOTOR == "3d_explicativo":
+    from estudio import estilos
+    estilos.estudio_infinito(marca, PRESET["visual"]["paleta"])
 p = Protagonista(M, T, figurino=fig, avental=avental, raiz=(*marca["pos"], 0.0))
 p.raiz.rotation_mode = "XYZ"
 p.raiz.rotation_euler.z = rumo_de(*marca.get("rumo", (0, -1)))
@@ -88,8 +93,9 @@ if any(k in VISUAL for k in ("velcro", "fita", "rolo")):
     produto.keyframe_insert("location", frame=1)
     produto.keyframe_insert("rotation_euler", frame=1)
 else:
+    grande = 1.0 if PRESET["motor"] == "3d_cartoon" else 1.3     # nos estilos novos o produto aparece mais
     produto = base.prim("cube", "produto", principled("produto", (0.1, 0.55, 0.9), 0.35), tuple(PRODUTO0),
-                        (0.07, 0.035, 0.1))
+                        (0.07 * grande, 0.035 * grande, 0.1 * grande))
 
 cam = Camera(T, planos=SPEC["planos"], fstop=5.6)
 cam_pos = Vector(SPEC["planos"]["medio"]["posicao"])
@@ -124,6 +130,15 @@ def enquadrar_corpo(seg):
     cabeca = p.cranio.matrix_world.translation.copy()
     cam.close_produto(seg, [cabeca, cabeca - Vector((0, 0, 0.9))], direcao=cam_pos - cabeca, ocupacao=0.40,
                       centro_v=0.36, lente=30)
+
+
+def enquadrar_rosto(seg):
+    """Close calculado na cabeça (os planos "close" do cenário miram a mobília, que o fundo infinito tira)."""
+    sc.frame_set(T.F(seg))
+    bpy.context.view_layer.update()
+    cabeca = p.cranio.matrix_world.translation.copy()
+    cam.close_produto(seg, [cabeca + Vector((0, 0, 0.12)), cabeca - Vector((0, 0, 0.42))], direcao=cam_pos - cabeca,
+                      ocupacao=0.34, centro_v=0.36, lente=40)
 
 
 def enquadrar_personagem(seg, corte_em):
@@ -178,6 +193,16 @@ for i, beat in enumerate(beats):
         livre = R.olhar_camera(p, t, cam_pos, expressao="sorriso") + 0.1
     else:
         livre = reacoes[i % len(reacoes)](p, t) + 0.1
+        if MOTOR != "3d_cartoon":                 # ritmo do preset: cortes entre close e corpo até a próxima fala
+            prox = next((instante(b.get("ancora", ""), fim_fala) for b in beats[i + 1:]), fim_fala)
+            tc, k = t - 0.1 + PRESET["camera"]["corte_s"], 0
+            while tc < prox - 0.6:
+                if k % 2 == 0:
+                    enquadrar_rosto(tc)
+                else:
+                    enquadrar_corpo(tc)
+                tc += PRESET["camera"]["corte_s"]
+                k += 1
     if i == 0 and PRESET["gags"]["tremor"]["ativo"]:   # tremor no primeiro susto (tom caótico)
         tr = PRESET["gags"]["tremor"]
         cam.tremor(t, t + 0.5, intensidade=tr["intensidade"], velocidade=tr["velocidade"], rotacao=0.03, semente=1)
@@ -185,6 +210,9 @@ for i, beat in enumerate(beats):
 vida.vida(p)                                    # fala, piscadas, respiração: sempre por último
 
 # =================================================================== render
+if MOTOR in ("3d_explicativo", "lowpoly_quiz"):
+    from estudio import estilos
+    estilos.massinha() if MOTOR == "3d_explicativo" else estilos.lowpoly()
 sc.frame_set(1)
 render.configurar(args, T.total)
 if args.telemetria:

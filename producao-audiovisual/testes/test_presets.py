@@ -39,12 +39,14 @@ class PresetsDoRepositorio(unittest.TestCase):
 
 class PainelEGateway(unittest.TestCase):
     def test_presets_do_painel_existem(self):
-        """Os ids do assistente (web/src/presets.ts) marcados como prontos precisam ter arquivo aqui."""
+        """As prévias do painel (web/src/presets.ts, mapa slug → emoji) apontam para presets do sistema que existem."""
         import re
         fonte = (RAIZ_AV.parent / "web/src/presets.ts").read_text(encoding="utf-8")
-        prontos = re.findall(r"id: '([a-z0-9_-]+)',[^\n]*pronto: true", fonte)
-        self.assertTrue(prontos, "nenhum preset pronto encontrado no assistente")
-        self.assertEqual([p for p in prontos if p not in PR.listar()], [])
+        mapa = re.search(r"previas[^{]*\{[^{]*\{([^}]*)\}", fonte)
+        self.assertTrue(mapa, "mapa de prévias não encontrado no painel")
+        slugs = re.findall(r"([a-z0-9_]+):", mapa.group(1))
+        self.assertTrue(slugs)
+        self.assertEqual([s for s in slugs if s not in PR.listar()], [])
 
 
 class Validacao(unittest.TestCase):
@@ -105,8 +107,8 @@ class PresetV2(unittest.TestCase):
         self.assertTrue(p["graficos"]["lupa"])
         self.assertEqual([e for e in PR.validar({"motor": "2d_papel", "cenario": "fachada"}) if "em construção" not in e], [])
 
-    def test_motor_em_construcao(self):
-        self.assertIn("em construção", " | ".join(PR.validar({"motor": "lowpoly_quiz"})))
+    def test_todos_os_motores_prontos(self):
+        self.assertEqual(sorted(PR.motores_prontos()), sorted(PR.MOTORES))
 
     def test_instrucoes_so_com_claude_sempre(self):
         self.assertIn("só vale com claude", " | ".join(PR.validar({"instrucoes_claude": "faça chover"})))
@@ -139,12 +141,12 @@ class PresetV2(unittest.TestCase):
         """V37 semeia os presets do sistema com o conteúdo dos arquivos (o preset_lifecycle confere pela API)."""
         import re
         migracoes = RAIZ_AV.parent / "api/src/main/resources/db/migration"
-        sql = "".join((migracoes / f).read_text(encoding="utf-8") for f in ("V37__presets_cliente.sql", "V38__preset_papel_2d.sql"))
+        sql = "".join((migracoes / f).read_text(encoding="utf-8") for f in ("V37__presets_cliente.sql", "V38__preset_papel_2d.sql", "V39__presets_explicativo_quiz.sql"))
         sementes = {m[0]: json.loads(m[1].replace("''", "'")) for m in re.findall(r"\('([a-z0-9_-]+)', '[^']*', '[a-z0-9_]+', '(.*?)'::jsonb\)", sql)}
         for nome, spec in sementes.items():
             with self.subTest(nome):
                 self.assertEqual(spec, json.loads((PR.PASTA / f"{nome}.json").read_text(encoding="utf-8")))
-        self.assertEqual(set(sementes), {"padrao", "caos_total", "demonstracao_calma", "claude_livre", "papel_2d"})
+        self.assertEqual(set(sementes), {"padrao", "caos_total", "demonstracao_calma", "claude_livre", "papel_2d", "explicativo_natal", "quiz_lowpoly"})
 
     def test_padroes_validos_em_todos_os_motores(self):
         for motor in PR.MOTORES:

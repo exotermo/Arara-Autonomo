@@ -96,3 +96,10 @@ Responda em poucas linhas: o que cada beat mostra e qualquer limitação. Não r
 - `PERSONAGEM_FORA_DE_QUADRO`: o rosto some do quadro por 3 s seguidos (a câmera aponta para a mobília e o boneco fica
   no canto). Nas gags enquadre o corpo: `cam.close_produto(seg, [cabeca, cabeca - Vector((0, 0, 0.9))], direcao=cam_pos - cabeca)`
   (o `modelo_cena.py` já faz isso com `enquadrar_corpo`).
+
+## Estilos explicativo e quiz (preset.motor = 3d_explicativo | lowpoly_quiz)
+O `cena.py` desses estilos é o mesmo modelo 3D. As linhas que dependem de `MOTOR` (`estilos.estudio_infinito`,
+`estilos.massinha`, `estilos.lowpoly` e os cortes a cada `camera.corte_s`) dão o visual do estilo: **não remova**.
+- **Explicativo:** não há cômodo, só o fundo infinito creme. Não use objetos do cenário.
+- **Gráficos de tela:** etiqueta, passos, ✓/✗ e o quiz (pergunta, A/B/C, contagem) são desenhados pela esteira por
+  cima do vídeo, na parte de cima do quadro. Deixe essa área sem nada importante e o rosto abaixo dela.

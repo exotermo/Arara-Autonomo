@@ -40,7 +40,7 @@ ESTEIRA = RAIZ / "producao-audiovisual/esteira/executar.py"
 MODELO = AQUI / "modelo_cena.py"
 INSTRUCOES = AQUI / "instrucoes-cena.md"
 # Motor do preset -> (modelo de cena, instruções do Claude). O 2D papel tem cenários em código (blender/estudio2d).
-MODELOS = {"3d_cartoon": (MODELO, INSTRUCOES),
+MODELOS = {"3d_cartoon": (MODELO, INSTRUCOES), "3d_explicativo": (MODELO, INSTRUCOES), "lowpoly_quiz": (MODELO, INSTRUCOES),
            "2d_papel": (AQUI / "modelo_cena_2d.py", AQUI / "instrucoes-cena-2d.md")}
 PRESETS = RAIZ / "producao-audiovisual/blender/acervo/cenarios"
 RECURSOS_PADRAO = {
@@ -406,7 +406,7 @@ def processar(api, item, args, log=print):
             raise Falha("PRESET_SEM_CLAUDE", "correção pedida, mas o preset não permite chamar o Claude")
         # O modelo de cena não anima deslocamento: roteiro que pede o corpo andando/pedalando vai direto ao Claude.
         # No 2D papel o boneco recortado não anda: a referência resolve deslocamento com corte de câmera.
-        pede_movimento = anim["motor"] == "3d_cartoon" and any(a.get("desloca") or a.get("falta") for a in movimento)
+        pede_movimento = anim["motor"] != "2d_papel" and any(a.get("desloca") or a.get("falta") for a in movimento)
         if pede_movimento and modo != "nunca":
             log(f"  o roteiro pede movimento ({', '.join(sorted({a.get('acao') or a.get('falta') for a in movimento}))}); "
                 "a cena vai direto ao Claude")

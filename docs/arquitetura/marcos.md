@@ -478,3 +478,29 @@ cliente, motor `2d_papel` próprio (`blender/estudio2d/`), e depois os estilos e
   - a prévia e o vídeo de exemplo do preset no painel (Codex);
   - mais cenários e gags de queda guiadas pelo roteiro;
   - os motores `3d_explicativo` e `lowpoly_quiz`.
+
+## Marco 108: gerador de presets e cena sob medida em qualquer estilo
+
+- **Gerador:** `POST /api/v1/presets/gerar` (também em `/open`, escopo `presets:write`) transforma uma descrição em
+  texto livre num spec v2 válido, com notas do que foi entendido: estilo, ritmo, reações, cenário, figurino, voz,
+  posição e cor da legenda, quiz e sob medida. São regras locais (`GeradorPreset.java`): sem IA, sem custo e sem
+  gravar nada. O painel abre o editor já preenchido.
+- **Sob medida:** o pedido de vídeo aceita `sobMedida: true` em qualquer preset. O spec é congelado com
+  `claude: "sempre"` e custa +1 crédito. Preset com `claude: "nunca"` dá 400. A lista de presets traz `custoSobMedida`.
+
+## Marco 109: motores explicativo (massinha) e quiz low-poly
+
+- **Mesma cena 3D:** o protagonista, a encenação e a verificação continuam os mesmos. Em `gateway/modelo_cena.py`,
+  quem muda o visual é `blender/estudio/estilos.py`, conforme `PRESET["motor"]`:
+  - **explicativo:** fundo infinito creme com faixa na cor primária, luz de estúdio suave e materiais de massinha;
+  - **low-poly:** malhas dizimadas, sombreado chapado e cores foscas mais vivas. O rosto é poupado.
+- **Ritmo:** nos motores novos a câmera corta a cada `camera.corte_s`, alternando close de rosto e corpo entre as
+  falas.
+- **Gráficos de tela:** saem em vetor no ASS, por `esteira/graficos_ass.py`:
+  - etiqueta de tema, passos numerados e ✓/✗;
+  - quiz com pergunta, A/B/C, anel de contagem e a resposta certa em verde. A resposta é o produto; `roteiro.quiz`
+    é opcional e, sem ele, o quiz é montado do produto.
+  - Ficam em `graficos.ass`, queimado depois da legenda, para que a verificação da legenda continue medindo só
+    `legendas.ass`.
+- **Legenda embaixo** nos dois motores, porque no 3D o rosto fica no terço de cima.
+- **Presets de sistema** `explicativo_natal` e `quiz_lowpoly` (V39). Todos os motores do schema estão prontos.
