@@ -109,7 +109,15 @@ export interface ContaAdmin { id: string; email: string; nome: string; role: 'AD
 export interface SessaoInfo { id: string; criadaEm: string; ultimoUso: string; ip: string | null; agent: string | null; atual: boolean }
 
 export interface UsoTipo { kind: 'CLAUDE' | 'GPU' | 'API_CHAMADA'; eventos: number; quantidade: number; unidade: string; custoUsd: number }
+// Extensão opcional de /me/uso. Quando presente, traz o fechamento completo do mês
+// por projeto de afiliado, incluindo os que tiveram custo sem conversões.
+export interface ResultadoAfiliado {
+  projectId: string
+  comissaoConfirmadaCentavos: number
+  custoProducaoCentavos: number
+}
 export interface Uso {
+  afiliados?: ResultadoAfiliado[]
   mes: string; totalUsd: number; usdBrl: number; totalBrl: number; porTipo: UsoTipo[]; nota: string
   porVideo: { projectId: string; topic: string; custoUsd: number; chamadasClaude: number; segundosGpu: number }[]
   porDia: { dia: string; custoUsd: number }[]

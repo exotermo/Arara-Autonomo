@@ -27,7 +27,7 @@ import { Lateral } from './componentes/Lateral'
 
 const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) => boolean; frente?: string; grupo: string; contrato?: Frente }[] = [
   { href: '#/', rotulo: 'Início', icone: 'inicio', ativa: (r) => r.pagina === 'inicio', grupo: '' },
-  { href: '#/estudio', rotulo: 'Roteiro → Vídeo 3D', icone: 'roteiro', frente: 'roteiro', grupo: 'Frentes', contrato: 'VIDEO3D',
+  { href: '#/estudio', rotulo: 'Vídeos 2D e 3D', icone: 'roteiro', frente: 'roteiro', grupo: 'Frentes', contrato: 'VIDEO3D',
     ativa: (r) => ['estudio', 'novo', 'projeto'].includes(r.pagina) },
   { href: '#/link', rotulo: 'Vídeo + link + postagem', icone: 'link', frente: 'link', grupo: 'Frentes', contrato: 'LINK', ativa: (r) => r.pagina === 'link' },
   { href: '#/radar', rotulo: 'Radar de produtos', icone: 'radar', frente: 'radar', grupo: 'Frentes', contrato: 'RADAR', ativa: (r) => r.pagina === 'radar' },
@@ -108,7 +108,7 @@ export function App() {
         </div>
       </Lateral>
       <main key={rota.pagina === 'projeto' ? rota.id : rota.pagina} id="conteudo" tabIndex={-1}>
-        {rota.pagina === 'inicio' && <Inicio />}
+        {rota.pagina === 'inicio' && <Inicio usuario={sessao.usuario} />}
         {rota.pagina === 'estudio' && <Contratada u={sessao.usuario} f="VIDEO3D"><Estudio /></Contratada>}
         {rota.pagina === 'novo' && <Contratada u={sessao.usuario} f="VIDEO3D"><NovoVideo key={location.hash} aoCriar={recarregar} /></Contratada>}
         {rota.pagina === 'projeto' && <Projeto id={rota.id} anterior={ultimo?.id === rota.id ? ultimo : undefined} lembrar={lembrar} />}

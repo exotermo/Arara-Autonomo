@@ -27,3 +27,30 @@ Endpoints usados (`api/.../DashboardController.java`):
 
 O assistente só oferece o que a esteira já faz: 9:16, 20–45 s e o preset padrão. 16:9, vídeos de 3 min (marco 056)
 e outros presets (marco 057) aparecem como "em breve".
+
+## Central de criação e comissões de afiliados
+
+A tela inicial lê o consumo mensal e o armazenamento atual de `GET /api/v1/me/uso?mes=AAAA-MM`.
+O painel aceita uma extensão opcional dessa resposta para integrar as comissões dos links.
+Exemplo de campo proposto para a API, com valores fictícios em centavos de real:
+
+```json
+{
+  "afiliados": [
+    {
+      "projectId": "2fa340bc-b19f-4f2b-bcb2-72518b932131",
+      "comissaoConfirmadaCentavos": 4500,
+      "custoProducaoCentavos": 1200
+    }
+  ]
+}
+```
+
+O servidor deve consolidar uma linha por projeto da conta no mês, atribuindo as conversões
+pelo identificador de rastreamento do link e descontando estornos. Inclua projetos com custo
+e comissão zero. Vendas gerais do produto no Radar não representam vendas atribuídas ao usuário.
+
+- Sem o campo, a tela usa os valores que a pessoa registrou por projeto, conta e mês no armazenamento local do navegador.
+- Com o campo, a tela usa exclusivamente a lista da API. Uma lista vazia indica que não há registros no período.
+- O lucro estimado corresponde às comissões confirmadas menos o custo de produção dos projetos listados.
+  No exemplo, R$ 45,00 de comissão e R$ 12,00 de produção resultam em R$ 33,00. Mensalidade, impostos e outros gastos ficam de fora.

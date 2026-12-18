@@ -37,7 +37,7 @@ export function Estudio() {
       <header className="pagina-topo">
         <div>
           <p className="sobretitulo">Frente 1</p>
-          <h1>Roteiro → Vídeo 3D</h1>
+          <h1>Vídeos 2D e 3D</h1>
           <p className="lide">Você traz a ideia ou o roteiro, escolhe um preset e acompanha cada etapa até o vídeo aprovado.</p>
         </div>
         <a className="botao primario" href="#/novo"><Icone nome="mais" tamanho={16} /> Novo vídeo</a>

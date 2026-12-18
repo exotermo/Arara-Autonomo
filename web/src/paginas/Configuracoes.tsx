@@ -3,7 +3,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react'
 import { api, NOME_FRENTE, type Usuario } from '../api'
 import { Icone } from '../componentes/Icones'
 import { aparenciaAtual, destaques, mudarAparencia, padrao, temas, type Aparencia } from '../tema'
-import { formatarBytes } from './Conta'
+import { formatarBytes } from '../uso'
 
 const abas = ['Pagamento', 'Aparência', 'Conta']
 

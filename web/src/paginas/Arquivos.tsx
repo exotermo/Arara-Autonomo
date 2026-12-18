@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, type Arquivo } from '../api'
 import { quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
-import { formatarBytes } from './Conta'
+import { formatarBytes } from '../uso'
 
 export function BarraCota({ usados, cota }: { usados: number; cota: number | null }) {
   if (!cota) return <p className="nota">{formatarBytes(usados)} guardados (sem cota: conta de serviço).</p>

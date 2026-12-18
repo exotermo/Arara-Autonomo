@@ -3,13 +3,11 @@ import { useState } from 'react'
 import { api, NOME_FRENTE, type ContaAdmin, type PedidoAdmin, type Frente, type SessaoInfo, type Uso, type Usuario } from '../api'
 import { BarraCota } from './Arquivos'
 import { quando } from '../componentes/Etapas'
-import { useSondagem } from '../rota'
-
-const GB = 1024 ** 3
-export const formatarBytes = (n: number) => n >= GB ? `${(n / GB).toFixed(n % GB ? 1 : 0)} GB` : `${Math.round(n / 1024 ** 2)} MB`
+import { mesAtual, BRL, USD, ROTULO_TIPO, formatarBytes } from '../uso'
+import { parametros, useSondagem } from '../rota'
 
 export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => void }) {
-  const [aba, setAba] = useState<'conta' | 'uso' | 'contas' | 'pedidos'>('conta')
+  const [aba, setAba] = useState<'conta' | 'uso' | 'contas' | 'pedidos'>(parametros(location.hash).get('aba') === 'uso' ? 'uso' : 'conta')
   const [rodada, setRodada] = useState(0)
   const { dados: sessoes } = useSondagem(api.sessoes, 15000, [rodada])
   return (
@@ -61,13 +59,11 @@ export function Conta({ usuario, aoSair }: { usuario: Usuario; aoSair: () => voi
   )
 }
 
-const mesAtual = () => new Date().toISOString().slice(0, 7)
-const USD = (n: number) => `US$ ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 4 : 2 })}`
-const BRL = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const ROTULO_TIPO: Record<string, string> = { CLAUDE: 'Claude (cenas e roteiros)', GPU: 'Render (GPU)', API_CHAMADA: 'Chamadas de API' }
-
 function UsoECustos() {
-  const [mes, setMes] = useState(mesAtual())
+  const [mes, setMes] = useState(() => {
+    const filtro = parametros(location.hash).get('mes')
+    return filtro && /^\d{4}-(0[1-9]|1[0-2])$/.test(filtro) && filtro <= mesAtual() ? filtro : mesAtual()
+  })
   const { dados, erro } = useSondagem<Uso>(() => api.uso(mes), 60000, [mes])
   const maxDia = Math.max(0.0001, ...(dados?.porDia ?? []).map((d) => Number(d.custoUsd)))
   const gpuSeg = dados?.porTipo.find((t) => t.kind === 'GPU')?.quantidade ?? 0

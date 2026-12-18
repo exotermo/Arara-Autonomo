@@ -1,11 +1,24 @@
-import { api } from '../api'
+import { useState } from 'react'
+import { api, type Usuario, type Uso } from '../api'
 import { posicao, proximaAcao, progressoGeral } from '../etapas'
 import { Barra, quando } from '../componentes/Etapas'
-import { CartaoFrente, Esqueleto, Metrica } from '../componentes/Basicos'
+import { Esqueleto } from '../componentes/Basicos'
 import { Cartao } from '../componentes/Projetos'
 import { useSondagem } from '../rota'
+import { Icone } from '../componentes/Icones'
+import { amostras, creditos } from '../editorPreset'
+import { motores, previas } from '../presets'
+import { BRL, USD, ROTULO_TIPO, custosDiarios, formatarBytes, mesAtual } from '../uso'
+import { Afiliados } from './Afiliados'
+import { BarraCota } from './Arquivos'
+import './inicio.css'
 
-export function Inicio() {
+export function Inicio({ usuario }: { usuario: Usuario }) {
+  const [mes, escolher] = useState(mesAtual)
+  const { dados: uso, erro: falha } = useSondagem(() => api.uso(mes), 60000, [mes])
+  const { dados: catalogo, erro: erroPresets } = useSondagem(api.presets, 60000, [])
+  const estilos = (catalogo?.items ?? []).filter(p => p.sistema && p.ativo !== false && amostras[p.motor] === p.slug)
+  const saldo = catalogo ? catalogo.creditos : usuario.creditosVideo
   const { dados, erro } = useSondagem(api.projetos, 5000, [])
   const todos = dados ?? []
   const esperando = todos.filter((p) => proximaAcao(p) || posicao(p).estado === 'espera')
@@ -14,35 +27,65 @@ export function Inicio() {
   const ultimo = prontos.find((p) => p.hasPreview && p.packageId)
 
   return (
-    <section>
-      <header className="hero">
+    <section className="central">
+      <header className="cab-central">
         <div>
-          <p className="sobretitulo">Arara estúdio 3D</p>
-          <h1>Do roteiro ao vídeo aprovado, sem sair do fluxo.</h1>
-          <p className="lide">Três frentes no mesmo lugar: gerar o vídeo, ligar o link de venda e postar, e descobrir o que está em alta.</p>
-          <div className="hero-acoes">
-            <a className="botao primario" href="#/novo">Novo vídeo</a>
-            <a className="botao" href="#/estudio">Ver projetos</a>
-          </div>
+          <p className="sobretitulo">Arara · Estúdio com IA</p>
+          <h1>Central de criação</h1>
         </div>
-        <div className="metricas">
-          <Metrica valor={dados ? esperando.length : '–'} rotulo="esperam você" tom={esperando.length ? 'alerta' : undefined} />
-          <Metrica valor={dados ? producao.length : '–'} rotulo="em produção" />
-          <Metrica valor={dados ? prontos.length : '–'} rotulo="vídeos prontos" tom="ok" />
+        <div className="acoes-central">
+          {saldo != null && saldo >= 0 && <a href="#/conta" className="saldo-central"><Icone nome="zap" tamanho={17} />{creditos(saldo)}</a>}
+          <a className="botao" href="#/presets/novo?gerar=1">Gerar preset</a>
+          <a className="botao primario" href="#/novo"><Icone nome="mais" tamanho={17} />Novo vídeo</a>
         </div>
       </header>
 
-      <div className="frentes">
-        <CartaoFrente href="#/estudio" frente="roteiro" numero={1} icone="roteiro" status="disponivel"
-          titulo="Vídeo 3D por roteiro"
-          texto="Mande a ideia ou o roteiro, escolha um preset e receba o vídeo, com aprovações e barra de progresso no WhatsApp." />
-        <CartaoFrente href="#/link" frente="link" numero={2} icone="link" status="construcao"
-          titulo="Vídeo 3D com link de venda e postagem"
-          texto="O vídeo sai ligado ao seu link de afiliado e é postado nas redes que você conectar, com sua aprovação." />
-        <CartaoFrente href="#/radar" frente="radar" numero={3} icone="radar" status="breve"
-          titulo="IA que escolhe os itens da semana"
-          texto="Busca produtos em alta no Google Trends e no YouTube, gera links e programa as postagens. Você aprova tudo pelo WhatsApp." />
+      <div className="titulo-central">
+        <h2>Criar em 2D ou 3D</h2>
+        <a className="atalho" href="#/presets">Todos os presets <Icone nome="seta" tamanho={16} /></a>
       </div>
+      {!catalogo && <p className="nota" role="status">{erroPresets ? 'Os estilos estão indisponíveis no momento.' : 'Carregando estilos…'}</p>}
+      <div className="estilos-central">
+        {estilos.map(p => {
+          const insuficiente = saldo != null && saldo >= 0 && saldo < p.custo
+          return <a key={p.id} data-motor={p.motor} href={insuficiente ? `#/presets?ver=${p.slug}` : `#/novo?preset=${p.slug}`}>
+            <img src={previas[p.slug].poster} alt="" onError={e => { e.currentTarget.hidden = true }} />
+            <div><strong>{motores[p.motor]}</strong><small>{creditos(p.custo)}</small></div>
+            <Icone nome="seta" tamanho={17} />
+          </a>
+        })}
+      </div>
+      <nav className="fila-central" aria-label="Resumo de produção">
+        <a href="#/estudio"><Icone nome="roteiro" tamanho={18} />Meus projetos</a>
+        <span><b>{dados ? esperando.length : '—'}</b> aguardando você</span>
+        <span><b>{dados ? producao.length : '—'}</b> em produção</span>
+        <span><b>{dados ? prontos.length : '—'}</b> {prontos.length === 1 ? 'aprovado' : 'aprovados'}</span>
+      </nav>
+
+      <div className="titulo-central">
+        <h2>Visão geral</h2>
+        <input aria-label="Mês de referência" type="month" value={mes} max={mesAtual()} onChange={e => {
+          if (e.target.value && e.target.validity.valid) escolher(e.target.value)
+        }} />
+      </div>
+      {falha && <p role="alert" className="erro">Não foi possível atualizar o consumo. {falha}</p>}
+      {uso?.mes === mes ? <div className="indicadores">
+        <Consumo uso={uso} />
+        <article className="indicador armazenamento">
+          <h3><Icone nome="pasta" /> Armazenamento</h3>
+          <strong className="valor">{formatarBytes(uso.armazenamento.usadosBytes)}</strong>
+          <span>{uso.armazenamento.arquivos} {uso.armazenamento.arquivos === 1 ? 'arquivo guardado agora' : 'arquivos guardados agora'}</span>
+          <BarraCota usados={uso.armazenamento.usadosBytes} cota={uso.armazenamento.cotaBytes} />
+          <a className="atalho" href="#/arquivos">Gerenciar arquivos <Icone nome="seta" tamanho={16} /></a>
+        </article>
+        <Afiliados key={usuario.id + mes} usuario={usuario.id} uso={uso} projetos={todos} />
+      </div> : !falha && <Esqueleto n={3} />}
+
+      <nav className="atalhos-central" aria-label="Ferramentas">
+        <a href="#/radar"><Icone nome="radar" />Radar de produtos</a>
+        <a href="#/link"><Icone nome="link" />Links e postagens</a>
+        <a href="#/integracoes"><Icone nome="conta" />Integrações</a>
+      </nav>
 
       {erro && <p className="erro">Não consegui ler a API: {erro}</p>}
       {!dados && !erro && <Esqueleto n={3} />}
@@ -85,4 +128,28 @@ export function Inicio() {
       )}
     </section>
   )
+}
+
+function Consumo({ uso }: { uso: Uso }) {
+  const dias = custosDiarios(uso)
+  const pico = Math.max(0.0001, ...dias.map(d => d.valor))
+  const segundos = uso.porTipo.find(t => t.kind === 'GPU')?.quantidade ?? 0
+  const horas = (segundos / 3600).toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+  const videos = uso.porVideo.length
+  return <article className="indicador consumo">
+    <h3><Icone nome="zap" /> Consumo estimado</h3>
+    <strong className="valor">{BRL(uso.totalBrl)}</strong>
+    <span>{USD(uso.totalUsd)} · {videos}{videos === 50 && '+'} {videos === 1 ? 'vídeo' : 'vídeos'} · {horas} h de GPU</span>
+    <div className="grafico-central" role="img" aria-label={`Custo diário em reais. ${uso.porDia.length} dias com uso no mês.`}>
+      {dias.map(({ dia, valor }) => <i key={dia} title={`Dia ${dia.slice(-2)} · ${BRL(valor)}`}
+        style={{ height: valor > 0 ? `${Math.max(8, 100 * valor / pico)}%` : '4px' }} data-uso={valor > 0} />)}
+    </div>
+    {uso.porTipo.length > 0 && <details className="tipos-central">
+      <summary>Custo por tipo</summary>
+      {uso.porTipo.map(t => <div key={t.kind} className="linha-valor">
+        <span>{ROTULO_TIPO[t.kind] ?? t.kind}</span><b>{USD(t.custoUsd)}</b>
+      </div>)}
+    </details>}
+    <a className="atalho" href={`#/conta?aba=uso&mes=${uso.mes}`}>Ver custos por vídeo <Icone nome="seta" tamanho={16} /></a>
+  </article>
 }

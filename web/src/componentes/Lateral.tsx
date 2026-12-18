@@ -21,7 +21,7 @@ export function Lateral({ children, pagina }: { children: ReactNode; pagina: str
       }}
       onClick={e => { if ((e.target as Element).closest('a')) abrir(false) }}>
       <div className="nav-topo">
-        <a href="#/" className="marca" aria-label="Arara Estúdio 3D"><img src="/icone.svg" alt="" width="30" height="30" /> <span>Arara</span> <small>estúdio 3D</small></a>
+        <a href="#/" className="marca" aria-label="Arara Estúdio 2D e 3D"><img src="/icone.svg" alt="" width="30" height="30" /> <span>Arara</span> <small>estúdio IA</small></a>
         <button className="nav-toggle nav-desktop" onClick={alternar} aria-expanded={!recolhido}
           aria-controls="nav-principal" aria-label={recolhido ? 'Expandir menu' : 'Recolher menu'} title={recolhido ? 'Expandir menu' : 'Recolher menu'}>
           <Icone nome="menu" />
