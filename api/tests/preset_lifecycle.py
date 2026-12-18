@@ -124,8 +124,34 @@ def cenario():
     assert st == 201 and pela_api['slug'] == 'pelo-n8n', (st, pela_api)
     assert [i['slug'] for i in k(c['chave'], '/presets')[1]['items'] if not i['sistema']] == ['pelo-n8n']
     assert http('/api/v1/presets', csrf=False, headers={'Authorization': 'Bearer ' + c['chave']})[0] == 403, 'chave só na API aberta'
+    # gerador: descrição → spec válido, sem gravar e sem custo
+    desc = 'desenho 2D bem rápido, na cozinha, com voz feminina, legenda no topo em laranja, ele leva susto e fica bravo'
+    st, g, _ = http('/api/v1/presets/gerar', {'descricao': desc}, cookie=ana); assert st == 200, (st, g)
+    sp = g['spec']
+    assert (sp['motor'], sp['cenario'], sp['narracao']['voz'], sp['legendas']['posicao'], sp['legendas']['cor_destaque']) == \
+        ('2d_papel', 'cozinha', 'pf_dora', 'topo', '#f28c28'), sp
+    assert sp['gags']['reacoes'] == ['susto', 'raiva'] and sp['camera']['corte_s'] == 1.0 and g['custo'] == 1 and len(g['notas']) >= 5, g
+    assert http('/api/v1/presets/validar', sp, cookie=ana)[1]['ok'], 'o gerado é válido'
+    assert http('/api/v1/presets/gerar', {'descricao': ''}, cookie=ana)[0] == 400
+    assert http('/api/v1/presets/gerar', {'descricao': 'x' * 501}, cookie=ana)[0] == 400
+    assert http('/api/v1/presets/gerar', {'descricao': 'cena sob medida com chuva'}, cookie=ana)[1]['custo'] == 2
+    assert k(c['chave'], '/presets/gerar', {'descricao': 'calmo, no quarto'})[1]['spec']['camera']['corte_s'] == 2.8
+    assert k(ro['chave'], '/presets/gerar', {'descricao': 'calmo'})[0] == 403
+
+    # cena sob medida em qualquer preset: +1 crédito e o spec congelado com claude = sempre
+    dani = R.sessao('dani@exemplo.com', 'USER'); sql("update app_user set frentes='{}' where email='dani@exemplo.com'")
+    cred_dani = plano('dani@exemplo.com', 3)
+    st, pd, _ = http('/api/v1/dashboard/projects', {**BRIEF, 'preset': 'papel_2d', 'sobMedida': True}, cookie=dani)
+    assert st == 201 and cred_dani() == 1, (st, pd, cred_dani())
+    congelado = json.loads(sql(f"select brief->'preset_spec' from content_project where id='{pd['id']}'"))
+    assert congelado['claude'] == 'sempre' and congelado['motor'] == '2d_papel', congelado
+    assert http('/api/v1/dashboard/projects', {**BRIEF, 'preset': 'padrao', 'sobMedida': True}, cookie=dani)[0] == 403 and cred_dani() == 1
+    st, nunca, _ = http('/api/v1/presets', {'titulo': 'Sem Claude', 'claude': 'nunca'}, cookie=dani); assert st == 201
+    assert http('/api/v1/dashboard/projects', {**BRIEF, 'preset': nunca['slug'], 'sobMedida': True}, cookie=dani)[0] == 400 and cred_dani() == 1
+    assert http('/api/v1/presets', cookie=dani)[1]['custoSobMedida'] == 1
+
     print('OK: presets no banco (schema único, sementes = arquivos, isolamento, sistema só admin, duplicar, versão, limite 20), '
-          'custo em créditos pelo preset, spec congelado no pedido e no pacote, API aberta com escopos')
+          'custo em créditos pelo preset, spec congelado no pedido e no pacote, API aberta com escopos, gerador e sob medida')
 
 
 R.cenario = cenario

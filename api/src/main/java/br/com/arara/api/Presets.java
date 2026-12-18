@@ -68,6 +68,10 @@ class Presets {
         return erros;
     }
 
+    boolean pronto(String motor) { return motores.path(motor).path("pronto").asBoolean(false); }
+
+    JsonNode cenarios(String motor) { return motores.path(motor).path("cenarios"); }
+
     /** Créditos de um vídeo com este preset: o Claude escrevendo a cena sempre custa 2; o resto, 1 (igual a presets.custo). */
     static int custo(JsonNode spec) { return spec != null && "sempre".equals(spec.path("claude").asText()) ? 2 : 1; }
 

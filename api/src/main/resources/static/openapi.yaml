@@ -38,6 +38,7 @@ paths:
                 formato: { type: string, enum: ["9:16"] }
                 duracao: { type: integer, minimum: 20, maximum: 45 }
                 preset: { type: string, pattern: "^[a-z0-9_-]{2,40}$", description: "slug ou id de um preset (GET /presets); o spec é congelado no pedido" }
+                sobMedida: { type: boolean, description: "true: o Claude escreve a cena do zero, em qualquer preset (+1 crédito; 400 se o preset é claude=nunca)" }
       responses: { "201": { description: criado }, "400": { description: dados inválidos }, "403": { description: sem escopo, frente ou crédito } }
   /projects/{id}:
     get:
@@ -88,6 +89,20 @@ paths:
       summary: Confere um preset sem gravar (escopo presets:read)
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Preset" } } } }
       responses: { "200": { description: "ok, erros e custo" } }
+  /presets/gerar:
+    post:
+      summary: "Gera um preset a partir de uma descrição em texto (regras locais, sem IA e sem custo; não grava). Escopo presets:write"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [descricao]
+              properties:
+                descricao: { type: string, maxLength: 500, example: "desenho 2D bem rápido, na cozinha, voz feminina, legenda no topo em laranja" }
+                motor: { type: string, enum: [3d_cartoon, 2d_papel, 3d_explicativo, lowpoly_quiz] }
+      responses: { "200": { description: "spec (válido), notas do que foi entendido e custo" }, "400": { description: descrição vazia ou longa demais } }
   /presets/{id}:
     parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
     get:

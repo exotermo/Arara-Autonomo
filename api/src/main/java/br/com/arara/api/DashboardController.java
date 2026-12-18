@@ -35,7 +35,8 @@ class DashboardController {
         @NotBlank @Pattern(regexp="9:16") String formato,
         @Min(20) @Max(45) int duracao,
         @NotBlank @Pattern(regexp="[a-z0-9_-]{2,40}") String preset,   // slug ou id (uuid) do preset
-        @Pattern(regexp="AFILIADO|CLIENTE") String origin) {}
+        @Pattern(regexp="AFILIADO|CLIENTE") String origin,
+        Boolean sobMedida) {}                                          // true: o Claude escreve a cena (+1 crédito), em qualquer preset
 
     /** Tema que vai à pesquisa: produto + ideia, até 500 caracteres. */
     static String topic(Brief b) {
@@ -55,6 +56,11 @@ class DashboardController {
         acesso.exigirFrente(who,"VIDEO3D");
         // O preset (do sistema ou do cliente) é congelado no pedido: editar depois não muda este vídeo.
         var escolhido=presets.resolver(who,b.preset());
+        if(Boolean.TRUE.equals(b.sobMedida())) {
+            if("nunca".equals(escolhido.spec().path("claude").asText()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"O preset "+escolhido.slug()+" não permite cena sob medida");
+            escolhido.spec().put("claude","sempre");      // congelado assim: o gateway chama o Claude desde o início
+        }
         acesso.consumirCreditos(who,Presets.custo(escolhido.spec()));
         // Vídeo com link de afiliado é a Frente 2; sem ela, o vídeo é de cliente (só 3D).
         String origin=b.origin()==null ? (acesso.temFrente(who,"LINK") ? "AFILIADO" : "CLIENTE") : b.origin();

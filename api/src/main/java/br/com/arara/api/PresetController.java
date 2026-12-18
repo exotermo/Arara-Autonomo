@@ -8,6 +8,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.io.IOException;
 import java.util.*;
 
@@ -24,8 +28,10 @@ class PresetController {
     private final ObjectMapper json;
     private final Presets presets;
     private final Acesso acesso;
+    private final GeradorPreset gerador;
 
-    PresetController(JdbcTemplate db, ObjectMapper json, Presets presets, Acesso acesso) {
+    PresetController(JdbcTemplate db, ObjectMapper json, Presets presets, Acesso acesso, GeradorPreset gerador) {
+        this.gerador = gerador;
         this.db = db; this.json = json; this.presets = presets; this.acesso = acesso;
     }
 
@@ -80,13 +86,24 @@ class PresetController {
         escopo(who, "presets:read");
         var itens = db.queryForList("SELECT " + COLUNAS + " FROM animation_preset WHERE ativo AND (dono_id IS NULL OR dono_id=?) "
             + "ORDER BY dono_id NULLS FIRST, titulo", who.isService() ? null : who.userId()).stream().map(this::item).toList();
-        return Map.of("items", itens, "limite", Presets.MAX_POR_CLIENTE, "creditos", Objects.requireNonNullElse(acesso.creditosVideo(who), -1));
+        return Map.of("items", itens, "limite", Presets.MAX_POR_CLIENTE, "creditos", Objects.requireNonNullElse(acesso.creditosVideo(who), -1),
+            "custoSobMedida", 1);
     }
 
     @GetMapping("/{id}")
     Map<String, Object> ver(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
         escopo(who, "presets:read");
         return item(visivel(who, id));
+    }
+
+    record PedidoGerar(@NotBlank @Size(max = 500) String descricao, @Pattern(regexp = "3d_cartoon|2d_papel|3d_explicativo|lowpoly_quiz") String motor) {}
+
+    /** Gerador: descrição → spec (regras locais, sem IA e sem custo). Não grava; o painel abre o editor com o resultado. */
+    @PostMapping("/gerar")
+    Map<String, Object> gerar(@Valid @RequestBody PedidoGerar p, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        escopo(who, "presets:write");
+        var r = gerador.gerar(p.descricao(), p.motor());
+        return Map.of("spec", r.spec(), "notas", r.notas(), "custo", Presets.custo(r.spec()));
     }
 
     /** Confere sem gravar: o editor do painel chama a cada mudança no JSON avançado. */
