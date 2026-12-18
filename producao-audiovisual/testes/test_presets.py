@@ -37,6 +37,21 @@ class PresetsDoRepositorio(unittest.TestCase):
         self.assertTrue(p["gags"]["tremor"]["ativo"])
 
 
+class Estilo(unittest.TestCase):
+    def test_padrao_e_3d_e_recorte_e_2d(self):
+        self.assertEqual(PR.carregar("padrao")["estilo"], "3d")
+        self.assertEqual(PR.carregar("recorte_2d")["estilo"], "2d")
+
+    def test_estilo_desconhecido_reprova(self):
+        self.assertIn("estilo", " ".join(PR.validar({"nome": "teste", "estilo": "aquarela"})))
+
+    def test_render_le_o_estilo_do_preset_ao_lado_da_cena(self):
+        """render.estilo() roda no Blender; aqui só confere que o campo que ele lê é o mesmo do preset."""
+        fonte = (RAIZ_AV / "blender/estudio/render.py").read_text(encoding="utf-8")
+        self.assertIn('"preset.json"', fonte)
+        self.assertIn('.get("estilo", "3d")', fonte)
+
+
 class PainelEGateway(unittest.TestCase):
     def test_presets_do_painel_existem(self):
         """Os ids do assistente (web/src/presets.ts) marcados como prontos precisam ter arquivo aqui."""

@@ -14,7 +14,8 @@ Formato (todos os campos são opcionais; o que falta vem de PADRAO):
     "abertura": {"plano": "geral"},
     "gags":     {"plano": "personagem", "reacoes": [...], "tremor": {"ativo": bool, "intensidade": m, "velocidade": hz}},
     "produto":  {"baixa_apos_s": 1.4 a 3.5, "ocupacao_close": 0.3 a 0.55},
-    "final":    "olhar_camera" | "comemorar" | "sei_la" | "facepalm"
+    "final":    "olhar_camera" | "comemorar" | "sei_la" | "facepalm",
+    "estilo":   "3d" (EEVEE, luz e sombra) | "2d" (Workbench: cor chapada e contorno; ver blender/estudio/render.py)
 
 Sem bpy: roda em testes comuns e no gateway.
 """
@@ -30,6 +31,7 @@ REACOES = ("susto", "sei_la", "facepalm", "comemorar", "raiva", "desmaiar", "coc
 FINAIS = ("olhar_camera", "comemorar", "sei_la", "facepalm")
 MODOS_CLAUDE = ("so_se_falhar", "sempre", "nunca")
 PLANOS = ("geral", "medio", "close")
+ESTILOS = ("3d", "2d")
 # Nas gags, "personagem" enquadra o protagonista (cabeça ao quadril) onde quer que o cenário o ponha; os outros são os
 # planos do cenário, que só servem se o cenário aponta para o protagonista.
 PLANOS_GAGS = PLANOS + ("personagem",)
@@ -42,6 +44,7 @@ PADRAO = {
              "tremor": {"ativo": True, "intensidade": 0.012, "velocidade": 3.0}},
     "produto": {"baixa_apos_s": 2.0, "ocupacao_close": 0.42},
     "final": "olhar_camera",
+    "estilo": "3d",
 }
 
 
@@ -109,6 +112,8 @@ def validar(spec, figurinos=None, cenarios=None):
             erros.append(f"produto.{chave}: número entre {lo} e {hi}")
     if s["final"] not in FINAIS:
         erros.append(f"final deve ser um de {FINAIS}")
+    if s["estilo"] not in ESTILOS:
+        erros.append(f"estilo deve ser um de {ESTILOS}")
     return erros
 
 

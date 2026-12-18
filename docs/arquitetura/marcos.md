@@ -406,3 +406,20 @@ tinha ação de pedalar: a cena colou o boneco parado no selim.
 - Testes: `editor_lifecycle.py` (custo na mensagem, rejeitar, vencer, aprovar, versão nova na fila de cena, 2 rodadas por
   projeto), vitest (`estadoCorrecao`), `test_animacao.Pedalar`, `test_movimento.py`, `test_gateway` (correção e
   movimento), `test_blender.Pedalar` (pés nos pedais e mãos no guidão em todo quadro montado, anda pelo parque, desce).
+
+## Marco 104 — preset 2D "Recorte" (cor chapada e contorno, ~6× mais rápido)
+
+Motivo: o usuário quer um plano barato para afiliado que ganha pouco (assinatura com créditos, V36). O 3D leva de 17 a 27 min
+de render por vídeo de 28 s na RX 580, e essa é a limitação de vagas por dia. Um estilo 2D que reaproveita a esteira inteira
+cabe no beta de Natal; o 2D com desenho e personagens próprios fica para janeiro.
+
+- **Estilo no preset**: campo `estilo` ("3d" | "2d") em `presets/presets.py`; preset novo `presets/recorte_2d.json`.
+- **Render** (`blender/estudio/render.py`): `configurar()` lê o estilo (`--estilo` ou o `preset.json` ao lado da cena, então
+  vale também para a cena que o Claude reescreve) e, no 2D, usa Workbench com luz chapada, cor do Principled copiada para o
+  material, fundo liso e contorno por casca invertida (`contornar`), com descarte global de faces de trás.
+- **Telemetria** (`telemetria.sem_contorno`): mede sem a casca, senão a verificação de corpo reprovaria por engano
+  ("manga dentro do moletom").
+- **Medido** no episódio do headset (26,6 s, 670 quadros): os quadros saem em 75 s contra ~17 min no 3D. A esteira inteira
+  em 2D (narração, legendas, render com telemetria, montagem e verificação aprovada) leva 4,5 min.
+- Falta: marcar `pronto: true` no painel (`web/src/presets.ts`) depois que o Codex terminar a página de presets, e o vídeo
+  de exemplo em `web/public/presets/`.

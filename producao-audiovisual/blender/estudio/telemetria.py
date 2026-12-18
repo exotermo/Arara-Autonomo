@@ -5,6 +5,7 @@ cada legenda com estas "zonas protegidas" (rosto, produto, ação). Não renderi
 nada — só avalia a cena quadro a quadro — e leva poucos segundos.
 """
 import json
+from contextlib import contextmanager
 
 import bpy
 from bpy_extras.object_utils import world_to_camera_view
@@ -31,7 +32,7 @@ def _caixa(sc, cam, objetos, W, H, dg):
     return [round(x0), round(y0), round(x1), round(y1)]
 
 
-def exportar(caminho, zonas, total, passo=1):
+def _exportar(caminho, zonas, total, passo=1):
     """zonas: {"rosto": [obj, ...], "produto": [...]} -> JSON {quadro: {zona: [x0,y0,x1,y1]}}."""
     sc = bpy.context.scene
     cam = sc.camera
@@ -209,9 +210,34 @@ def pernas(personagens, total, passo=2):
     return out
 
 
+@contextmanager
+def sem_contorno():
+    """Mede a cena sem a casca do contorno 2D (render.contornar): ela engorda as peças alguns milímetros e faria a
+    manga parecer dentro do moletom e o rosto parecer maior. Volta como estava ao sair."""
+    mods = [m for o in bpy.context.scene.objects for m in getattr(o, "modifiers", []) if m.name == "contorno_2d" and m.show_viewport]
+    for m in mods:
+        m.show_viewport = False
+    try:
+        yield
+    finally:
+        for m in mods:
+            m.show_viewport = True
+
+
 def exportar_com_corpo(caminho, zonas, total, personagens, passo=1, passo_corpo=2):
     """exportar() + "interpenetracao" no mesmo JSON (a esteira reprova com INTERPENETRACAO)."""
-    exportar(caminho, zonas, total, passo)
+    with sem_contorno():
+        _exportar_com_corpo(caminho, zonas, total, personagens, passo, passo_corpo)
+
+
+def exportar(caminho, zonas, total, passo=1):
+    """Caixas 2D por quadro (ver _exportar), sempre sem o contorno 2D."""
+    with sem_contorno():
+        _exportar(caminho, zonas, total, passo)
+
+
+def _exportar_com_corpo(caminho, zonas, total, personagens, passo, passo_corpo):
+    _exportar(caminho, zonas, total, passo)
     with open(caminho) as fh:
         dados = json.load(fh)
     dados["interpenetracao"] = interpenetracao(personagens, total, passo_corpo)
