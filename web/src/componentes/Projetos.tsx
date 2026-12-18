@@ -35,7 +35,7 @@ export function Cartao({ p, aoArquivar, arquivado = false }: { p: ResumoProjeto;
 }
 
 /** Quadro da prévia quando existe (o navegador mostra o primeiro frame com #t); senão, um marcador. */
-function Miniatura({ p }: { p: ResumoProjeto }) {
+export function Miniatura({ p }: { p: ResumoProjeto }) {
   if (p.hasPreview && p.packageId) {
     return (
       <div className="miniatura">

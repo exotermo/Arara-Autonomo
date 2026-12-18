@@ -1,0 +1,35 @@
+.postagens { overflow-wrap: anywhere; }
+.postagens .grade { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.postagens .card-postagem { flex-direction: row; gap: 1rem; }
+.card-postagem > div:last-child { display: flex; flex-direction: column; gap: .55rem; min-width: 0; }
+.card-postagem small, .texto-postagem small, .redes-postagem p, .redes-postagem span { color: var(--suave); }
+.card-postagem strong {
+  display: flex; align-items: center; gap: .45rem; color: var(--verde); margin-top: auto; font-size: .9rem;
+}
+.postagens .botao:not(.primario) { color: var(--tinta); }
+.postagens .botao.primario { background: #087554; justify-content: center; }
+.postagens .botao.primario:focus-visible { outline-offset: 3px; }
+.postagens .bloco { margin: 1.4rem 0 0; }
+.postagens .bloco h2 { color: var(--tinta); font-size: 1.08rem; letter-spacing: normal; text-transform: none; margin: 0; }
+.preparar-postagem { display: grid; gap: 1.3rem; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+.postagens :is(.arquivo-postagem, .texto-postagem, .redes-postagem) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.arquivo-postagem video {
+  background: #11101a; width: 100%; max-height: min(56vh, 490px); aspect-ratio: 9/16; border-radius: var(--raio-p);
+}
+.texto-postagem :is(input, textarea) {
+  min-width: 0; width: 100%; padding: .7rem .85rem; font: inherit; font-weight: 400;
+  color: var(--tinta); background: var(--cartao); border: 1.5px solid var(--linha-forte); border-radius: var(--raio-p);
+}
+.texto-postagem input[aria-invalid=true] { border-color: var(--vermelho); }
+.texto-postagem input[aria-invalid=true] + small { color: var(--vermelho); }
+.previa-texto { white-space: pre-wrap; background: var(--fundo); border-radius: var(--raio-p); padding: 1rem; font-size: .92rem; user-select: all; }
+.redes-postagem p { margin: 0; }
+.redes-postagem > div {
+  display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between;
+  border-top: 1px solid var(--linha); padding-top: .8rem;
+}
+.redes-postagem a { justify-self: start; }
+@media (max-width: 830px) {
+  .preparar-postagem { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .arquivo-postagem video { max-height: 36vh; }
+}

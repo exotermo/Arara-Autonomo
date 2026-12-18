@@ -22,7 +22,7 @@ export function Projeto({ id, anterior, lembrar }: { id: string; anterior?: Deta
 
   return (
     <section className="projeto">
-      <a href="#/estudio" className="voltar">← Roteiro → Vídeo 3D</a>
+      <a href="#/estudio" className="voltar">← Vídeos 2D e 3D</a>
       <div className="cabecalho">
         <div>
           <h1>{p.titulo || p.topic}</h1>
@@ -94,7 +94,7 @@ const ZAP: Record<string, string> = {
   FALHOU: 'não chegou ao WhatsApp',
 }
 
-function LinhaAprovacao({ a, projeto, aoMudar }: { a: Aprovacao; projeto: string; aoMudar: () => void }) {
+export function LinhaAprovacao({ a, projeto, aoMudar }: { a: Aprovacao; projeto: string; aoMudar: () => void }) {
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const zap = a.status === 'PENDING' && a.whatsapp ? a.whatsapp : null
@@ -114,7 +114,7 @@ function LinhaAprovacao({ a, projeto, aoMudar }: { a: Aprovacao; projeto: string
   )
 }
 
-function Acoes({ p, aoMudar }: { p: DetalheProjeto; aoMudar: () => void }) {
+export function Acoes({ p, aoMudar }: { p: DetalheProjeto; aoMudar: () => void }) {
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const rodar = (f: () => Promise<unknown>) => async () => {

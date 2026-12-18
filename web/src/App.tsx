@@ -29,7 +29,7 @@ const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) =>
   { href: '#/', rotulo: 'Início', icone: 'inicio', ativa: (r) => r.pagina === 'inicio', grupo: '' },
   { href: '#/estudio', rotulo: 'Vídeos 2D e 3D', icone: 'roteiro', frente: 'roteiro', grupo: 'Frentes', contrato: 'VIDEO3D',
     ativa: (r) => ['estudio', 'novo', 'projeto'].includes(r.pagina) },
-  { href: '#/link', rotulo: 'Vídeo + link + postagem', icone: 'link', frente: 'link', grupo: 'Frentes', contrato: 'LINK', ativa: (r) => r.pagina === 'link' },
+  { href: '#/link', rotulo: 'Links e postagens', icone: 'link', frente: 'link', grupo: 'Frentes', contrato: 'LINK', ativa: (r) => r.pagina === 'link' },
   { href: '#/radar', rotulo: 'Radar de produtos', icone: 'radar', frente: 'radar', grupo: 'Frentes', contrato: 'RADAR', ativa: (r) => r.pagina === 'radar' },
   { href: '#/presets', rotulo: 'Presets', icone: 'presets', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'presets' || r.pagina === 'preset' },
   { href: '#/arquivos', rotulo: 'Arquivos', icone: 'pasta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'arquivos' },
@@ -112,7 +112,7 @@ export function App() {
         {rota.pagina === 'estudio' && <Contratada u={sessao.usuario} f="VIDEO3D"><Estudio /></Contratada>}
         {rota.pagina === 'novo' && <Contratada u={sessao.usuario} f="VIDEO3D"><NovoVideo key={location.hash} aoCriar={recarregar} /></Contratada>}
         {rota.pagina === 'projeto' && <Projeto id={rota.id} anterior={ultimo?.id === rota.id ? ultimo : undefined} lembrar={lembrar} />}
-        {rota.pagina === 'link' && <Contratada u={sessao.usuario} f="LINK"><Link /></Contratada>}
+        {rota.pagina === 'link' && <Contratada u={sessao.usuario} f="LINK"><Link usuario={sessao.usuario.id} /></Contratada>}
         {rota.pagina === 'radar' && <Contratada u={sessao.usuario} f="RADAR"><Radar /></Contratada>}
         {rota.pagina === 'presets' && <Presets />}
         {rota.pagina === 'preset' && <EditorPreset key={rota.id} id={rota.id} />}
