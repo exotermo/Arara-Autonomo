@@ -176,10 +176,15 @@ def corpo():
     # catálogo público
     st, pl, _ = http('/api/v1/public/planos'); assert st == 200 and pl['pagamentoDisponivel'], pl
     p = {x['code']: x for x in pl['items']}
-    assert p['video-3d']['precoCentavos'] == 8000 and p['video-link']['precoCentavos'] == 12000 and p['radar-mensal']['precoCentavos'] == 10000, p
-    assert p['video-link']['frentes'] == 'VIDEO3D,LINK,RADAR' and p['radar-mensal']['unidade'] == 'MES'
+    assert list(p) == ['iniciante', 'criador', 'avulso'], 'planos antigos fora da vitrine e o de teste escondido: %s' % list(p)
+    assert (p['iniciante']['precoCentavos'], p['criador']['precoCentavos'], p['avulso']['precoCentavos']) == (3990, 7990, 2490), p
+    assert (p['iniciante']['creditos'], p['criador']['creditos'], p['avulso']['creditos']) == (10, 25, 1) and p['avulso']['validadeDias'] == 90, p
+    assert p['criador']['frentes'] == 'VIDEO3D,LINK,RADAR' and p['criador']['unidade'] == 'MES' and p['criador']['destaque'] is True and len(p['criador']['inclui']) >= 3, p
+    assert pl['custoPresets'] == {'claude_livre': 2} and pl['custoPresetPadrao'] == 1, pl
+    assert http('/api/v1/public/pedidos', {'email': 'a@b.co', 'plano': 'video-3d', 'aceiteTermos': True, 'telefone': '(11) 91234-5678'})[0] == 404, 'plano antigo não se vende mais'
+    assert http('/api/v1/public/pedidos', {'email': 'a@b.co', 'plano': 'teste-1', 'aceiteTermos': True, 'telefone': '(11) 91234-5678'})[0] == 404, 'plano de teste só com a variável'
     assert pl['vendedor'] == 'Fulano de Tal' and pl['suporteWhatsapp'] == '11988887777' and pl['processador'] == 'Mercado Pago' and pl['whatsappAtivo'] is True, pl
-    pedido = {'email': 'Cliente@Exemplo.com', 'plano': 'video-link', 'aceiteTermos': True, 'telefone': '(11) 91234-5678'}
+    pedido = {'email': 'Cliente@Exemplo.com', 'plano': 'criador', 'aceiteTermos': True, 'telefone': '(11) 91234-5678'}
     assert http('/api/v1/public/pedidos', {**pedido, 'telefone': ''})[0] == 400, 'WhatsApp obrigatório'
     st, e, _ = http('/api/v1/public/pedidos', {**pedido, 'telefone': '(11) 3333-4444'}); assert st == 400 and 'celular' in json.dumps(e, ensure_ascii=False), (st, e)
     # Mercado Pago recusa o e-mail: 422 com mensagem clara, nunca 502 (a Cloudflare trocaria pela página de erro dela)
@@ -194,10 +199,10 @@ def corpo():
     assert ped['vendedor'] == 'Fulano de Tal' and ped['comprovanteWhatsapp'] is True and 'verificacao' not in ped, ped
     assert sql("select telefone from purchase_order where codigo='%s'" % ped['codigo']) == '5511912345678'
     assert http(f"/api/v1/public/recibos/{ped['codigo']}")[0] == 404, 'pedido não pago não tem recibo'
-    assert ped['status'] == 'PENDENTE' and ped['copiaECola'].startswith('00020126pix') and ped['valorCentavos'] == 12000 and len(ped['token']) >= 40, ped
+    assert ped['status'] == 'PENDENTE' and ped['copiaECola'].startswith('00020126pix') and ped['valorCentavos'] == 7990 and len(ped['token']) >= 40, ped
     caminho, enviado = estado['recebidos'][-1]
     oid = sql("select id from purchase_order where lower(email)='cliente@exemplo.com'")
-    assert caminho == '/v1/payments' and enviado['transaction_amount'] == 120.0 and enviado['payer']['email'] == 'cliente@exemplo.com', enviado
+    assert caminho == '/v1/payments' and enviado['transaction_amount'] == 79.9 and enviado['payer']['email'] == 'cliente@exemplo.com', enviado
     assert enviado['external_reference'] == oid and enviado['payment_method_id'] == 'pix'
     assert enviado['notification_url'] == 'https://exemplo.test/api/v1/public/mercadopago/webhook', enviado
     assert sql(f"select token_hash<>'{ped['token']}' from purchase_order where id='{oid}'") == 't', 'o token não fica em claro'
@@ -215,7 +220,7 @@ def corpo():
     # valor divergente ou pedido alheio nunca libera
     estado['pagamentos'][pid].update(status='approved', transaction_amount=1.0); reset()
     assert http(f'/api/v1/public/pedidos/{token}')[1]['status'] == 'PENDENTE', 'valor diferente não libera'
-    estado['pagamentos'][pid].update(transaction_amount=120.0, external_reference=str(uuid.uuid4())); reset()
+    estado['pagamentos'][pid].update(transaction_amount=79.9, external_reference=str(uuid.uuid4())); reset()
     assert http(f'/api/v1/public/pedidos/{token}')[1]['status'] == 'PENDENTE', 'pagamento de outro pedido não libera'
     estado['pagamentos'][pid].update(external_reference=oid)
     # conferência limitada: dentro de 5 s não consulta de novo
@@ -229,7 +234,7 @@ def corpo():
     assert 'copiaECola' not in vp, 'depois de pago não mostra mais o Pix'
     assert vp['operacaoMercadoPago'] == pid and re.fullmatch(r'[0-9A-F]{4}(-[0-9A-F]{4}){3}', vp['verificacao']), vp
     # recibo público: prova o pagamento sem expor e-mail nem telefone; o código de verificação confere
-    st, rc, _ = http(f"/api/v1/public/recibos/{ped['codigo']}"); assert st == 200 and rc['status'] == 'PAGO' and rc['valorCentavos'] == 12000 and rc['operacaoFinal'] == pid[-4:], (st, rc)
+    st, rc, _ = http(f"/api/v1/public/recibos/{ped['codigo']}"); assert st == 200 and rc['status'] == 'PAGO' and rc['valorCentavos'] == 7990 and rc['operacaoFinal'] == pid[-4:], (st, rc)
     assert 'exemplo.com' not in json.dumps(rc) and '5678' not in json.dumps(rc) and 'verificacaoConfere' not in rc, rc
     assert http(f"/api/v1/public/recibos/{ped['codigo']}?v={vp['verificacao'].lower()}")[1]['verificacaoConfere'] is True
     assert http(f"/api/v1/public/recibos/{ped['codigo']}?v=0000-0000-0000-0000")[1]['verificacaoConfere'] is False
@@ -238,13 +243,14 @@ def corpo():
     assert esperar(lambda: any(m['to'] == '5511912345678' for m in pombo['msgs'])), (pombo, sql("select canal,status,erro from email_outbox"))
     zap = next(m for m in pombo['msgs'] if m['to'] == '5511912345678')
     assert zap['channelIdentityId'] == 'canal-zap' and 'subject' not in zap, zap
-    for trecho in (ped['codigo'], vp['verificacao'], f'Operação no Mercado Pago: {pid}', 'R$ 120,00', 'https://exemplo.test/#/recibo/' + ped['codigo'], 'Fulano de Tal', 'Nunca pedimos senha'):
+    for trecho in (ped['codigo'], vp['verificacao'], f'Operação no Mercado Pago: {pid}', 'R$ 79,90', 'https://exemplo.test/#/recibo/' + ped['codigo'], 'Fulano de Tal', 'Nunca pedimos senha'):
         assert trecho in zap['text'], (trecho, zap['text'])
     assert ('WHATSAPP', '5511912345678') in pombo['contatos']
     # cliente que responde no WhatsApp não vira comando do operador e não faz o Pombo repetir a entrega
     assert webhook_pombo('contato-de-cliente') == 202
-    # pago libera o plano (30 dias, 1 crédito de vídeo) e manda o convite por e-mail; o texto sai do banco depois do envio
-    assert sql(f"select creditos_restantes||'/'||array_to_string(frentes,',') from entitlement where order_id='{oid}'") == '1/VIDEO3D,LINK,RADAR'
+    # pago libera o plano (30 dias, 25 créditos de vídeo) e manda o convite por e-mail; o texto sai do banco depois do envio
+    assert sql(f"select creditos_restantes||'/'||array_to_string(frentes,',') from entitlement where order_id='{oid}'") == '25/VIDEO3D,LINK,RADAR'
+    assert sql(f"select (expira_em-now()) between interval '29 days 23 hours' and interval '30 days' from entitlement where order_id='{oid}'") == 't'
     assert esperar(lambda: len(emails) == 1), 'convite não saiu pelo SMTP'
     msg = emails[0]; assert msg['to'] == 'cliente@exemplo.com' and msg['assunto'] == 'Crie sua conta no Arara', msg
     assert vp['verificacao'] in msg['texto'] and ped['codigo'] in msg['texto'] and 'processado pelo Mercado Pago' in msg['texto'], msg['texto']
@@ -256,11 +262,16 @@ def corpo():
     st, c, h = http(f'/api/v1/auth/convite/{codigo}/ativar', {'codigo': A.codigo_totp(c['segredo'])}); assert st == 200, (st, c)
     cliente = A.cookie_de(h)[0]; assert cliente
     assert sql("select frentes from app_user where email='cliente@exemplo.com'") == '{}'
-    eu = http('/api/v1/me', cookie=cliente)[1]; assert sorted(eu['frentes']) == ['LINK', 'RADAR', 'VIDEO3D'] and eu['creditosVideo'] == 1, eu
+    eu = http('/api/v1/me', cookie=cliente)[1]; assert sorted(eu['frentes']) == ['LINK', 'RADAR', 'VIDEO3D'] and eu['creditosVideo'] == 25, eu
     st, pj, _ = http('/api/v1/dashboard/projects', BRIEF, cookie=cliente); assert st == 201 and pj['origin'] == 'AFILIADO', (st, pj)
-    assert http('/api/v1/me', cookie=cliente)[1]['creditosVideo'] == 0
+    assert http('/api/v1/me', cookie=cliente)[1]['creditosVideo'] == 24, 'preset padrão gasta 1 crédito'
+    st, pj2, _ = http('/api/v1/dashboard/projects', {**BRIEF, 'preset': 'claude_livre'}, cookie=cliente); assert st == 201, (st, pj2)
+    assert http('/api/v1/me', cookie=cliente)[1]['creditosVideo'] == 22, 'cena sob medida gasta 2'
+    sql(f"update entitlement set creditos_restantes=1 where order_id='{oid}'")
+    st, e, _ = http('/api/v1/dashboard/projects', {**BRIEF, 'preset': 'claude_livre'}, cookie=cliente); assert st == 403 and '2 créditos' in json.dumps(e, ensure_ascii=False), (st, e)
+    assert http('/api/v1/dashboard/projects', BRIEF, cookie=cliente)[0] == 201, 'o último crédito ainda serve para um preset normal'
     st, e, _ = http('/api/v1/dashboard/projects', BRIEF, cookie=cliente); assert st == 403, (st, e)
-    assert sql("select count(*) from content_project where owner_id=(select id from app_user where email='cliente@exemplo.com')") == '1', 'sem crédito não cria projeto'
+    assert sql("select count(*) from content_project where owner_id=(select id from app_user where email='cliente@exemplo.com')") == '3', 'sem crédito não cria projeto'
     assert http('/api/v1/dashboard/radar/products', cookie=cliente)[0] == 200, 'o plano de vídeo + produto inclui a busca'
     sql(f"update entitlement set expira_em=now()-interval '1 minute' where order_id='{oid}'")
     assert http('/api/v1/me', cookie=cliente)[1]['frentes'] == [] and http('/api/v1/dashboard/radar/products', cookie=cliente)[0] == 403, 'plano vencido fecha o acesso'
@@ -281,7 +292,7 @@ def corpo():
     assert http(f'/api/v1/dashboard/admin/orders/{oid}/refund', {}, cookie=comum)[0] == 403
     assert http(f'/api/v1/dashboard/admin/orders/{oid}/refund', {}, cookie=admin, csrf=False)[0] == 403
     assert http('/api/v1/dashboard/admin/orders', cookie=comum)[0] == 403
-    st, lista, _ = http('/api/v1/dashboard/admin/orders', cookie=admin); assert st == 200 and lista['items'][0]['status'] == 'PAGO' and lista['items'][0]['plano'] == 'Vídeo 3D + produto + postagem', lista
+    st, lista, _ = http('/api/v1/dashboard/admin/orders', cookie=admin); assert st == 200 and lista['items'][0]['status'] == 'PAGO' and lista['items'][0]['plano'] == 'Criador', lista
     st, rf, _ = http(f'/api/v1/dashboard/admin/orders/{oid}/refund', {}, cookie=admin); assert st == 200 and rf['status'] == 'REEMBOLSADO', (st, rf)
     assert estado['recebidos'][-1][0] == f'/v1/payments/{pid}/refunds'
     assert http('/api/v1/me', cookie=cliente)[1]['frentes'] == [] and sql(f"select creditos_restantes from entitlement where order_id='{oid}'") == '0', 'reembolso fecha o acesso na hora'

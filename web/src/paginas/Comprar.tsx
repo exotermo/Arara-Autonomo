@@ -45,8 +45,8 @@ export function Vendedor({ c }: { c: Partial<Confianca> | null }) {
   return (
     <div className="ck-vendedor">
       <p className="ck-vendedor-quem">
-        {c.vendedor ? <>Vendido por <strong>{c.vendedor}</strong> (Arara)</> : <>Vendido pela <strong>Arara</strong></>}
-        <span>Pagamento processado pelo <strong>{c.processador ?? 'Mercado Pago'}</strong></span>
+        <span className="ck-quem">{c.vendedor ? <>Vendido por <strong>{c.vendedor}</strong> (Arara)</> : <>Vendido pela <strong>Arara</strong></>}</span>
+        <span className="ck-proc">Pagamento processado pelo <strong>{c.processador ?? 'Mercado Pago'}</strong></span>
       </p>
       {(c.suporteEmail || c.suporteWhatsapp) && (
         <p className="ck-vendedor-suporte">
@@ -114,7 +114,7 @@ export function Comprar() {
 
   useEffect(() => {
     api.planosPublicos().then((r) => {
-      setPlanos(r.items); setDisponivel(r.pagamentoDisponivel); setVagas({ restantes: r.vagasRestantes, dia: r.vagasDia }); setPlano((p) => p || r.items[0]?.code || '')
+      setPlanos(r.items); setDisponivel(r.pagamentoDisponivel); setVagas({ restantes: r.vagasRestantes, dia: r.vagasDia }); setPlano((p) => p || (r.items.find((x) => x.destaque) ?? r.items[0])?.code || '')
       setConfianca({ vendedor: r.vendedor, suporteEmail: r.suporteEmail, suporteWhatsapp: r.suporteWhatsapp, processador: r.processador, emailAtivo: r.emailAtivo, whatsappAtivo: r.whatsappAtivo })
     }).catch((e: Error) => setErro(e.message))
     const guardado = sessionStorage.getItem(CHAVE)
@@ -152,20 +152,28 @@ export function Comprar() {
       {!pedido && (
         <form onSubmit={gerar} className="ck-cartao">
           <Passos atual={1} />
-          <h1>Escolha o plano</h1>
+          <h1>Escolha o seu plano</h1>
           <p className="nota">Quer ver o resultado antes de pagar? <a href="#/demo">Veja exemplos</a> ou <a href="#/previa">peça uma prévia grátis do seu produto</a>.</p>
           {vagas && <p className={vagas.restantes === 0 ? 'erro' : 'ck-vagas'} role="status">{vagas.restantes === 0 ? 'As vagas de hoje acabaram. Você pode entrar na lista de espera e voltar amanhã.' : `Vagas hoje: ${vagas.restantes} de ${vagas.dia}`}</p>}
           {!planos && !erro && <Esqueleto n={1} />}
-          <div className="planos" role="radiogroup" aria-label="Planos">
-            {(planos ?? []).map((p) => (
-              <label key={p.code} className={`plano ${plano === p.code ? 'ativo' : ''}`}>
-                <input type="radio" name="plano" value={p.code} checked={plano === p.code} onChange={() => setPlano(p.code)} />
-                <strong>{p.nome}</strong>
-                <span className="preco">{BRL(p.precoCentavos)}<small>{p.unidade === 'MES' ? ' por mês' : ' por vídeo'}</small></span>
-                <span className="nota">{p.descricao}</span>
-              </label>
-            ))}
+          <div className="ck-planos" role="radiogroup" aria-label="Planos">
+            {(planos ?? []).map((p) => {
+              const porVideo = p.creditos && p.creditos > 1 ? p.precoCentavos / p.creditos : null
+              return (
+                <label key={p.code} className={`ck-plano ${plano === p.code ? 'ativo' : ''} ${p.destaque ? 'destaque' : ''}`}>
+                  <input type="radio" name="plano" value={p.code} checked={plano === p.code} onChange={() => setPlano(p.code)} />
+                  {p.destaque && <span className="ck-plano-selo">Mais escolhido</span>}
+                  <strong className="ck-plano-nome">{p.nome}</strong>
+                  <span className="ck-plano-preco">{BRL(p.precoCentavos)}<small>{p.unidade === 'MES' ? '/mês' : ' por vídeo'}</small></span>
+                  {porVideo && <span className="ck-plano-unit">{p.creditos} vídeos · ≈ {BRL(Math.round(porVideo))} por vídeo</span>}
+                  {p.inclui && p.inclui.length > 0
+                    ? <ul className="ck-plano-inclui">{p.inclui.map((i) => <li key={i}>{i}</li>)}</ul>
+                    : <span className="nota">{p.descricao}</span>}
+                </label>
+              )
+            })}
           </div>
+          <p className="ck-regras">Cada vídeo gasta <strong>1 crédito</strong>. A <strong>cena sob medida</strong> (o Claude cria do zero) gasta <strong>2</strong>. A <strong>1ª correção</strong> de cada vídeo é grátis; as seguintes gastam 1 crédito. Planos mensais: renovação por Pix, sem cobrança automática. Créditos não usados não passam para o mês seguinte.</p>
           <div className="ck-campos">
             <label>Seu e-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="email" placeholder="voce@email.com" /></label>
             <label>Seu WhatsApp<input type="tel" required inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascararCelular(e.target.value))} autoComplete="tel-national" placeholder="(11) 91234-5678" aria-invalid={telefone.length > 0 && !telOk} /></label>

@@ -176,7 +176,7 @@ class Pagamentos {
         db.update("UPDATE email_outbox SET status='FALHOU',link=NULL,corpo='[cancelado]' WHERE order_id=? AND status='PENDENTE'", pedido);
     }
 
-    /** Pedido pago: libera o plano por 30 dias e avisa por e-mail (convite se ainda não há conta com esse e-mail). Só roda uma vez por pedido. */
+    /** Pedido pago: libera o plano (créditos e validade do plano) e avisa por e-mail (convite se ainda não há conta com esse e-mail). Só roda uma vez por pedido. */
     @Transactional
     void aoPagar(UUID pedido) {
         var o = db.queryForMap("""
@@ -184,7 +184,7 @@ class Pagamentos {
         String email = (String) o.get("email");
         db.update("""
             INSERT INTO entitlement(id,order_id,email,plan_code,frentes,creditos_restantes,expira_em)
-            SELECT ?,o.id,o.email,p.code,p.frentes,CASE WHEN p.unidade='VIDEO' THEN 1 ELSE 0 END,now()+interval '30 days'
+            SELECT ?,o.id,o.email,p.code,p.frentes,p.creditos,now()+make_interval(days => p.validade_dias)
             FROM purchase_order o JOIN plan p ON p.code=o.plan_code WHERE o.id=? ON CONFLICT (order_id) DO NOTHING""", UUID.randomUUID(), pedido);
         boolean temConta = Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app_user WHERE lower(email)=? AND disabled_at IS NULL)", Boolean.class, email));
         String recibo = comprovar(pedido);
@@ -231,6 +231,13 @@ class Pagamentos {
             + "\nNunca pedimos senha, código nem pagamento pelo WhatsApp.";
     }
 
+    /** " (10 vídeos, vale por 30 dias)": o que o plano dá, lido do próprio plano. */
+    private String validade(UUID pedido) {
+        var p = db.queryForMap("SELECT p.creditos,p.validade_dias FROM purchase_order o JOIN plan p ON p.code=o.plan_code WHERE o.id=?", pedido);
+        int c = ((Number) p.get("creditos")).intValue();
+        return " (" + (c > 0 ? c + (c == 1 ? " vídeo, " : " vídeos, ") : "") + "vale por " + p.get("validade_dias") + " dias)";
+    }
+
     /** Enfileira o e-mail de acesso. Conta nova: convite de uso único (7 dias); conta existente: aviso de que o plano já está lá. */
     @Transactional
     String enviarAcesso(UUID pedido, String email, String plano, boolean temConta) { return enviarAcesso(pedido, email, plano, temConta, null); }
@@ -241,7 +248,7 @@ class Pagamentos {
         if (temConta) {
             String painel = urlPublica.isEmpty() ? "o painel do Arara" : urlPublica;
             db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo) VALUES(?,?,?,?)", pedido, email, "Seu plano do Arara está ativo",
-                "Pagamento confirmado. O plano \"" + plano + "\" já está na sua conta (vale por 30 dias). Entre em " + painel + "." + rodape);
+                "Pagamento confirmado. O plano \"" + plano + "\" já está na sua conta" + validade(pedido) + ". Entre em " + painel + "." + rodape);
             return null;
         }
         String codigo = Sessoes.novoToken();

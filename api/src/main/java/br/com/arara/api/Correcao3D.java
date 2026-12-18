@@ -74,8 +74,10 @@ final class Correcao3D {
     }
 
     private static void devolver(JdbcTemplate db, UUID correcao) {
-        var c = db.queryForMap("SELECT package_id, rodada, project_id FROM edit_correcao WHERE id=?", correcao);
-        db.update("UPDATE edit_correcao SET estado='REJEITADA', decidida_em=now() WHERE id=? AND estado='AGUARDANDO_APROVACAO'", correcao);
+        var c = db.queryForMap("SELECT package_id, rodada, project_id, creditos_debitados, entitlement_id FROM edit_correcao WHERE id=?", correcao);
+        if (db.update("UPDATE edit_correcao SET estado='REJEITADA', decidida_em=now() WHERE id=? AND estado='AGUARDANDO_APROVACAO'", correcao) == 1
+            && c.get("entitlement_id") != null)   // a rodada paga não aconteceu: o crédito volta
+            db.update("UPDATE entitlement SET creditos_restantes=creditos_restantes+? WHERE id=? AND expira_em>now()", c.get("creditos_debitados"), c.get("entitlement_id"));
         db.update("UPDATE edit_marker SET estado='ABERTO', rodada=NULL WHERE package_id=? AND rodada=? AND estado='ENVIADO'", c.get("package_id"), c.get("rodada"));
     }
 

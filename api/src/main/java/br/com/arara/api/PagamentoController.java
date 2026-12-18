@@ -31,10 +31,14 @@ class PagamentoController {
     private final EmailWorker mensagens;
     private final String suporteEmail, suporteWhatsapp;
     PagamentoController(JdbcTemplate db, MercadoPago mp, Pagamentos pagamentos, Autenticacao auth, EmailWorker mensagens,
-                        @Value("${ARARA_SUPORTE_EMAIL:}") String suporteEmail, @Value("${ARARA_SUPORTE_WHATSAPP:}") String suporteWhatsapp) {
+                        @Value("${ARARA_SUPORTE_EMAIL:}") String suporteEmail, @Value("${ARARA_SUPORTE_WHATSAPP:}") String suporteWhatsapp,
+                        @Value("${ARARA_PLANO_TESTE:false}") boolean planoTeste) {
         this.db = db; this.mp = mp; this.pagamentos = pagamentos; this.auth = auth; this.mensagens = mensagens;
         this.suporteEmail = suporteEmail.strip(); this.suporteWhatsapp = suporteWhatsapp.replaceAll("[^0-9]", "");
+        this.planoTeste = planoTeste;
     }
+    /** ARARA_PLANO_TESTE=1 mostra o plano interno de R$ 1 (compra real de ponta a ponta com reembolso). */
+    private final boolean planoTeste;
 
     /** Quem vende e como falar com alguém: aparece no checkout e no recibo para o comprador saber com quem está tratando. */
     private Map<String, Object> confianca() {
@@ -48,11 +52,16 @@ class PagamentoController {
         return c;
     }
 
-    @GetMapping("/planos")
+    @GetMapping("/planos") @SuppressWarnings("unchecked")
     Map<String, Object> planos() {
         var r = new LinkedHashMap<String, Object>(Map.of("pagamentoDisponivel", mp.configurado(), "vagasRestantes", pagamentos.vagasRestantes(), "vagasDia", pagamentos.vagasDia(), "items", db.queryForList("""
-            SELECT code,nome,descricao,preco_centavos AS "precoCentavos",unidade,
-                   array_to_string(frentes,',') AS frentes FROM plan WHERE ativo ORDER BY ordem""")));
+            SELECT code,nome,descricao,preco_centavos AS "precoCentavos",unidade,creditos,validade_dias AS "validadeDias",destaque,array_to_string(inclui,chr(10)) AS inclui,
+                   array_to_string(frentes,',') AS frentes FROM plan WHERE ativo AND (publico OR ?) ORDER BY ordem""", planoTeste)));
+        for (var it : (java.util.List<Map<String, Object>>) r.get("items")) {
+            String inc = (String) it.get("inclui");
+            it.put("inclui", inc == null || inc.isEmpty() ? java.util.List.of() : java.util.List.of(inc.split("\n")));
+        }
+        r.put("custoPresets", Acesso.CUSTO_PRESET); r.put("custoPresetPadrao", 1);
         r.putAll(confianca());
         return r;
     }
@@ -91,7 +100,7 @@ class PagamentoController {
     Map<String, Object> pedir(@Valid @RequestBody PedidoIn in, HttpServletRequest req) {
         if (!auth.csrfOk(req)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if (!mp.configurado()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Pagamento ainda não disponível");
-        var plano = db.queryForList("SELECT code,nome,preco_centavos FROM plan WHERE code=? AND ativo", in.plano());
+        var plano = db.queryForList("SELECT code,nome,preco_centavos FROM plan WHERE code=? AND ativo AND (publico OR ?)", in.plano(), planoTeste);
         if (plano.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Plano não encontrado");
         String email = Autenticacao.normalizarEmail(in.email());
         String telefone = Pagamentos.celular(in.telefone());

@@ -167,11 +167,15 @@ class EditorController {
         var pedidos = new ArrayList<Map<String, Object>>();
         for (var a : abertos) pedidos.add(Map.of("tMs", ((Number) a.get("t_ms")).intValue(), "texto", a.get("texto")));
         var custo = Correcao3D.estimar(db, pid, tetoVideo);
+        // A 1ª rodada é incluída no vídeo; da 2ª em diante gasta 1 crédito (volta se a correção for recusada ou vencer).
+        int creditos = rodada >= 2 ? 1 : 0;
+        UUID plano = creditos > 0 ? acesso.consumirCreditos(who, creditos) : null;
+        custo.put("creditos", creditos);
         UUID cid = UUID.randomUUID(), approval = UUID.randomUUID();
         db.update("INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) VALUES(?,?,?,'PENDING',now()+interval '24 hours','CORRECAO_3D')",
             approval, id, proj.get("version"));
-        db.update("INSERT INTO edit_correcao(id,package_id,project_id,rodada,pedidos,created_by,approval_id,estado,custo_estimado) VALUES(?,?,?,?,?::jsonb,?,?,'AGUARDANDO_APROVACAO',?::jsonb)",
-            cid, pid, id, rodada, json.writeValueAsString(pedidos), who.userId(), approval, json.writeValueAsString(custo));
+        db.update("INSERT INTO edit_correcao(id,package_id,project_id,rodada,pedidos,created_by,approval_id,estado,custo_estimado,creditos_debitados,entitlement_id) VALUES(?,?,?,?,?::jsonb,?,?,'AGUARDANDO_APROVACAO',?::jsonb,?,?)",
+            cid, pid, id, rodada, json.writeValueAsString(pedidos), who.userId(), approval, json.writeValueAsString(custo), plano == null ? 0 : creditos, plano);
         db.update("UPDATE edit_marker SET estado='ENVIADO', rodada=? WHERE package_id=? AND camada=3 AND estado='ABERTO'", rodada, pid);
         db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_APPROVAL',?,jsonb_build_object('approval_id',?::text,'project_id',?::text))",
             UUID.randomUUID(), "approval:" + approval, approval, id);

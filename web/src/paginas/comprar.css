@@ -19,6 +19,23 @@
 .ck-passos li.feito { border-color: var(--verde); }
 .ck-passos li.feito span { background: var(--verde); color: #fff; }
 
+.ck-planos { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8rem; align-items: stretch; }
+.ck-plano { position: relative; display: flex; flex-direction: column; gap: .35rem; padding: 1.1rem 1rem 1rem; border: 1.5px solid var(--linha); border-radius: 16px; cursor: pointer; background: var(--cartao); transition: border-color .15s, box-shadow .15s, transform .15s; }
+.ck-plano:hover { transform: translateY(-2px); }
+.ck-plano input { position: absolute; opacity: 0; pointer-events: none; }
+.ck-plano.ativo { border-color: var(--marca); box-shadow: 0 0 0 3px color-mix(in srgb, var(--marca) 25%, transparent); }
+.ck-plano:has(input:focus-visible) { outline: 3px solid var(--marca); outline-offset: 2px; }
+.ck-plano.destaque { border-color: color-mix(in srgb, var(--marca) 55%, var(--linha)); }
+.ck-plano-selo { position: absolute; top: -.7rem; left: 50%; transform: translateX(-50%); background: var(--marca); color: #fff; font-size: .72rem; font-weight: 800; padding: .2rem .7rem; border-radius: 99px; white-space: nowrap; }
+.ck-plano-nome { font-size: 1.05rem; }
+.ck-plano-preco { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+.ck-plano-preco small { font-size: .85rem; font-weight: 600; color: var(--suave); }
+.ck-plano-unit { font-size: .85rem; font-weight: 700; color: var(--verde); }
+.ck-plano-inclui { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .3rem; font-size: .85rem; }
+.ck-plano-inclui li { position: relative; padding-left: 1.2rem; line-height: 1.4; }
+.ck-plano-inclui li::before { content: '✓'; position: absolute; left: 0; color: var(--verde); font-weight: 800; }
+.ck-regras { margin: 0; font-size: .86rem; color: var(--suave); line-height: 1.55; padding: .7rem .9rem; border-radius: 10px; background: var(--f-suave); }
+.ck-regras strong { color: var(--tinta); }
 .ck-campos { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
 .ck-campos label { display: grid; gap: .3rem; font-weight: 600; font-size: .88rem; }
 .ck-campos input[aria-invalid="true"] { border-color: var(--vermelho); }
@@ -58,7 +75,7 @@
 .ck-vendedor { display: grid; gap: .7rem; padding: 1rem 1.1rem; border-radius: 14px; border: 1px solid var(--linha); background: var(--cartao); }
 .ck-vendedor p { margin: 0; }
 .ck-vendedor-quem { display: grid; gap: .15rem; font-size: 1rem; color: var(--tinta); }
-.ck-vendedor-quem span { font-size: .9rem; color: var(--suave); }
+.ck-vendedor-quem .ck-proc { font-size: .9rem; color: var(--suave); }
 .ck-vendedor strong { color: var(--tinta); }
 .ck-vendedor-suporte { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .9rem; color: var(--suave); }
 .ck-vendedor-suporte > span { flex-basis: 100%; }
@@ -90,6 +107,7 @@
 .ck-conferir p { flex-basis: 100%; margin: 0; }
 .ck-bom { color: var(--verde); background: var(--verde-claro); padding: .6rem .8rem; border-radius: 8px; font-size: .9rem; font-weight: 700; }
 
+@media (max-width: 760px) { .ck-planos { grid-template-columns: 1fr; gap: 1.1rem; } }
 @media (max-width: 560px) {
   .ck-campos { grid-template-columns: 1fr; }
   .ck-pix { grid-template-columns: 1fr; justify-items: center; text-align: center; }

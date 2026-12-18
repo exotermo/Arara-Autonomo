@@ -123,7 +123,10 @@ export interface RadarProduto {
 }
 export interface RadarColeta { fonte: string; status: 'RODANDO' | 'OK' | 'PARCIAL' | 'BLOQUEADO' | 'ERRO'; itens: number; erro: string | null; iniciadoEm: string; terminouEm: string | null; nicho: string | null }
 
-export interface PlanoPublico { code: string; nome: string; descricao: string; precoCentavos: number; unidade: 'VIDEO' | 'MES'; frentes: string }
+export interface PlanoPublico {
+  code: string; nome: string; descricao: string; precoCentavos: number; unidade: 'VIDEO' | 'MES'; frentes: string
+  creditos?: number; validadeDias?: number; destaque?: boolean; inclui?: string[]
+}
 /** Quem vende e como falar com alguém: aparece no checkout e no recibo. */
 export interface Confianca { vendedor: string | null; suporteEmail: string | null; suporteWhatsapp: string | null; processador: string; emailAtivo?: boolean; whatsappAtivo?: boolean }
 export interface PedidoPublico extends Partial<Confianca> {
@@ -170,7 +173,7 @@ export const api = {
   pedidosAdmin: () => pedir<{ vagasDia: number; vagasOcupadas: number; emailAtivo: boolean; items: PedidoAdmin[]; previas: PreviaAdmin[] }>('/api/v1/dashboard/admin/orders'),
   reembolsar: (id: string) => pedir<{ id: string; status: string }>(`/api/v1/dashboard/admin/orders/${id}/refund`, {}),
   novoConvitePedido: (id: string) => pedir<{ contaExistente: boolean; link?: string }>(`/api/v1/dashboard/admin/orders/${id}/invite`, {}),
-  planosPublicos: () => pedir<{ pagamentoDisponivel: boolean; vagasRestantes: number; vagasDia: number; items: PlanoPublico[] } & Confianca>('/api/v1/public/planos'),
+  planosPublicos: () => pedir<{ pagamentoDisponivel: boolean; vagasRestantes: number; vagasDia: number; items: PlanoPublico[]; custoPresets?: Record<string, number>; custoPresetPadrao?: number } & Confianca>('/api/v1/public/planos'),
   criarPedido: (email: string, plano: string, aceiteTermos: boolean, telefone: string, aceiteWhatsapp: boolean) =>
     pedir<PedidoPublico>('/api/v1/public/pedidos', { email, plano, aceiteTermos, telefone, aceiteWhatsapp }),
   reciboPublico: (codigo: string, verificacao?: string) =>

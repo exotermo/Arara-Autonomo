@@ -67,18 +67,41 @@ class Acesso {
             WHERE u.id=? AND e.expira_em>now() AND 'VIDEO3D'=ANY(e.frentes)""", Integer.class, p.userId());
     }
 
+    /** Créditos que cada preset gasta: a cena sob medida chama o Claude sempre e custa mais. Os demais rodam sem o Claude. */
+    static final java.util.Map<String, Integer> CUSTO_PRESET = java.util.Map.of("claude_livre", 2);
+    static int custoPreset(String preset) { return CUSTO_PRESET.getOrDefault(preset == null ? "padrao" : preset, 1); }
+
+    /** Criar um vídeo gasta os créditos do preset. Chamar dentro da transação que cria o projeto: se a criação falhar, o crédito volta. */
+    void consumirCreditoDeVideo(Principal p, String preset) { consumirCreditos(p, custoPreset(preset)); }
+
     /**
-     * Criar um vídeo gasta 1 crédito de plano comprado. Quem tem a frente VIDEO3D concedida pelo administrador não gasta.
-     * Chamar dentro da transação que cria o projeto: se a criação falhar, o crédito volta.
+     * Debita n créditos dos planos válidos, gastando primeiro o que vence antes. Quem tem a frente VIDEO3D concedida pelo
+     * administrador, o administrador e o serviço não gastam (devolve null). Para n=1 devolve o plano debitado, para poder estornar.
      */
-    void consumirCreditoDeVideo(Principal p) {
-        if (p.isService() || p.isAdmin()) return;
-        if (Boolean.TRUE.equals(db.queryForObject("SELECT 'VIDEO3D'=ANY(frentes) FROM app_user WHERE id=?", Boolean.class, p.userId()))) return;
-        int n = db.update("""
-            UPDATE entitlement SET creditos_restantes=creditos_restantes-1 WHERE id=(
-              SELECT e.id FROM entitlement e JOIN app_user u ON lower(u.email)=lower(e.email)
-              WHERE u.id=? AND e.expira_em>now() AND e.creditos_restantes>0 AND 'VIDEO3D'=ANY(e.frentes)
-              ORDER BY e.expira_em LIMIT 1 FOR UPDATE)""", p.userId());
-        if (n != 1) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sem créditos de vídeo. Compre um novo vídeo para continuar");
+    UUID consumirCreditos(Principal p, int n) {
+        if (p.isService() || p.isAdmin()) return null;
+        if (Boolean.TRUE.equals(db.queryForObject("SELECT 'VIDEO3D'=ANY(frentes) FROM app_user WHERE id=?", Boolean.class, p.userId()))) return null;
+        var planos = db.queryForList("""
+            SELECT e.id, e.creditos_restantes AS c FROM entitlement e JOIN app_user u ON lower(u.email)=lower(e.email)
+            WHERE u.id=? AND e.expira_em>now() AND e.creditos_restantes>0 AND 'VIDEO3D'=ANY(e.frentes)
+            ORDER BY e.expira_em FOR UPDATE OF e""", p.userId());
+        int total = planos.stream().mapToInt(r -> ((Number) r.get("c")).intValue()).sum();
+        if (total < n) throw new ResponseStatusException(HttpStatus.FORBIDDEN, n > 1
+            ? "Este preset gasta " + n + " créditos e você tem " + total + ". Escolha outro preset ou renove o seu plano"
+            : "Sem créditos de vídeo. Renove o seu plano ou compre um vídeo avulso para continuar");
+        UUID ultimo = null; int falta = n;
+        for (var r : planos) {
+            if (falta == 0) break;
+            int tira = Math.min(falta, ((Number) r.get("c")).intValue());
+            db.update("UPDATE entitlement SET creditos_restantes=creditos_restantes-? WHERE id=?", tira, r.get("id"));
+            falta -= tira; ultimo = (UUID) r.get("id");
+        }
+        return ultimo;
+    }
+
+    /** Estorna créditos ao plano de onde saíram (se ele ainda valer; vencido, o crédito vence junto). */
+    void devolverCreditos(UUID entitlement, int n) {
+        if (entitlement == null || n <= 0) return;
+        db.update("UPDATE entitlement SET creditos_restantes=creditos_restantes+? WHERE id=? AND expira_em>now()", n, entitlement);
     }
 }

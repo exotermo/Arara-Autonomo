@@ -277,10 +277,21 @@ def cenario():
     st, cs, _ = http(cor, cookie=dono); assert st == 200 and cs['rodadasUsadas'] == 1 and cs['correcoes'][-1]['estado'] == 'APROVADA' and cs['correcoes'][-1]['novaVersao'] == 2, cs
     # versão 2 produzida: a 2ª rodada vale, a 3ª não (contadas no projeto)
     sql(f"update production_package set state='PRODUCED', result='{{\"metadados\": {{\"duracao_s\": 28.0}}}}'::jsonb where id='{novo}'")
+    # quem paga por plano gasta 1 crédito da 2ª rodada em diante (frente concedida pelo administrador não gasta)
+    sql("update app_user set frentes='{}' where email='dono@exemplo.com'")
+    oid = str(uuid.uuid4())
+    sql(f"insert into purchase_order(id,token_hash,plan_code,email,valor_centavos,idem_key,aceite_termos_em,status) values ('{oid}','t-{oid}','iniciante','dono@exemplo.com',3990,'{uuid.uuid4()}',now(),'PAGO')")
+    sql(f"insert into entitlement(id,order_id,email,plan_code,frentes,creditos_restantes,expira_em) values ('{uuid.uuid4()}','{oid}','dono@exemplo.com','iniciante','{{VIDEO3D}}',1,now()+interval '30 days')")
+    creditos = lambda: sql(f"select creditos_restantes from entitlement where order_id='{oid}'")
     http(mk, {'tMs': 5000, 'texto': 'trocar o produto de lado', 'camada': 3}, cookie=dono)
-    st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and r['rodada'] == 2 and r['restantes'] == 0, r
+    st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and r['rodada'] == 2 and r['restantes'] == 0 and r['custo']['creditos'] == 1, r
+    assert creditos() == '0', '2ª rodada gasta 1 crédito'
     assert dizer(f"REJEITAR {r['approvalId']}") == 202
     st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and r['rodada'] == 2, 'rejeitada não gasta a rodada'
+    assert creditos() == '0', 'o crédito da rejeitada voltou e foi gasto de novo'
+    assert dizer(f"REJEITAR {r['approvalId']}") == 202; http(base, cookie=dono)
+    assert creditos() == '1', 'recusada devolve o crédito'
+    st, r, _ = http(cor, {}, cookie=dono); assert st == 200 and creditos() == '0'
     dizer(f"APROVAR {r['approvalId']}")
     sql(f"update production_package set state='PRODUCED', result='{{\"metadados\": {{\"duracao_s\": 28.0}}}}'::jsonb where project_id='{pid}' and version=3")
     http(mk, {'tMs': 6000, 'texto': 'mais uma', 'camada': 3}, cookie=dono)
