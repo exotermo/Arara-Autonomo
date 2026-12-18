@@ -109,11 +109,11 @@ export function App() {
       <main key={rota.pagina === 'projeto' ? rota.id : rota.pagina} id="conteudo" tabIndex={-1}>
         {rota.pagina === 'inicio' && <Inicio />}
         {rota.pagina === 'estudio' && <Contratada u={sessao.usuario} f="VIDEO3D"><Estudio /></Contratada>}
-        {rota.pagina === 'novo' && <Contratada u={sessao.usuario} f="VIDEO3D"><NovoVideo /></Contratada>}
+        {rota.pagina === 'novo' && <Contratada u={sessao.usuario} f="VIDEO3D"><NovoVideo saldo={sessao.usuario.creditosVideo} aoCriar={recarregar} /></Contratada>}
         {rota.pagina === 'projeto' && <Projeto id={rota.id} anterior={ultimo?.id === rota.id ? ultimo : undefined} lembrar={lembrar} />}
         {rota.pagina === 'link' && <Contratada u={sessao.usuario} f="LINK"><Link /></Contratada>}
         {rota.pagina === 'radar' && <Contratada u={sessao.usuario} f="RADAR"><Radar /></Contratada>}
-        {rota.pagina === 'presets' && <Presets />}
+        {rota.pagina === 'presets' && <Presets saldo={sessao.usuario.creditosVideo} />}
         {rota.pagina === 'arquivos' && <Arquivos />}
         {rota.pagina === 'integracoes' && <Integracoes />}
         {rota.pagina === 'configuracoes' && <Configuracoes />}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type Brief } from '../api'
 import { ir, parametros } from '../rota'
+import { creditos, useCustoPresets } from '../useCustoPresets'
 import { PRESETS } from '../presets'
 
 const TONS: { valor: Brief['tom']; nome: string; desc: string; emoji: string }[] = [
@@ -22,9 +23,15 @@ export function validar(b: Brief, passo: number): string | null {
   return null
 }
 
-export function NovoVideo() {
+export function presetInicial(origem: URLSearchParams) {
+  return PRESETS.find(p => p.pronto && p.id === origem.get('preset'))?.id ?? VAZIO.preset
+}
+
+export function NovoVideo({ saldo, aoCriar }: { saldo?: number | null; aoCriar: () => void }) {
   const origem = parametros(location.hash)   // vindo do Radar: #/novo?produto=…&radar=<id>
-  const [b, setB] = useState<Brief>({ ...VAZIO, produto: (origem.get('produto') ?? '').slice(0, 120) })
+  const [b, setB] = useState<Brief>(() => ({ ...VAZIO, preset: presetInicial(origem), produto: (origem.get('produto') ?? '').slice(0, 120) }))
+  const custo = useCustoPresets()
+  const gasto = custo(b.preset)
   const [passo, setPasso] = useState(0)
   const [pedirAprovacao, setPedirAprovacao] = useState(true)
   const [enviando, setEnviando] = useState(false)
@@ -37,6 +44,7 @@ export function NovoVideo() {
     setEnviando(true); setErro(null)
     try {
       const { id } = await api.criar({ ...b, apelido: b.apelido?.trim() || undefined })
+      aoCriar()
       if (pedirAprovacao) await api.pedirAprovacaoTema(id)
       const radar = origem.get('radar')
       if (radar) await api.radarDecidir(radar, 'VIROU_VIDEO', id).catch(() => undefined)   // só admin marca; o vídeo nasce mesmo assim
@@ -111,14 +119,21 @@ export function NovoVideo() {
               <small>Vídeos de até 3 min (em atos) chegam no marco 056.</small>
             </label>
             <fieldset>
-              <legend>Preset de animação</legend>
-              <div className="opcoes">
-                {PRESETS.map((p) => (
-                  <button key={p.id} type="button" disabled={!p.pronto}
-                    className={`opcao larga ${b.preset === p.id ? 'escolhida' : ''}`} onClick={() => muda('preset', p.id)}>
-                    <strong>{p.nome}</strong><small>{p.pronto ? p.desc : 'Em breve · ' + p.desc}</small>
-                  </button>
-                ))}
+              <legend>Preset de animação{saldo != null && ` · você tem ${creditos(saldo)}`}</legend>
+              {saldo != null && gasto != null && gasto > saldo && (
+                <p role="alert" className="erro">Créditos insuficientes. Este preset gasta {creditos(gasto)}. <a href="#/comprar">Ver planos</a></p>
+              )}
+              <div className="opcoes opcoes-preset">
+                {PRESETS.map((p) => {
+                  const valor = custo(p.id)
+                  return (
+                    <button key={p.id} type="button" disabled={!p.pronto} aria-pressed={b.preset === p.id}
+                      className={`opcao larga ${b.preset === p.id ? 'escolhida' : ''}`} onClick={() => muda('preset', p.id)}>
+                      <strong>{p.nome}{valor != null && ` · ${creditos(valor)}`}</strong>
+                      <small>{p.pronto ? p.desc : 'Em breve · ' + p.desc}</small>
+                    </button>
+                  )
+                })}
               </div>
             </fieldset>
           </>
@@ -131,7 +146,7 @@ export function NovoVideo() {
               <dt>Ideia</dt><dd>{b.ideia}</dd>
               {b.apelido?.trim() && (<><dt>Apelido sugerido</dt><dd>{b.apelido}</dd></>)}
               <dt>Tom</dt><dd>{TONS.find((t) => t.valor === b.tom)?.nome}</dd>
-              <dt>Formato</dt><dd>{b.formato} · {b.duracao} s · {PRESETS.find((p) => p.id === b.preset)?.nome}</dd>
+              <dt>Formato</dt><dd>{b.formato} · {b.duracao} s · {PRESETS.find((p) => p.id === b.preset)?.nome}{gasto != null && ` · ${creditos(gasto)}`}</dd>
             </dl>
             <label className="caixa">
               <input type="checkbox" checked={pedirAprovacao} onChange={(e) => setPedirAprovacao(e.target.checked)} />
