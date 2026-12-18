@@ -40,6 +40,8 @@ services:
       ARARA_SUPORTE_EMAIL: ${ARARA_SUPORTE_EMAIL:-}
       ARARA_SUPORTE_WHATSAPP: ${ARARA_SUPORTE_WHATSAPP:-}
       POMBO_EMAIL_CHANNEL_ID: ${POMBO_EMAIL_CHANNEL_ID:-}
+      # 1 mostra o plano interno de R$ 1 (teste de compra real com reembolso); deixe vazio em produção.
+      ARARA_PLANO_TESTE: ${ARARA_PLANO_TESTE:-false}
       ARARA_VAGAS_DIA: ${ARARA_VAGAS_DIA:-5}
       ARARA_RADAR_RESUMO_HORA: ${ARARA_RADAR_RESUMO_HORA:-}
       ARARA_IA_TETO_DIA_USD: ${ARARA_IA_TETO_DIA_USD:-25}
