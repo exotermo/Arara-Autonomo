@@ -25,14 +25,15 @@ class PomboNotificationWorker {
     private static final Logger log=LoggerFactory.getLogger(PomboNotificationWorker.class);
     private final JdbcTemplate db; private final ObjectMapper mapper; private final String base,clientId,clientSecret,channel,phone;
     private final CloudflareAccess cloudflare;
+    private final PomboCliente pombo;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    PomboNotificationWorker(JdbcTemplate db,ObjectMapper mapper,
+    PomboNotificationWorker(JdbcTemplate db,ObjectMapper mapper,PomboCliente pombo,
         @Value("${POMBO_BASE_URL}") String base,@Value("${POMBO_CLIENT_ID}") String clientId,
         @Value("${POMBO_CLIENT_SECRET}") String clientSecret,@Value("${POMBO_CHANNEL_ID}") String channel,
         @Value("${POMBO_OPERATOR_PHONE}") String phone,
         @Value("${POMBO_CF_ACCESS_CLIENT_ID:}") String cfId,
         @Value("${POMBO_CF_ACCESS_CLIENT_SECRET:}") String cfSecret) {
-        this.db=db;this.mapper=mapper;this.base=base.replaceAll("/+$","");this.clientId=clientId;this.clientSecret=clientSecret;this.channel=channel;this.phone=phone;
+        this.db=db;this.mapper=mapper;this.pombo=pombo;this.base=base.replaceAll("/+$","");this.clientId=clientId;this.clientSecret=clientSecret;this.channel=channel;this.phone=phone;
         URI uri=URI.create(this.base);
         this.cloudflare=new CloudflareAccess(uri,cfId,cfSecret);
         if (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) throw new IllegalArgumentException("URL Pombo inválida");
@@ -123,22 +124,9 @@ class PomboNotificationWorker {
             if (attempt>=MAX_TENTATIVAS) log.error("Notificação Pombo desistiu após {} tentativas (job {}): o aviso não chegou ao WhatsApp",attempt,id);
         }
     }
-    /** Envia ao Pombo; um anexo (a prévia mp4) vai como vídeo no WhatsApp. Devolve o id da mensagem no Pombo. */
+    /** Envia ao WhatsApp do operador pelo Pombo; um anexo (a prévia mp4) vai como vídeo. Devolve o id da mensagem no Pombo. */
     private UUID send(String text,String idempotencyKey,Map<String,Object> attachment) throws Exception {
-        String basic=Base64.getEncoder().encodeToString((clientId+":"+clientSecret).getBytes(StandardCharsets.UTF_8));
-        HttpRequest auth=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/oauth/token"))).header("User-Agent","Arara-Autonomo/1.0").timeout(Duration.ofSeconds(10)).header("Authorization","Basic "+basic).header("Content-Type","application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials")).build();
-        var authResponse=http.send(auth,HttpResponse.BodyHandlers.ofString());
-        if (authResponse.statusCode()!=200) throw new IllegalStateException("Falha ao autenticar no Pombo");
-        String token=mapper.readTree(authResponse.body()).path("access_token").asText();
-        if (token.isBlank()) throw new IllegalStateException("Token Pombo ausente");
-        var payload=new java.util.LinkedHashMap<String,Object>(Map.of("channelIdentityId",channel,"to",phone,"text",text));
-        if (attachment!=null) payload.put("attachments",java.util.List.of(attachment));
-        String body=mapper.writeValueAsString(payload);
-        // Um vídeo de até 14 MB vira ~19 MB em base64: o envio precisa de mais tempo que um texto.
-        HttpRequest send=cloudflare.addHeaders(HttpRequest.newBuilder(URI.create(base+"/api/v1/messages"))).header("User-Agent","Arara-Autonomo/1.0").timeout(Duration.ofSeconds(attachment==null?10:120)).header("Authorization","Bearer "+token).header("Content-Type","application/json").header("Idempotency-Key",idempotencyKey).POST(HttpRequest.BodyPublishers.ofString(body)).build();
-        var response=http.send(send,HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode()!=202) throw new IllegalStateException("Pombo recusou envio: HTTP "+response.statusCode());
-        return UUID.fromString(mapper.readTree(response.body()).path("id").asText());
+        return pombo.enviar(channel,phone,text,null,idempotencyKey,attachment);
     }
     // Persistir o identificador na mesma atualização que conclui o lease.
     // Repetir a chave idempotente recupera a mesma mensagem após uma falha.

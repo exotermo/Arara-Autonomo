@@ -67,8 +67,14 @@ class PomboWebhook {
         if (channel.isBlank() || contact.isBlank())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Contato ou canal não configurado");
         if (!"MESSAGE_RECEIVED".equals(event.path("eventType").asText()) ||
-            !channel.equals(event.path("channel").path("id").asText()) || !"WHATSAPP".equals(event.path("channel").path("type").asText()) ||
-            !contact.equals(event.path("contact").path("id").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+            !channel.equals(event.path("channel").path("id").asText()) || !"WHATSAPP".equals(event.path("channel").path("type").asText()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        // Cliente que recebeu o comprovante e respondeu: contato liberado no Pombo, mas não é o operador. Nunca vira comando;
+        // responde sem erro (registrado como ignorado) para o Pombo não repetir a entrega.
+        if (!contact.equals(event.path("contact").path("id").asText())) {
+            db.update("INSERT INTO pombo_inbox(webhook_id,event_id,result) VALUES(?,?,'IGNORED') ON CONFLICT DO NOTHING",delivery,eventId);
+            return;
+        }
         int inserted=db.update("INSERT INTO pombo_inbox(webhook_id,event_id,result) VALUES(?,?,'IGNORED') ON CONFLICT DO NOTHING",delivery,eventId);
         if (inserted==0) return;
         String texto=event.path("message").path("text").asText();

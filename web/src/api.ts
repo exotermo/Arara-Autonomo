@@ -124,7 +124,18 @@ export interface RadarProduto {
 export interface RadarColeta { fonte: string; status: 'RODANDO' | 'OK' | 'PARCIAL' | 'BLOQUEADO' | 'ERRO'; itens: number; erro: string | null; iniciadoEm: string; terminouEm: string | null; nicho: string | null }
 
 export interface PlanoPublico { code: string; nome: string; descricao: string; precoCentavos: number; unidade: 'VIDEO' | 'MES'; frentes: string }
-export interface PedidoPublico { status: 'PENDENTE' | 'PAGO' | 'CANCELADO' | 'REEMBOLSADO' | 'ESGOTADO'; plano: string; valorCentavos: number; expiraEm: string | null; copiaECola?: string; qrCodeBase64?: string | null; token?: string }
+/** Quem vende e como falar com alguém: aparece no checkout e no recibo. */
+export interface Confianca { vendedor: string | null; suporteEmail: string | null; suporteWhatsapp: string | null; processador: string; emailAtivo?: boolean; whatsappAtivo?: boolean }
+export interface PedidoPublico extends Partial<Confianca> {
+  status: 'PENDENTE' | 'PAGO' | 'CANCELADO' | 'REEMBOLSADO' | 'ESGOTADO'; plano: string; descricao?: string; valorCentavos: number; expiraEm: string | null
+  criadoEm?: string; codigo?: string | null; emailMascarado?: string | null; telefoneMascarado?: string | null; comprovanteWhatsapp?: boolean
+  copiaECola?: string; qrCodeBase64?: string | null; token?: string
+  operacaoMercadoPago?: string; pagoEm?: string; verificacao?: string | null
+}
+export interface ReciboPublico extends Confianca {
+  codigo: string; status: 'PAGO' | 'REEMBOLSADO'; plano: string; valorCentavos: number; pagoEm: string; reembolsadoEm: string | null
+  operacaoFinal: string | null; verificacaoConfere?: boolean
+}
 
 export interface DemoVideo { arquivo: string; titulo: string }
 export interface DemoNicho { slug: string; nome: string }
@@ -159,8 +170,11 @@ export const api = {
   pedidosAdmin: () => pedir<{ vagasDia: number; vagasOcupadas: number; emailAtivo: boolean; items: PedidoAdmin[]; previas: PreviaAdmin[] }>('/api/v1/dashboard/admin/orders'),
   reembolsar: (id: string) => pedir<{ id: string; status: string }>(`/api/v1/dashboard/admin/orders/${id}/refund`, {}),
   novoConvitePedido: (id: string) => pedir<{ contaExistente: boolean; link?: string }>(`/api/v1/dashboard/admin/orders/${id}/invite`, {}),
-  planosPublicos: () => pedir<{ pagamentoDisponivel: boolean; vagasRestantes: number; vagasDia: number; items: PlanoPublico[] }>('/api/v1/public/planos'),
-  criarPedido: (email: string, plano: string, aceiteTermos: boolean) => pedir<PedidoPublico>('/api/v1/public/pedidos', { email, plano, aceiteTermos }),
+  planosPublicos: () => pedir<{ pagamentoDisponivel: boolean; vagasRestantes: number; vagasDia: number; items: PlanoPublico[] } & Confianca>('/api/v1/public/planos'),
+  criarPedido: (email: string, plano: string, aceiteTermos: boolean, telefone: string, aceiteWhatsapp: boolean) =>
+    pedir<PedidoPublico>('/api/v1/public/pedidos', { email, plano, aceiteTermos, telefone, aceiteWhatsapp }),
+  reciboPublico: (codigo: string, verificacao?: string) =>
+    pedir<ReciboPublico>(`/api/v1/public/recibos/${encodeURIComponent(codigo)}${verificacao ? `?v=${encodeURIComponent(verificacao)}` : ''}`),
   statusPedido: (token: string) => pedir<PedidoPublico>(`/api/v1/public/pedidos/${encodeURIComponent(token)}`),
   uso: (mes?: string) => pedir<Uso>(`/api/v1/me/uso${mes ? `?mes=${mes}` : ''}`),
   arquivos: () => pedir<Arquivos>('/api/v1/dashboard/files'),

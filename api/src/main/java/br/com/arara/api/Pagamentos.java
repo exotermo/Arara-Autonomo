@@ -18,9 +18,50 @@ class Pagamentos {
     private final int vagasDia;
     private final String urlPublica;
     private final TransactionTemplate tx;
-    Pagamentos(JdbcTemplate db, MercadoPago mp, PlatformTransactionManager tm, @Value("${ARARA_VAGAS_DIA:5}") int vagasDia, @Value("${ARARA_PUBLIC_URL:}") String urlPublica) {
+    private final String vendedor;
+    Pagamentos(JdbcTemplate db, MercadoPago mp, PlatformTransactionManager tm, @Value("${ARARA_VAGAS_DIA:5}") int vagasDia, @Value("${ARARA_PUBLIC_URL:}") String urlPublica,
+               @Value("${ARARA_VENDEDOR_NOME:}") String vendedor) {
         this.db = db; this.mp = mp; this.tx = new TransactionTemplate(tm); this.vagasDia = Math.max(0, vagasDia); this.urlPublica = urlPublica.replaceAll("/+$", "");
+        this.vendedor = vendedor.strip();
     }
+
+    private static final java.security.SecureRandom RNG = new java.security.SecureRandom();
+    private static final String BASE32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";   // Crockford: sem I, L, O, U (não confunde ao ditar)
+
+    /** Código do pedido para o cliente citar no suporte e conferir o comprovante: ARA-XXXX-XXXX (40 bits aleatórios). */
+    static String novoCodigo() {
+        var b = new StringBuilder("ARA-");
+        for (int i = 0; i < 8; i++) { if (i == 4) b.append('-'); b.append(BASE32.charAt(RNG.nextInt(32))); }
+        return b.toString();
+    }
+
+    /** Código de verificação mostrado ao cliente: os 16 primeiros caracteres do comprovante, em blocos de 4. */
+    static String verificacao(String comprovante) {
+        if (comprovante == null || comprovante.length() < 16) return null;
+        String c = comprovante.substring(0, 16);
+        return c.substring(0, 4) + "-" + c.substring(4, 8) + "-" + c.substring(8, 12) + "-" + c.substring(12, 16);
+    }
+
+    /** Celular brasileiro só com dígitos e 55 na frente; null se não for celular válido (DDD + 9 + 8 dígitos). */
+    static String celular(String bruto) {
+        if (bruto == null) return null;
+        String d = bruto.replaceAll("[^0-9]", "");
+        if (d.length() == 11) d = "55" + d;
+        return d.matches("55[1-9][0-9]9[0-9]{8}") ? d : null;
+    }
+
+    static String mascararTelefone(String t) {
+        if (t == null || t.length() != 13) return null;
+        return "(" + t.substring(2, 4) + ") " + t.charAt(4) + "••••-" + t.substring(9);
+    }
+
+    static String mascararEmail(String e) {
+        int at = e == null ? -1 : e.indexOf('@');
+        if (at < 1) return null;
+        return e.substring(0, Math.min(2, at)) + "•••" + e.substring(at);
+    }
+
+    String vendedor() { return vendedor; }
 
     static final String DIA = "(now() AT TIME ZONE 'America/Sao_Paulo')::date";
 
@@ -54,11 +95,13 @@ class Pagamentos {
      * @return true se reservou a vaga (PENDENTE); false se esgotou
      */
     @Transactional
-    boolean reservar(UUID id, String tokenHash, String plano, String email, long centavos, UUID idem, String ip) {
+    boolean reservar(UUID id, String tokenHash, String plano, String email, String telefone, boolean aceiteWhatsapp, long centavos, UUID idem, String ip) {
         db.queryForObject("SELECT pg_advisory_xact_lock(8301)", Object.class);
         boolean tem = temPreviaVigente(email) || vagasOcupadas() < vagasDia;
-        db.update("INSERT INTO purchase_order(id,token_hash,plan_code,email,status,valor_centavos,idem_key,aceite_termos_em,ip) VALUES(?,?,?,?,?,?,?,now(),?)",
-            id, tokenHash, plano, email, tem ? "PENDENTE" : "ESGOTADO", centavos, idem, ip);
+        db.update("""
+            INSERT INTO purchase_order(id,token_hash,plan_code,email,telefone,aceite_whatsapp_em,codigo,status,valor_centavos,idem_key,aceite_termos_em,ip)
+            VALUES(?,?,?,?,?,CASE WHEN ? THEN now() END,?,?,?,?,now(),?)""",
+            id, tokenHash, plano, email, telefone, aceiteWhatsapp && telefone != null, novoCodigo(), tem ? "PENDENTE" : "ESGOTADO", centavos, idem, ip);
         return tem;
     }
 
@@ -117,16 +160,61 @@ class Pagamentos {
             SELECT ?,o.id,o.email,p.code,p.frentes,CASE WHEN p.unidade='VIDEO' THEN 1 ELSE 0 END,now()+interval '30 days'
             FROM purchase_order o JOIN plan p ON p.code=o.plan_code WHERE o.id=? ON CONFLICT (order_id) DO NOTHING""", UUID.randomUUID(), pedido);
         boolean temConta = Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app_user WHERE lower(email)=? AND disabled_at IS NULL)", Boolean.class, email));
-        enviarAcesso(pedido, email, (String) o.get("nome"), temConta);
+        String recibo = comprovar(pedido);
+        var w = db.queryForMap("SELECT telefone,aceite_whatsapp_em IS NOT NULL AS aceite FROM purchase_order WHERE id=?", pedido);
+        if (w.get("telefone") != null && Boolean.TRUE.equals(w.get("aceite")))
+            db.update("INSERT INTO email_outbox(order_id,canal,para,assunto,corpo) VALUES(?,'WHATSAPP',?,?,?)", pedido, w.get("telefone"),
+                "Arara: pagamento confirmado",
+                recibo + "\n\nO acesso foi enviado para " + mascararEmail(email) + " (confira também o spam). Dúvidas: fale com o suporte pelo site.");
+        enviarAcesso(pedido, email, (String) o.get("nome"), temConta, recibo);
+    }
+
+    /**
+     * Gera o comprovante do pedido pago (uma vez): SHA-256 de código, operação no Mercado Pago, valor, data e 16 bytes aleatórios.
+     * Não precisa de chave: ele só vale porque está gravado aqui, e o cliente confere em /#/recibo/<código>. Devolve o texto do recibo.
+     */
+    String comprovar(UUID pedido) {
+        byte[] sal = new byte[16]; RNG.nextBytes(sal);
+        var o = db.queryForMap("""
+            SELECT o.codigo,o.mp_payment_id,o.valor_centavos,o.comprovante,p.nome,
+                   to_char(o.pago_em AT TIME ZONE 'America/Sao_Paulo','DD/MM/YYYY HH24:MI') AS quando,o.pago_em::text AS pago
+            FROM purchase_order o JOIN plan p ON p.code=o.plan_code WHERE o.id=?""", pedido);
+        String codigo = (String) o.get("codigo");
+        if (codigo == null) { codigo = novoCodigo(); db.update("UPDATE purchase_order SET codigo=? WHERE id=? AND codigo IS NULL", codigo, pedido); }
+        String comprovante = (String) o.get("comprovante");
+        if (comprovante == null) {
+            try {
+                var md = java.security.MessageDigest.getInstance("SHA-256");
+                md.update((codigo + "|" + o.get("mp_payment_id") + "|" + o.get("valor_centavos") + "|" + o.get("pago") + "|").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                md.update(sal);
+                comprovante = java.util.HexFormat.of().withUpperCase().formatHex(md.digest());
+            } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+            db.update("UPDATE purchase_order SET comprovante=? WHERE id=? AND comprovante IS NULL", comprovante, pedido);
+        }
+        String valor = "R$ " + MercadoPago.reais(((Number) o.get("valor_centavos")).longValue()).replace('.', ',');
+        return "Pagamento confirmado ✅"
+            + "\nPlano: " + o.get("nome")
+            + "\nValor: " + valor
+            + "\nData: " + o.get("quando")
+            + "\nPedido: " + codigo
+            + "\nOperação no Mercado Pago: " + o.get("mp_payment_id")
+            + "\nCódigo de verificação: " + verificacao(comprovante)
+            + (urlPublica.isEmpty() ? "" : "\nConfira este comprovante em: " + urlPublica + "/#/recibo/" + codigo)
+            + "\n\n" + (vendedor.isEmpty() ? "Arara" : "Vendido por " + vendedor + " (Arara)") + " · pagamento processado pelo Mercado Pago."
+            + "\nNunca pedimos senha, código nem pagamento pelo WhatsApp.";
     }
 
     /** Enfileira o e-mail de acesso. Conta nova: convite de uso único (7 dias); conta existente: aviso de que o plano já está lá. */
     @Transactional
-    String enviarAcesso(UUID pedido, String email, String plano, boolean temConta) {
+    String enviarAcesso(UUID pedido, String email, String plano, boolean temConta) { return enviarAcesso(pedido, email, plano, temConta, null); }
+
+    /** Com recibo, o comprovante vai no fim do e-mail (pagamento recém-confirmado); o reenvio do convite pelo administrador vai sem. */
+    String enviarAcesso(UUID pedido, String email, String plano, boolean temConta, String recibo) {
+        String rodape = recibo == null ? "" : "\n\n— Comprovante —\n" + recibo;
         if (temConta) {
             String painel = urlPublica.isEmpty() ? "o painel do Arara" : urlPublica;
             db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo) VALUES(?,?,?,?)", pedido, email, "Seu plano do Arara está ativo",
-                "Pagamento confirmado. O plano \"" + plano + "\" já está na sua conta (vale por 30 dias). Entre em " + painel + ".");
+                "Pagamento confirmado. O plano \"" + plano + "\" já está na sua conta (vale por 30 dias). Entre em " + painel + "." + rodape);
             return null;
         }
         String codigo = Sessoes.novoToken();
@@ -134,7 +222,7 @@ class Pagamentos {
         String link = (urlPublica.isEmpty() ? "" : urlPublica + "/") + "#/convite/" + codigo;
         db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo,link) VALUES(?,?,?,?,?)", pedido, email, "Crie sua conta no Arara",
             "Pagamento confirmado: " + plano + ".\n\nCrie sua conta pelo link abaixo (vale 7 dias e só funciona uma vez). Você vai escolher uma senha e cadastrar a verificação em duas etapas:\n\n" + link
-            + "\n\nSe não foi você, ignore esta mensagem.", link);
+            + "\n\nSe não foi você, ignore esta mensagem." + rodape, link);
         return link;
     }
 }

@@ -16,6 +16,7 @@ import { Arquivos } from './paginas/Arquivos'
 import { Login } from './paginas/Login'
 import { Convite } from './paginas/Convite'
 import { Comprar } from './paginas/Comprar'
+import { Recibo } from './paginas/Recibo'
 import { Termos } from './paginas/Termos'
 import { Demo } from './paginas/Demo'
 import { Previa } from './paginas/Previa'
@@ -66,6 +67,7 @@ export function App() {
     if (sessao.fase !== 'logado' || (rota.pagina !== 'editor' && rota.pagina !== 'projeto')) lembrar(undefined)
   }, [rota, sessao])
   if (rota.pagina === 'comprar') return <Comprar />
+  if (rota.pagina === 'recibo') return <Recibo codigo={rota.codigo} />
   if (rota.pagina === 'termos') return <Termos />
   if (rota.pagina === 'demo') return <Demo />
   if (rota.pagina === 'previa') return <Previa token={rota.token} />

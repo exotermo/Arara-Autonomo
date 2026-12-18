@@ -1,17 +1,102 @@
 import { Esqueleto } from '../componentes/Basicos'
 import { useEffect, useState } from 'react'
-import { api, type PedidoPublico, type PlanoPublico } from '../api'
+import { api, type Confianca, type PedidoPublico, type PlanoPublico } from '../api'
+import './comprar.css'
 
-const BRL = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+export const BRL = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const CHAVE = 'arara_pedido'
+const DOMINIO = typeof location !== 'undefined' ? location.host : ''
+
+/** (11) 91234-5678 enquanto digita. */
+export function mascararCelular(v: string): string {
+  const d = v.replace(/\D/g, '').replace(/^55(?=\d{11})/, '').slice(0, 11)
+  if (d.length <= 2) return d.length ? `(${d}` : ''
+  if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+}
+export const celularValido = (v: string) => /^[1-9]\d9\d{8}$/.test(v.replace(/\D/g, '').replace(/^55(?=\d{11})/, ''))
+
+export const dataHora = (iso?: string | null) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+const zapLink = (n: string) => `https://wa.me/${n.replace(/\D/g, '')}`
+const zapBonito = (n: string) => { const d = n.replace(/\D/g, '').replace(/^55/, ''); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : n }
+
+export function Cadeado({ tamanho = 16 }: { tamanho?: number }) {
+  return (
+    <svg width={tamanho} height={tamanho} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  )
+}
+
+/** Faixa do topo: marca, pagamento seguro, endereço do site (o comprador confere onde está). */
+export function TopoSeguro() {
+  return (
+    <header className="ck-topo">
+      <a className="ck-marca" href="#/">Arara <span>estúdio 3D</span></a>
+      <span className="ck-selo"><Cadeado /> Pagamento seguro · processado pelo Mercado Pago</span>
+      <span className="ck-dominio" title="Confira se você está neste endereço"><Cadeado tamanho={12} /> {DOMINIO}</span>
+    </header>
+  )
+}
+
+/** Quem vende e como falar com alguém. */
+export function Vendedor({ c }: { c: Partial<Confianca> | null }) {
+  if (!c) return null
+  return (
+    <p className="ck-vendedor">
+      {c.vendedor ? <>Vendido por <strong>{c.vendedor}</strong> (Arara) · </> : null}
+      pagamento processado pelo <strong>{c.processador ?? 'Mercado Pago'}</strong>
+      {(c.suporteEmail || c.suporteWhatsapp) && <>
+        <br />Suporte: {c.suporteEmail && <a href={`mailto:${c.suporteEmail}`}>{c.suporteEmail}</a>}
+        {c.suporteEmail && c.suporteWhatsapp && ' · '}
+        {c.suporteWhatsapp && <a href={zapLink(c.suporteWhatsapp)} target="_blank" rel="noopener noreferrer">WhatsApp {zapBonito(c.suporteWhatsapp)}</a>}
+      </>}
+    </p>
+  )
+}
+
+function Passos({ atual }: { atual: 1 | 2 | 3 }) {
+  const itens = ['Escolha o plano', 'Pague o Pix', 'Receba o acesso']
+  return (
+    <ol className="ck-passos" aria-label="Etapas da compra">
+      {itens.map((t, i) => <li key={t} className={i + 1 < atual ? 'feito' : i + 1 === atual ? 'atual' : ''} aria-current={i + 1 === atual ? 'step' : undefined}><span>{i + 1}</span>{t}</li>)}
+    </ol>
+  )
+}
+
+function Avisos() {
+  return (
+    <ul className="ck-avisos">
+      <li><Cadeado tamanho={14} /> Só pague o Pix gerado nesta página, no endereço <strong>{DOMINIO}</strong>.</li>
+      <li><Cadeado tamanho={14} /> Nunca pedimos senha, código de verificação ou pagamento pelo WhatsApp.</li>
+      <li><Cadeado tamanho={14} /> A confirmação é automática, direto com o Mercado Pago. Não precisa mandar comprovante.</li>
+    </ul>
+  )
+}
+
+function Rodape() {
+  return <p className="ck-rodape"><a href="#/termos" target="_blank" rel="noopener">Termos de uso</a> · <a href="#/termos" target="_blank" rel="noopener">Política de reembolso</a> · <a href="#/termos" target="_blank" rel="noopener">Privacidade</a></p>
+}
+
+/** Tempo até o Pix vencer (mm:ss), atualizado a cada segundo. */
+function useContagem(ate: string | null | undefined) {
+  const [agora, setAgora] = useState(() => Date.now())
+  useEffect(() => { if (!ate) return; const t = setInterval(() => setAgora(Date.now()), 1000); return () => clearInterval(t) }, [ate])
+  if (!ate) return null
+  const s = Math.max(0, Math.floor((new Date(ate).getTime() - agora) / 1000))
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
+}
 
 /** Compra pública: escolhe o plano, paga o Pix e acompanha a confirmação. Não exige conta; o convite vem depois do pagamento. */
 export function Comprar() {
   const [planos, setPlanos] = useState<PlanoPublico[] | null>(null)
+  const [confianca, setConfianca] = useState<Confianca | null>(null)
   const [disponivel, setDisponivel] = useState(true)
   const [vagas, setVagas] = useState<{ restantes: number; dia: number } | null>(null)
   const [plano, setPlano] = useState('')
   const [email, setEmail] = useState('')
+  const [telefone, setTelefone] = useState('')
+  const [querZap, setQuerZap] = useState(true)
   const [aceite, setAceite] = useState(false)
   const [pedido, setPedido] = useState<PedidoPublico | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -19,7 +104,10 @@ export function Comprar() {
   const [copiado, setCopiado] = useState(false)
 
   useEffect(() => {
-    api.planosPublicos().then((r) => { setPlanos(r.items); setDisponivel(r.pagamentoDisponivel); setVagas({ restantes: r.vagasRestantes, dia: r.vagasDia }); setPlano((p) => p || r.items[0]?.code || '') }).catch((e: Error) => setErro(e.message))
+    api.planosPublicos().then((r) => {
+      setPlanos(r.items); setDisponivel(r.pagamentoDisponivel); setVagas({ restantes: r.vagasRestantes, dia: r.vagasDia }); setPlano((p) => p || r.items[0]?.code || '')
+      setConfianca({ vendedor: r.vendedor, suporteEmail: r.suporteEmail, suporteWhatsapp: r.suporteWhatsapp, processador: r.processador, emailAtivo: r.emailAtivo, whatsappAtivo: r.whatsappAtivo })
+    }).catch((e: Error) => setErro(e.message))
     const guardado = sessionStorage.getItem(CHAVE)
     if (guardado) api.statusPedido(guardado).then(setPedido).catch(() => sessionStorage.removeItem(CHAVE))
   }, [])
@@ -31,23 +119,32 @@ export function Comprar() {
     return () => clearInterval(t)
   }, [pedido?.status])
 
+  const restante = useContagem(pedido?.status === 'PENDENTE' ? pedido.expiraEm : null)
+  const escolhido = planos?.find((p) => p.code === plano)
+  const telOk = celularValido(telefone)
+
   const gerar = (e: React.FormEvent) => {
-    e.preventDefault(); setOcupado(true); setErro(null)
-    api.criarPedido(email.trim(), plano, aceite)
+    e.preventDefault()
+    if (!telOk) { setErro('Informe o seu WhatsApp com DDD, por exemplo (11) 91234-5678.'); return }
+    setOcupado(true); setErro(null)
+    api.criarPedido(email.trim(), plano, aceite, telefone, querZap)
       .then((r) => { if (r.token) sessionStorage.setItem(CHAVE, r.token); setPedido(r) })
-      .catch((x: Error) => setErro(x.message)).finally(() => setOcupado(false))
+      .catch((x: Error & { status?: number }) => setErro(x.status === 429 ? 'Muitos pedidos seguidos. Espere alguns minutos e tente de novo.' : x.message))
+      .finally(() => setOcupado(false))
   }
   const copiar = () => pedido?.copiaECola && navigator.clipboard.writeText(pedido.copiaECola).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2500) })
   const novo = () => { sessionStorage.removeItem(CHAVE); setPedido(null); setAceite(false) }
+  const c = pedido ?? confianca
 
   return (
-    <main className="auth comprar">
-      <h1>Arara · estúdio 3D</h1>
+    <main className="ck">
+      <TopoSeguro />
       {!pedido && (
-        <form onSubmit={gerar} className="bloco">
-          <h2>Escolha o plano</h2>
+        <form onSubmit={gerar} className="ck-cartao">
+          <Passos atual={1} />
+          <h1>Escolha o plano</h1>
           <p className="nota">Quer ver o resultado antes de pagar? <a href="#/demo">Veja exemplos</a> ou <a href="#/previa">peça uma prévia grátis do seu produto</a>.</p>
-          {vagas && <p className={vagas.restantes === 0 ? 'erro' : 'nota'} role="status">{vagas.restantes === 0 ? 'As vagas de hoje acabaram. Você pode entrar na lista de espera e voltar amanhã.' : `Vagas hoje: ${vagas.restantes} de ${vagas.dia}`}</p>}
+          {vagas && <p className={vagas.restantes === 0 ? 'erro' : 'ck-vagas'} role="status">{vagas.restantes === 0 ? 'As vagas de hoje acabaram. Você pode entrar na lista de espera e voltar amanhã.' : `Vagas hoje: ${vagas.restantes} de ${vagas.dia}`}</p>}
           {!planos && !erro && <Esqueleto n={1} />}
           <div className="planos" role="radiogroup" aria-label="Planos">
             {(planos ?? []).map((p) => (
@@ -59,37 +156,88 @@ export function Comprar() {
               </label>
             ))}
           </div>
-          <label>Seu e-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="email" /></label>
+          <div className="ck-campos">
+            <label>Seu e-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="email" placeholder="voce@email.com" /></label>
+            <label>Seu WhatsApp<input type="tel" required inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascararCelular(e.target.value))} autoComplete="tel-national" placeholder="(11) 91234-5678" aria-invalid={telefone.length > 0 && !telOk} /></label>
+          </div>
+          <p className="nota">O comprovante e o acesso chegam no e-mail{querZap ? ' e no WhatsApp' : ''}. Usamos o seu contato só para este pedido.</p>
+          <label className="aceite"><input type="checkbox" checked={querZap} onChange={(e) => setQuerZap(e.target.checked)} /> Quero receber o comprovante no WhatsApp.</label>
           <label className="aceite"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /> Li e aceito os <a href="#/termos" target="_blank" rel="noopener">termos, a política de privacidade e a política de reembolso</a>.</label>
           {!disponivel && <p className="erro" role="alert">O pagamento ainda não está disponível. Volte em breve.</p>}
           {erro && <p className="erro" role="alert">{erro}</p>}
-          <button className="botao primario" type="submit" disabled={ocupado || !disponivel || !aceite || !plano}>{ocupado ? 'Gerando…' : vagas?.restantes === 0 ? 'Entrar na lista de espera' : 'Gerar Pix'}</button>
-          <p className="nota">Depois do pagamento você recebe um convite para criar a sua conta, com senha e verificação em duas etapas.</p>
+          <button className="botao primario ck-pagar" type="submit" disabled={ocupado || !disponivel || !aceite || !plano}>
+            <Cadeado /> {ocupado ? 'Gerando o Pix…' : vagas?.restantes === 0 ? 'Entrar na lista de espera' : escolhido ? `Gerar Pix de ${BRL(escolhido.precoCentavos)}` : 'Gerar Pix'}
+          </button>
+          <Vendedor c={c} />
+          <Avisos />
         </form>
       )}
+
       {pedido?.status === 'PENDENTE' && (
-        <div className="bloco" aria-live="polite">
-          <h2>Pague {BRL(pedido.valorCentavos)} por Pix</h2>
-          <p className="nota">{pedido.plano}. Abra o app do seu banco, escolha Pix e leia o QR code ou use o código copia e cola. Esta página confirma sozinha.</p>
-          {pedido.qrCodeBase64 && <img className="qr-pix" alt="QR code do Pix" width="224" height="224" src={`data:image/png;base64,${pedido.qrCodeBase64}`} />}
-          <input readOnly value={pedido.copiaECola ?? ''} aria-label="Pix copia e cola" onFocus={(e) => e.currentTarget.select()} />
-          <button className="botao" onClick={copiar}>{copiado ? 'Copiado' : 'Copiar código'}</button>
-          <p className="nota">Aguardando o pagamento…</p>
+        <div className="ck-cartao" aria-live="polite">
+          <Passos atual={2} />
+          <div className="ck-resumo">
+            <div>
+              <span className="ck-rotulo">Pedido {pedido.codigo}</span>
+              <h1>{pedido.plano}</h1>
+              {pedido.descricao && <p className="nota">{pedido.descricao}</p>}
+              <p className="nota">Para {pedido.emailMascarado}{pedido.telefoneMascarado ? ` · WhatsApp ${pedido.telefoneMascarado}` : ''}</p>
+            </div>
+            <strong className="ck-valor">{BRL(pedido.valorCentavos)}</strong>
+          </div>
+          <div className="ck-pix">
+            {pedido.qrCodeBase64 && <img className="qr-pix" alt="QR code do Pix" width="216" height="216" src={`data:image/png;base64,${pedido.qrCodeBase64}`} />}
+            <div className="ck-pix-texto">
+              <p><strong>Abra o app do seu banco</strong>, escolha Pix e leia o QR code, ou copie o código abaixo.</p>
+              {restante && <p className={`ck-tempo ${restante < '05:00' ? 'pouco' : ''}`} role="timer">Este Pix vale por mais <strong>{restante}</strong></p>}
+              <div className="ck-copia">
+                <input readOnly value={pedido.copiaECola ?? ''} aria-label="Pix copia e cola" onFocus={(e) => e.currentTarget.select()} />
+                <button type="button" className="botao" onClick={copiar}>{copiado ? 'Copiado ✓' : 'Copiar código'}</button>
+              </div>
+            </div>
+          </div>
+          <div className="ck-confira">
+            <strong>Antes de confirmar no app do banco, confira:</strong>
+            <span>valor <b>{BRL(pedido.valorCentavos)}</b>{pedido.vendedor ? <> · recebedor <b>{pedido.vendedor}</b></> : null} · via <b>Mercado Pago</b></span>
+          </div>
+          <p className="ck-esperando"><span className="ck-pulso" aria-hidden="true" /> Aguardando o pagamento. Esta página confirma sozinha em poucos segundos.</p>
+          <p className="nota">Depois de pago, você recebe o comprovante com um código de verificação no e-mail{pedido.comprovanteWhatsapp ? ' e no WhatsApp' : ''}, e o link para criar a sua conta.</p>
+          <Vendedor c={c} />
+          <Avisos />
         </div>
       )}
+
       {pedido?.status === 'PAGO' && (
-        <div className="bloco" role="status">
-          <h2>Pagamento confirmado</h2>
-          <p>Obrigado! Enviamos para o e-mail informado o convite para criar a sua conta (ou o aviso de que o plano já está na sua conta). Se não chegar em alguns minutos, olhe o spam.</p>
+        <div className="ck-cartao ck-recibo" role="status">
+          <Passos atual={3} />
+          <div className="ck-ok"><span aria-hidden="true">✓</span><h1>Pagamento confirmado</h1></div>
+          <dl className="ck-dados">
+            <dt>Plano</dt><dd>{pedido.plano}</dd>
+            <dt>Valor</dt><dd>{BRL(pedido.valorCentavos)}</dd>
+            <dt>Data</dt><dd>{dataHora(pedido.pagoEm)}</dd>
+            <dt>Pedido</dt><dd className="mono">{pedido.codigo}</dd>
+            <dt>Operação no Mercado Pago</dt><dd className="mono">{pedido.operacaoMercadoPago}</dd>
+            <dt>Código de verificação</dt><dd className="mono">{pedido.verificacao}</dd>
+          </dl>
+          <p>Enviamos o comprovante e o convite para criar a sua conta para <strong>{pedido.emailMascarado}</strong>{pedido.comprovanteWhatsapp && pedido.telefoneMascarado ? <> e o comprovante para o WhatsApp <strong>{pedido.telefoneMascarado}</strong></> : null}. Se o e-mail não chegar em alguns minutos, olhe o spam.</p>
+          <div className="ck-acoes">
+            <button type="button" className="botao" onClick={() => print()}>Imprimir / salvar PDF</button>
+            {pedido.codigo && <a className="botao" href={`#/recibo/${pedido.codigo}`}>Ver recibo verificável</a>}
+          </div>
+          <Vendedor c={c} />
         </div>
       )}
+
       {(pedido?.status === 'CANCELADO' || pedido?.status === 'ESGOTADO' || pedido?.status === 'REEMBOLSADO') && (
-        <div className="bloco" role="status">
-          <h2>{pedido.status === 'REEMBOLSADO' ? 'Pedido reembolsado' : pedido.status === 'ESGOTADO' ? 'Você está na lista de espera' : 'Pix expirado ou cancelado'}</h2>
+        <div className="ck-cartao" role="status">
+          <h1>{pedido.status === 'REEMBOLSADO' ? 'Pedido reembolsado' : pedido.status === 'ESGOTADO' ? 'Você está na lista de espera' : 'Pix expirado ou cancelado'}</h1>
           {pedido.status === 'ESGOTADO' && <p>As vagas de hoje acabaram e nada foi cobrado. Guardamos o seu e-mail: volte amanhã para garantir a sua.</p>}
+          {pedido.status === 'CANCELADO' && <p>Nada foi cobrado. Se você chegou a pagar, fale com o suporte informando o pedido {pedido.codigo}.</p>}
           <button className="botao primario" onClick={novo}>Fazer um novo pedido</button>
+          <Vendedor c={c} />
         </div>
       )}
+      <Rodape />
     </main>
   )
 }

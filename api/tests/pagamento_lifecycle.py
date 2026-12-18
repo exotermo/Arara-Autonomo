@@ -16,10 +16,58 @@ A.BASE = f'http://127.0.0.1:{A.PORT}'
 MP_PORT = 18099
 TOKEN_MP, SEGREDO = 'TESTE-TOKEN-MP', 'segredo-teste-webhook'
 SMTP_PORT = 18098
-A.EXTRA_ENV = {'ARARA_SMTP_HOST': '127.0.0.1', 'ARARA_SMTP_PORT': str(SMTP_PORT), 'ARARA_SMTP_FROM': 'Arara <nao-responda@exemplo.test>', 'ARARA_SMTP_TLS': 'false',
+SEGREDO_POMBO = 'segredo-ficticio-pombo'
+A.EXTRA_ENV = {'ARARA_POMBO_OUTBOUND_ENABLED': 'true', 'ARARA_POMBO_POLL_MS': '250', 'POMBO_CLIENT_ID': 'ficticio', 'POMBO_CLIENT_SECRET': 'ficticio',
+               'POMBO_OPERATOR_PHONE': '5511999999999', 'POMBO_WEBHOOK_SECRET': SEGREDO_POMBO, 'POMBO_TENANT_ID': 'tenant', 'POMBO_INTEGRATION_ID': 'integration',
+               'POMBO_CHANNEL_ID': 'canal-zap', 'POMBO_OPERATOR_CONTACT_ID': 'contato-operador',
+               'ARARA_VENDEDOR_NOME': 'Fulano de Tal', 'ARARA_SUPORTE_EMAIL': 'suporte@exemplo.test', 'ARARA_SUPORTE_WHATSAPP': '(11) 98888-7777','ARARA_SMTP_HOST': '127.0.0.1', 'ARARA_SMTP_PORT': str(SMTP_PORT), 'ARARA_SMTP_FROM': 'Arara <nao-responda@exemplo.test>', 'ARARA_SMTP_TLS': 'false',
                'ARARA_EMAIL_POLL_MS': '1000', 'ARARA_VAGAS_DIA': '5', 'ARARA_MP_ACCESS_TOKEN': TOKEN_MP, 'ARARA_MP_BASE_URL': f'http://127.0.0.1:{MP_PORT}',
                'ARARA_MP_WEBHOOK_SECRET': SEGREDO, 'ARARA_PUBLIC_URL': 'https://exemplo.test'}
 http, sql = A.http, A.sql
+
+# ---- Pombo simulado: token, cadastro e liberação de contato, mensagens ----
+pombo = {'contatos': {}, 'liberados': set(), 'msgs': [], 'sem_escopo': False}
+
+
+class Pombo(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def _r(self, st, corpo):
+        raw = json.dumps(corpo).encode(); self.send_response(st); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(raw)
+
+    def do_POST(self):
+        corpo = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        if self.path == '/oauth/token': return self._r(200, {'access_token': 'tk'})
+        if self.headers.get('Authorization') != 'Bearer tk': return self._r(401, {})
+        if self.path == '/api/v1/contacts':
+            if pombo['sem_escopo']: return self._r(403, {})
+            c = json.loads(corpo); chave = (c['channelType'], c['externalId']); novo = chave not in pombo['contatos']
+            pombo['contatos'].setdefault(chave, str(uuid.uuid4()))
+            return self._r(201 if novo else 200, {'id': pombo['contatos'][chave]})
+        if self.path.startswith('/api/v1/contacts/') and self.path.endswith('/allow'):
+            pombo['liberados'].add(self.path.split('/')[4]); return self._r(200, {})
+        if self.path == '/api/v1/messages':
+            m = json.loads(corpo)
+            liberado = any(pombo['contatos'].get((t, m['to'])) in pombo['liberados'] for t in ('WHATSAPP', 'EMAIL'))
+            if m['to'] != '5511999999999' and not liberado: return self._r(422, {'code': 'contact_not_allowed'})
+            pombo['msgs'].append(m); return self._r(202, {'id': str(uuid.uuid4())})
+        self._r(404, {})
+
+
+pb = ThreadingHTTPServer(('127.0.0.1', 0), Pombo); threading.Thread(target=pb.serve_forever, daemon=True).start()
+A.EXTRA_ENV['POMBO_BASE_URL'] = f'http://127.0.0.1:{pb.server_port}'
+
+
+def webhook_pombo(contato):
+    ev = {'eventId': str(uuid.uuid4()), 'eventType': 'MESSAGE_RECEIVED', 'tenantId': 'tenant', 'integrationId': 'integration',
+          'channel': {'id': 'canal-zap', 'type': 'WHATSAPP'}, 'contact': {'id': contato}, 'message': {'text': 'STATUS'}}
+    raw = json.dumps(ev).encode(); t = str(int(time.time()))
+    sig = 'sha256=' + hmac.new(SEGREDO_POMBO.encode(), t.encode() + b'.' + raw, hashlib.sha256).hexdigest()
+    import urllib.request, urllib.error
+    req = urllib.request.Request(A.BASE + '/api/v1/pombo/webhook', data=raw, headers={'Content-Type': 'application/json', 'X-Webhook-Id': ev['eventId'], 'X-Webhook-Timestamp': t, 'X-Signature': sig})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r: return r.status
+    except urllib.error.HTTPError as e: return e.code
 
 # ---- Mercado Pago simulado ----
 estado = {'pagamentos': {}, 'chaves': {}, 'recebidos': [], 'cair': False, 'contador': 9000}
@@ -44,6 +92,7 @@ class MP(BaseHTTPRequestHandler):
         estado['recebidos'].append((self.path, corpo))
         if self.path == '/v1/payments':
             if estado['cair']: return self._enviar(500, {'message': 'erro'})
+            if corpo['payer']['email'].endswith('@recusado.test'): return self._enviar(403, {'message': 'Payer email forbidden'})
             if chave in estado['chaves']: return self._enviar(201, estado['pagamentos'][estado['chaves'][chave]])
             estado['contador'] += 1; pid = str(estado['contador'])
             estado['pagamentos'][pid] = {'id': int(pid), 'status': 'pending', 'external_reference': corpo['external_reference'],
@@ -118,13 +167,22 @@ def corpo():
     p = {x['code']: x for x in pl['items']}
     assert p['video-3d']['precoCentavos'] == 8000 and p['video-link']['precoCentavos'] == 12000 and p['radar-mensal']['precoCentavos'] == 10000, p
     assert p['video-link']['frentes'] == 'VIDEO3D,LINK,RADAR' and p['radar-mensal']['unidade'] == 'MES'
-    pedido = {'email': 'Cliente@Exemplo.com', 'plano': 'video-link', 'aceiteTermos': True}
+    assert pl['vendedor'] == 'Fulano de Tal' and pl['suporteWhatsapp'] == '11988887777' and pl['processador'] == 'Mercado Pago' and pl['whatsappAtivo'] is True, pl
+    pedido = {'email': 'Cliente@Exemplo.com', 'plano': 'video-link', 'aceiteTermos': True, 'telefone': '(11) 91234-5678'}
+    assert http('/api/v1/public/pedidos', {**pedido, 'telefone': ''})[0] == 400, 'WhatsApp obrigatório'
+    st, e, _ = http('/api/v1/public/pedidos', {**pedido, 'telefone': '(11) 3333-4444'}); assert st == 400 and 'celular' in json.dumps(e, ensure_ascii=False), (st, e)
+    # Mercado Pago recusa o e-mail: 422 com mensagem clara, nunca 502 (a Cloudflare trocaria pela página de erro dela)
+    st, e, _ = http('/api/v1/public/pedidos', {**pedido, 'email': 'x@recusado.test'}); assert st == 422 and 'e-mail' in json.dumps(e, ensure_ascii=False), (st, e)
     assert http('/api/v1/public/pedidos', {**pedido, 'aceiteTermos': False})[0] == 400, 'sem aceite dos termos'
     assert http('/api/v1/public/pedidos', pedido, csrf=False)[0] == 403
     assert http('/api/v1/public/pedidos', {**pedido, 'plano': 'nao-existe'})[0] == 404
     assert http('/api/v1/public/pedidos', {**pedido, 'email': 'nao-eh-email'})[0] == 400
     # pedido: Pix criado com o valor, o e-mail e a referência certos
     st, ped, _ = http('/api/v1/public/pedidos', pedido); assert st == 201, (st, ped)
+    assert re.fullmatch(r'ARA-[0-9A-Z]{4}-[0-9A-Z]{4}', ped['codigo']) and ped['telefoneMascarado'] == '(11) 9••••-5678' and ped['emailMascarado'] == 'cl•••@exemplo.com', ped
+    assert ped['vendedor'] == 'Fulano de Tal' and ped['comprovanteWhatsapp'] is True and 'verificacao' not in ped, ped
+    assert sql("select telefone from purchase_order where codigo='%s'" % ped['codigo']) == '5511912345678'
+    assert http(f"/api/v1/public/recibos/{ped['codigo']}")[0] == 404, 'pedido não pago não tem recibo'
     assert ped['status'] == 'PENDENTE' and ped['copiaECola'].startswith('00020126pix') and ped['valorCentavos'] == 12000 and len(ped['token']) >= 40, ped
     caminho, enviado = estado['recebidos'][-1]
     oid = sql("select id from purchase_order where lower(email)='cliente@exemplo.com'")
@@ -156,13 +214,31 @@ def corpo():
     pago_em = sql(f"select pago_em from purchase_order where id='{oid}'")
     reset(); http(f'/api/v1/public/pedidos/{token}')
     assert sql(f"select pago_em from purchase_order where id='{oid}'") == pago_em, 'PAGO acontece uma vez'
-    assert 'copiaECola' not in http(f'/api/v1/public/pedidos/{token}')[1], 'depois de pago não mostra mais o Pix'
+    vp = http(f'/api/v1/public/pedidos/{token}')[1]
+    assert 'copiaECola' not in vp, 'depois de pago não mostra mais o Pix'
+    assert vp['operacaoMercadoPago'] == pid and re.fullmatch(r'[0-9A-F]{4}(-[0-9A-F]{4}){3}', vp['verificacao']), vp
+    # recibo público: prova o pagamento sem expor e-mail nem telefone; o código de verificação confere
+    st, rc, _ = http(f"/api/v1/public/recibos/{ped['codigo']}"); assert st == 200 and rc['status'] == 'PAGO' and rc['valorCentavos'] == 12000 and rc['operacaoFinal'] == pid[-4:], (st, rc)
+    assert 'exemplo.com' not in json.dumps(rc) and '5678' not in json.dumps(rc) and 'verificacaoConfere' not in rc, rc
+    assert http(f"/api/v1/public/recibos/{ped['codigo']}?v={vp['verificacao'].lower()}")[1]['verificacaoConfere'] is True
+    assert http(f"/api/v1/public/recibos/{ped['codigo']}?v=0000-0000-0000-0000")[1]['verificacaoConfere'] is False
+    assert http('/api/v1/public/recibos/ARA-0000-0000')[0] == 404 and http('/api/v1/public/recibos/nada')[0] == 404
+    # comprovante no WhatsApp: o número é cadastrado e liberado no Pombo antes do envio
+    assert esperar(lambda: any(m['to'] == '5511912345678' for m in pombo['msgs'])), (pombo, sql("select canal,status,erro from email_outbox"))
+    zap = next(m for m in pombo['msgs'] if m['to'] == '5511912345678')
+    assert zap['channelIdentityId'] == 'canal-zap' and 'subject' not in zap, zap
+    for trecho in (ped['codigo'], vp['verificacao'], f'Operação no Mercado Pago: {pid}', 'R$ 120,00', 'https://exemplo.test/#/recibo/' + ped['codigo'], 'Fulano de Tal', 'Nunca pedimos senha'):
+        assert trecho in zap['text'], (trecho, zap['text'])
+    assert ('WHATSAPP', '5511912345678') in pombo['contatos']
+    # cliente que responde no WhatsApp não vira comando do operador e não faz o Pombo repetir a entrega
+    assert webhook_pombo('contato-de-cliente') == 202
     # pago libera o plano (30 dias, 1 crédito de vídeo) e manda o convite por e-mail; o texto sai do banco depois do envio
     assert sql(f"select creditos_restantes||'/'||array_to_string(frentes,',') from entitlement where order_id='{oid}'") == '1/VIDEO3D,LINK,RADAR'
     assert esperar(lambda: len(emails) == 1), 'convite não saiu pelo SMTP'
     msg = emails[0]; assert msg['to'] == 'cliente@exemplo.com' and msg['assunto'] == 'Crie sua conta no Arara', msg
+    assert vp['verificacao'] in msg['texto'] and ped['codigo'] in msg['texto'] and 'processado pelo Mercado Pago' in msg['texto'], msg['texto']
     codigo = re.search(r'https://exemplo\.test/#/convite/([A-Za-z0-9_-]+)', msg['texto']).group(1)
-    assert esperar(lambda: sql(f"select status||coalesce(link,'-')||corpo from email_outbox where order_id='{oid}'") == 'ENVIADO-[enviado]'), 'texto e link apagados depois do envio'
+    assert esperar(lambda: sql(f"select string_agg(status||coalesce(link,'-')||corpo, ',') from email_outbox where order_id='{oid}'") == 'ENVIADO-[enviado],ENVIADO-[enviado]'), 'texto e link apagados depois do envio'
     assert sql(f"select count(*) from user_invite where code_hash<>'{codigo}' and order_id='{oid}'") == '1' and sql(f"select expires_at>now()+interval '6 days' from user_invite where order_id='{oid}'") == 't'
     # o comprador cria a conta pelo convite e já entra com o que comprou (sem frentes fixas: só o plano)
     st, c, _ = http(f'/api/v1/auth/convite/{codigo}/senha', {'nome': 'Cliente', 'senha': A.SENHA}); assert st == 200, (st, c)
@@ -199,10 +275,11 @@ def corpo():
     assert estado['recebidos'][-1][0] == f'/v1/payments/{pid}/refunds'
     assert http('/api/v1/me', cookie=cliente)[1]['frentes'] == [] and sql(f"select creditos_restantes from entitlement where order_id='{oid}'") == '0', 'reembolso fecha o acesso na hora'
     assert http(f'/api/v1/dashboard/admin/orders/{oid}/refund', {}, cookie=admin)[0] == 409, 'reembolso só uma vez'
+    assert http(f"/api/v1/public/recibos/{ped['codigo']}")[1]['status'] == 'REEMBOLSADO', 'o recibo mostra o reembolso'
     assert http(f'/api/v1/dashboard/admin/orders/{uuid.uuid4()}/refund', {}, cookie=admin)[0] == 404
     # provedor fora do ar: o pedido não fica pendente e o erro é genérico
     estado['cair'] = True
-    st, e, _ = http('/api/v1/public/pedidos', {**pedido, 'email': 'outro@exemplo.com'}); assert st == 502 and 'qr' not in json.dumps(e).lower(), (st, e)
+    st, e, _ = http('/api/v1/public/pedidos', {**pedido, 'email': 'outro@exemplo.com'}); assert st == 503 and 'qr' not in json.dumps(e).lower() and 'Nada foi cobrado' in json.dumps(e, ensure_ascii=False), (st, e)
     assert sql("select status from purchase_order where email='outro@exemplo.com'") == 'CANCELADO'
     estado['cair'] = False
     # limite de pedidos em aberto por e-mail
@@ -224,7 +301,7 @@ def corpo():
     assert http('/api/v1/public/planos')[1]['vagasRestantes'] >= 1, 'Pix cancelado libera a vaga'
     # pedidos têm rota pública, mas o resto da API continua fechado sem sessão
     assert http('/api/v1/admin/invites', {'email': 'a@b.co'}, cookie=None)[0] == 401
-    print('OK: planos públicos, Pix com valor e referência, confirmação só pela consulta na fonte, uma vez, reembolso do admin e limites')
+    print('OK: planos públicos, Pix com valor e referência, confirmação só pela consulta na fonte, uma vez, comprovante por e-mail e WhatsApp, recibo verificável, reembolso do admin e limites')
 
 
 R.cenario = cenario

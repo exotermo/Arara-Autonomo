@@ -87,8 +87,8 @@ def corpo():
     st, v, _ = http('/api/v1/public/previas/' + 't' * 43 + '/iniciar', {}); assert v['status'] == 'ESGOTADO' and sql("select count(*) from content_project") == '5', v
     assert http('/api/v1/public/planos')[1]['vagasRestantes'] == 0
     # quem já tem prévia vigente compra sem ocupar outra vaga; um desconhecido cai na lista de espera
-    assert http('/api/v1/public/pedidos', {'email': 'a@exemplo.com', 'plano': 'video-3d', 'aceiteTermos': True})[1]['status'] == 'PENDENTE'
-    assert http('/api/v1/public/pedidos', {'email': 'estranho@exemplo.com', 'plano': 'video-3d', 'aceiteTermos': True})[1]['status'] == 'ESGOTADO'
+    assert http('/api/v1/public/pedidos', {'email': 'a@exemplo.com', 'plano': 'video-3d', 'aceiteTermos': True, 'telefone': '(11) 91234-5678'})[1]['status'] == 'PENDENTE'
+    assert http('/api/v1/public/pedidos', {'email': 'estranho@exemplo.com', 'plano': 'video-3d', 'aceiteTermos': True, 'telefone': '(11) 91234-5678'})[1]['status'] == 'ESGOTADO'
     assert http('/api/v1/public/planos')[1]['vagasRestantes'] == 0, 'o pedido do dono da prévia não ocupou vaga extra'
     # administrador vê as prévias
     st, l, _ = http('/api/v1/dashboard/admin/orders', cookie=admin); assert st == 200 and {p['email'] for p in l['previas']} >= {'a@exemplo.com', 'f@exemplo.com'}, l

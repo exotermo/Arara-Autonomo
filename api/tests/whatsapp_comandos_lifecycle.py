@@ -61,8 +61,10 @@ def cenario():
     nid = sql("insert into radar_niche(slug,nome,origem) values ('cozinha','Cozinha','SEED') returning id").splitlines()[0]
     for i, (nome, score) in enumerate([('Organizador de gaveta', 90), ('Tapete antiderrapante', 80), ('Escorredor dobrável', 70), ('Porta-temperos giratório', 60), ('Abridor de potes', 50)]):
         sql(f"insert into radar_product(nicho_id,nome,marketplace,url,score,preco,avaliacao,comissao_pct) values ('{nid}','{nome}','SHOPEE','https://shopee.com.br/p{i}',{score},{19.9 + i},4.{i + 1},{8 + i})")
-    # contato errado nunca comanda
-    assert dizer('RADAR', 'outra-pessoa') == 403
+    # contato errado nunca comanda: responde 202 (o Pombo não repete) e fica registrado como ignorado, sem resposta nem lote
+    n = len(MENSAGENS); assert dizer('RADAR', 'outra-pessoa') == 202
+    time.sleep(1.5); assert len(MENSAGENS) == n and sql('select count(*) from whatsapp_sugestao') == '0', MENSAGENS[n:]
+    assert sql("select result from pombo_inbox order by received_at desc limit 1") == 'IGNORED'
     n = len(MENSAGENS); assert dizer('AJUDA') == 202; resposta('VIDEO 2', n)
     # RADAR: 3 melhores, numeradas, com o lote gravado
     n = len(MENSAGENS); assert dizer('radar') == 202

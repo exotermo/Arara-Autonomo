@@ -85,14 +85,18 @@ class MercadoPago {
             var r = http.send(rb.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (r.statusCode() / 100 != 2) {
                 log.warn("Mercado Pago {} {} respondeu {}", metodo, caminho.replaceAll("[0-9]{6,}", "#"), r.statusCode());   // sem corpo: pode ter dados do pagador
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "O provedor de pagamento recusou o pedido");
+                // Nunca 502: atrás da Cloudflare um 502 vira a página de erro dela, que assusta quem está pagando.
+                int st = r.statusCode();
+                if (st == 400 || st == 403 || st == 422)
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "O Mercado Pago recusou este pedido. Confira o e-mail informado e tente de novo.");
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "O Mercado Pago está instável agora. Nada foi cobrado: tente de novo em 1 minuto.");
             }
             return json.readTree(r.body());
         } catch (java.io.IOException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "O provedor de pagamento não respondeu");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "O Mercado Pago não respondeu. Nada foi cobrado: tente de novo em 1 minuto.");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "O provedor de pagamento não respondeu");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "O Mercado Pago não respondeu. Nada foi cobrado: tente de novo em 1 minuto.");
         }
     }
 
