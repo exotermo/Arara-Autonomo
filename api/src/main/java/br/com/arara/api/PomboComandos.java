@@ -20,9 +20,10 @@ class PomboComandos {
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final String horaResumo;
+    private final ProductController produtos;
 
-    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo) {
-        this.db = db; this.json = json; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
+    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos) {
+        this.db = db; this.json = json; this.produtos = produtos; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
     }
 
     /** O operador é o administrador mais antigo; é com a conta dele que as decisões e os projetos ficam. */
@@ -149,7 +150,7 @@ class PomboComandos {
         var cand = db.queryForList("SELECT id FROM product_candidate WHERE project_id=? AND superseded_approval_id IS NULL", UUID.class, id);
         if (cand.size() != 1) return "Não achei o produto aprovado desse projeto. Use o painel.";
         try {
-            new ProductController(db).link(id, new ProductController.Link(url.trim(), cand.getFirst(), ((Number) p.get("version")).intValue()));
+            produtos.link(id, new ProductController.Link(url.trim(), cand.getFirst(), ((Number) p.get("version")).intValue()));
         } catch (org.springframework.web.server.ResponseStatusException e) {
             return "Link recusado: " + (e.getReason() == null ? "confira o endereço (precisa ser https)" : e.getReason());
         }
@@ -163,7 +164,7 @@ class PomboComandos {
         var i = r.getFirst();
         String preco = i.get("preco") == null ? null : "R$ " + String.format(Locale.US, "%.2f", ((Number) i.get("preco")).doubleValue()).replace('.', ',');
         String url = (String) i.get("url");
-        new ProductController(db).candidate(projeto, new ProductController.Candidate(cortar((String) i.get("nome"), 300), url, preco, "Não verificado: dados do Radar", url));
+        produtos.candidate(projeto, new ProductController.Candidate(cortar((String) i.get("nome"), 300), url, preco, "Não verificado: dados do Radar", url));
     }
 
     String status(UUID user) {

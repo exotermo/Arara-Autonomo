@@ -16,7 +16,8 @@ import java.util.UUID;
 @RequestMapping("/api/v1/projects/{projectId}")
 class ProductController {
     private final JdbcTemplate db;
-    ProductController(JdbcTemplate db) { this.db=db; }
+    private final Afiliados afiliados;
+    ProductController(JdbcTemplate db,Afiliados afiliados) { this.db=db; this.afiliados=afiliados; }
     record Candidate(@NotBlank @Size(max=300) String name,@NotBlank @Size(max=2048) String productUrl,
                      @Size(max=100) String priceText,@Size(max=150) String availabilityText,
                      @NotBlank @Size(max=2048) String sourceUrl) {}
@@ -73,7 +74,11 @@ class ProductController {
         } else {
             advance(projectId,"PRODUCT_APPROVED","WAITING_LINK_APPROVAL");
         }
-        db.update("INSERT INTO affiliate_link(id,project_id,url) VALUES(?,?,?)",UUID.randomUUID(),projectId,link.url());
+        // marco 110: se o dono ligou o programa de afiliado da loja, o link vira o dele (a URL original fica guardada)
+        UUID dono=db.queryForObject("SELECT owner_id FROM content_project WHERE id=?",UUID.class,projectId);
+        var conv=afiliados.converter(dono,link.url());
+        db.update("INSERT INTO affiliate_link(id,project_id,url,url_original,conversor) VALUES(?,?,?,?,?)",UUID.randomUUID(),projectId,
+            conv==null?link.url():conv.url(),conv==null?null:link.url(),conv==null?null:conv.conversor());
         return enqueue(projectId,"LINK");
     }
     private void advance(UUID id,String before,String after) {

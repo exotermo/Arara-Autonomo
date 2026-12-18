@@ -17,9 +17,14 @@ G_PORT = 18096
 G = f'http://127.0.0.1:{G_PORT}'
 PUBLIC = 'https://exemplo.test'
 A.EXTRA_ENV = {'ARARA_GOOGLE_CLIENT_ID': 'cliente-teste', 'ARARA_GOOGLE_CLIENT_SECRET': 'segredo-google-teste', 'ARARA_PUBLIC_URL': PUBLIC,
-               'ARARA_GOOGLE_AUTH_URL': G + '/auth', 'ARARA_GOOGLE_TOKEN_URL': G + '/token', 'ARARA_GOOGLE_REVOKE_URL': G + '/revoke', 'ARARA_GOOGLE_USERINFO_URL': G + '/userinfo'}
+               'ARARA_GOOGLE_AUTH_URL': G + '/auth', 'ARARA_GOOGLE_TOKEN_URL': G + '/token', 'ARARA_GOOGLE_REVOKE_URL': G + '/revoke', 'ARARA_GOOGLE_USERINFO_URL': G + '/userinfo',
+               'ARARA_TIKTOK_CLIENT_KEY': 'tt-chave', 'ARARA_TIKTOK_CLIENT_SECRET': 'tt-segredo', 'ARARA_TIKTOK_AUTH_URL': G + '/tt/auth', 'ARARA_TIKTOK_API_URL': G + '/tt',
+               'ARARA_META_APP_ID': 'meta-app', 'ARARA_META_APP_SECRET': 'meta-segredo', 'ARARA_META_DIALOG_URL': G + '/fb/dialog', 'ARARA_META_GRAPH_URL': G + '/graph',
+               'ARARA_SHOPEE_AFILIADO_URL': G + '/shopee', 'ARARA_KIWIFY_API_URL': G + '/kiwify', 'ARARA_HOTMART_AUTH_URL': G + '/hotmart/token', 'ARARA_HOTMART_API_URL': G + '/hotmart'}
 http, sql = A.http, A.sql
-estado = {'desafio': None, 'revogados': [], 'trocas': [], 'revogou_no_google': False, 'n': 0}
+estado = {'desafio': None, 'revogados': [], 'trocas': [], 'revogou_no_google': False, 'n': 0, 'tt_revogados': [], 'meta_revogado': 0}
+SHOPEE_APP, SHOPEE_SECRET = '123456', 'S' * 32
+METAS = {'m-short': {'access_token': 'm-long', 'expires_in': 5184000}, 'm-long': {'access_token': 'm-long', 'expires_in': 5184000}}
 
 
 class Fake(BaseHTTPRequestHandler):
@@ -30,10 +35,45 @@ class Fake(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == '/userinfo' and self.headers.get('Authorization', '').startswith('Bearer acc-'): return self.resp(200, {'email': 'canal@exemplo.com'})
+        u = urllib.parse.urlparse(self.path); q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        auth = self.headers.get('Authorization', '')
+        if u.path == '/tt/v2/user/info/' and auth == 'Bearer tt-acc': return self.resp(200, {'data': {'user': {'display_name': 'Loja TT'}}})
+        if u.path == '/graph/oauth/access_token':
+            if q.get('client_id') != 'meta-app' or q.get('client_secret') != 'meta-segredo': return self.resp(400, {'error': {'code': 1}})
+            if q.get('code') == 'mgood': return self.resp(200, {'access_token': 'm-short', 'expires_in': 3600})
+            if q.get('grant_type') == 'fb_exchange_token' and q.get('fb_exchange_token') in METAS: return self.resp(200, METAS[q['fb_exchange_token']])
+            return self.resp(400, {'error': {'code': 190}})
+        if auth == 'Bearer m-long':
+            if u.path == '/graph/me': return self.resp(200, {'id': '1', 'name': 'Ana'})
+            if u.path == '/graph/me/permissions': return self.resp(200, {'data': [{'permission': p, 'status': 'granted'} for p in ('instagram_basic', 'instagram_content_publish', 'pages_show_list', 'pages_manage_posts')]})
+            if u.path == '/graph/me/accounts': return self.resp(200, {'data': [{'id': 'pg1', 'name': 'Página sem IG'}, {'id': 'pg2', 'name': 'Loja', 'instagram_business_account': {'id': 'ig2', 'username': 'lojadaana'}}]})
         self.resp(401, {})
 
+    def do_DELETE(self):
+        if self.path == '/graph/me/permissions' and self.headers.get('Authorization') == 'Bearer m-long': estado['meta_revogado'] += 1; return self.resp(200, {'success': True})
+        self.resp(404, {})
+
     def do_POST(self):
-        f = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(int(self.headers.get('Content-Length', 0))).decode()).items()}
+        bruto = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode()
+        if self.path == '/shopee':
+            a = dict(x.strip().split('=', 1) for x in self.headers.get('Authorization', '').removeprefix('SHA256 ').split(','))
+            if a.get('Credential') != SHOPEE_APP or a.get('Signature') != hashlib.sha256((SHOPEE_APP + a['Timestamp'] + bruto + SHOPEE_SECRET).encode()).hexdigest():
+                return self.resp(200, {'errors': [{'message': 'Invalid Signature', 'extensions': {'code': 10020}}]})
+            q = json.loads(bruto)['query']
+            if 'generateShortLink' in q: return self.resp(200, {'data': {'generateShortLink': {'shortLink': 'https://s.shopee.com.br/arara1'}}})
+            return self.resp(200, {'data': {'productOfferV2': {'nodes': [{'itemId': 1}]}}})
+        f = {k: v[0] for k, v in urllib.parse.parse_qs(bruto).items()}
+        if self.path == '/kiwify/v1/oauth/token':
+            return self.resp(200, {'access_token': 'kw-acc'}) if f.get('client_id') == 'kw-id' and f.get('client_secret') == 'kw-seg' else self.resp(401, {})
+        if self.path == '/tt/v2/oauth/revoke/': estado['tt_revogados'].append(f.get('token')); return self.resp(200, {})
+        if self.path == '/tt/v2/oauth/token/':
+            if f.get('client_key') != 'tt-chave' or f.get('client_secret') != 'tt-segredo': return self.resp(401, {'error': 'invalid_client'})
+            if f.get('grant_type') == 'authorization_code':
+                if f.get('code') != 'ttgood' or f.get('redirect_uri') != PUBLIC + '/api/v1/public/integracoes/tiktok/retorno': return self.resp(400, {'error': 'invalid_grant'})
+                return self.resp(200, {'access_token': 'tt-acc', 'refresh_token': 'tt-ref-1', 'open_id': 'oid-1', 'scope': 'user.info.basic,video.upload,video.list', 'expires_in': 86400, 'refresh_expires_in': 31536000})
+            if f.get('refresh_token') == 'tt-ref-1': return self.resp(200, {'access_token': 'tt-acc', 'refresh_token': 'tt-ref-2', 'expires_in': 86400, 'refresh_expires_in': 31536000})
+            if f.get('refresh_token') == 'tt-ref-2': return self.resp(200, {'access_token': 'tt-acc', 'refresh_token': 'tt-ref-2', 'expires_in': 86400})
+            return self.resp(400, {'error': 'invalid_grant'})
         if self.path == '/revoke': estado['revogados'].append(f.get('token')); return self.resp(200, {})
         if f.get('client_id') != 'cliente-teste' or f.get('client_secret') != 'segredo-google-teste': return self.resp(401, {'error': 'invalid_client'})
         estado['n'] += 1
@@ -61,6 +101,7 @@ def iniciar(cookie):
     assert d['url'].startswith(G + '/auth?') and q['client_id'] == ['cliente-teste'] and q['redirect_uri'] == [PUBLIC + '/api/v1/public/integracoes/google/retorno']
     assert q['code_challenge_method'] == ['S256'] and q['access_type'] == ['offline'] and q['prompt'] == ['consent'] and q['response_type'] == ['code']
     assert 'client_secret' not in d['url'] and 'youtube.upload' in q['scope'][0] and 'youtube.readonly' not in q['scope'][0] and ' youtube ' not in q['scope'][0], 'permissão mínima'
+    assert 'drive.file' in q['scope'][0] and 'yt-analytics.readonly' in q['scope'][0] and '/auth/drive ' not in q['scope'][0] + ' ', 'Drive só na pasta do app'
     estado['desafio'] = q['code_challenge'][0]
     return q['state'][0]
 
@@ -79,14 +120,14 @@ def corpo():
     assert http('/api/v1/me/integracoes/google/iniciar', {}, cookie=ana, csrf=False)[0] == 403
     assert http('/api/v1/me/integracoes/google/iniciar', {})[0] == 401
     # state inválido, repetido ou negado nunca grava nada
-    st, h = get('/api/v1/public/integracoes/google/retorno?code=x&state=' + 'z' * 43); assert st == 302 and h['Location'] == PUBLIC + '/#/integracoes?erro=expirado', h['Location']
+    st, h = get('/api/v1/public/integracoes/google/retorno?code=x&state=' + 'z' * 43); assert st == 302 and h['Location'] == PUBLIC + '/#/integracoes?erro=expirado&provedor=google', h['Location']
     state = iniciar(ana)
     assert sql(f"select count(*) from oauth_state where state_hash='{state}'") == '0', 'o state não fica em claro'
-    st, h = get(f'/api/v1/public/integracoes/google/retorno?error=access_denied&state={state}'); assert h['Location'].endswith('erro=negado'), h['Location']
-    assert get(f'/api/v1/public/integracoes/google/retorno?code=good&state={state}')[1]['Location'].endswith('erro=expirado'), 'state de uso único'
+    st, h = get(f'/api/v1/public/integracoes/google/retorno?error=access_denied&state={state}'); assert h['Location'].endswith('erro=negado&provedor=google'), h['Location']
+    assert get(f'/api/v1/public/integracoes/google/retorno?code=good&state={state}')[1]['Location'].endswith('erro=expirado&provedor=google'), 'state de uso único'
     # o usuário desmarcou a permissão de postar: nada é guardado e o acesso é revogado no Google
     state = iniciar(ana); st, h = get(f'/api/v1/public/integracoes/google/retorno?code=semescopo&state={state}')
-    assert h['Location'].endswith('erro=permissao') and sql("select count(*) from social_connection") == '0' and estado['revogados'] == ['refresh-secreto-1'], (h['Location'], estado)
+    assert h['Location'].endswith('erro=permissao&provedor=google') and sql("select count(*) from social_connection") == '0' and estado['revogados'] == ['refresh-secreto-1'], (h['Location'], estado)
     estado['revogados'].clear()
     # fluxo certo: PKCE confere, retorno para a página, refresh só cifrado
     state = iniciar(ana); st, h = get(f'/api/v1/public/integracoes/google/retorno?code=good&state={state}')
@@ -109,10 +150,75 @@ def corpo():
     state = iniciar(ana); assert get(f'/api/v1/public/integracoes/google/retorno?code=good&state={state}')[1]['Location'].endswith('conectado=google') and sql("select status from social_connection") == 'ATIVA', 'reconectar reativa'
     # desconectar: revoga no Google e apaga aqui
     estado['revogados'].clear()
-    st, d, _ = http('/api/v1/me/integracoes/google', cookie=ana, method='DELETE'); assert st == 200 and d == {'desconectado': True, 'revogadoNoGoogle': True}, d
+    st, d, _ = http('/api/v1/me/integracoes/google', cookie=ana, method='DELETE'); assert st == 200 and d == {'desconectado': True, 'revogadoNoProvedor': True, 'revogadoNoGoogle': True}, d
     assert estado['revogados'] == ['refresh-secreto-1'] and sql("select count(*) from social_connection") == '0'
     assert http(f'/api/v1/integracoes/{uid}/google/token', bearer=True)[0] == 404
+    # Google pede YouTube, Drive e Analytics num botão só; quem concedeu só o upload vê o que falta
+    state = iniciar(ana); get(f'/api/v1/public/integracoes/google/retorno?code=good&state={state}')
+    g = http('/api/v1/me/integracoes', cookie=ana)[1]['items'][0]
+    assert g['conectado'] and g['faltando'] == ['entregar no Drive', 'ler o desempenho (YouTube Analytics)'], g
+    outros(ana, bia, uid)
     print('OK: integração Google por usuário (PKCE, state único, permissão mínima, refresh cifrado, token só para o serviço, revogação)')
+
+
+def outros(ana, bia, uid):
+    """TikTok (sem PKCE, refresh girado), Meta (token longo, Página com Instagram), afiliados (testados antes de salvar), avisos."""
+    itens = {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=ana)[1]['items']}
+    assert list(itens) == ['GOOGLE', 'TIKTOK', 'META', 'KWAI', 'SHOPEE', 'MERCADO_LIVRE', 'MAGALU', 'AMAZON', 'HOTMART', 'KIWIFY'], list(itens)
+    assert itens['TIKTOK']['configurado'] and itens['KWAI']['tipo'] == 'assistido' and itens['SHOPEE']['tipo'] == 'credencial' and 'rascunho' in itens['TIKTOK']['limite']
+    assert [c['segredo'] for c in itens['SHOPEE']['campos']] == [False, True]
+    # --- TikTok
+    st, d, _ = http('/api/v1/me/integracoes/tiktok/iniciar', {}, cookie=ana); assert st == 200, d
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(d['url']).query)
+    assert d['url'].startswith(G + '/tt/auth?') and q['client_key'] == ['tt-chave'] and 'video.upload' in q['scope'][0] and 'tt-segredo' not in d['url']
+    st, h = get(f"/api/v1/public/integracoes/tiktok/retorno?code=ttgood&state={q['state'][0]}"); assert h['Location'] == PUBLIC + '/#/integracoes?conectado=tiktok', h['Location']
+    assert get(f"/api/v1/public/integracoes/google/retorno?code=good&state={q['state'][0]}")[1]['Location'].endswith('erro=expirado&provedor=google'), 'state de um provedor não serve no outro'
+    t = {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=ana)[1]['items']}['TIKTOK']
+    assert t['conectado'] and t['conta'] == 'Loja TT' and t['faltando'] == ['postar direto'], t
+    st, tk, _ = http(f'/api/v1/integracoes/{uid}/tiktok/token', bearer=True); assert st == 200 and tk['accessToken'] == 'tt-acc' and tk['open_id'] == 'oid-1' and 'tt-ref' not in json.dumps(tk), tk
+    assert http(f'/api/v1/integracoes/{uid}/tiktok/token', bearer=True)[0] == 200, 'o refresh girado (tt-ref-2) foi guardado'
+    st, d, _ = http('/api/v1/me/integracoes/tiktok', cookie=ana, method='DELETE'); assert d['desconectado'] and d['revogadoNoProvedor'] and estado['tt_revogados'] == ['tt-acc'], (d, estado)
+    # --- Meta: escolhe a Página que tem Instagram; o cliente pode trocar
+    st, d, _ = http('/api/v1/me/integracoes/meta/iniciar', {}, cookie=ana); q = urllib.parse.parse_qs(urllib.parse.urlparse(d['url']).query)
+    assert d['url'].startswith(G + '/fb/dialog?') and 'instagram_content_publish' in q['scope'][0]
+    st, h = get(f"/api/v1/public/integracoes/meta/retorno?code=mgood&state={q['state'][0]}"); assert h['Location'].endswith('conectado=meta'), h['Location']
+    m = {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=ana)[1]['items']}['META']
+    assert m['conta'] == '@lojadaana' and [p['escolhida'] for p in m['paginas']] == [False, True] and 'ler as métricas' in m['faltando'], m
+    assert sql("select position('m-long' in convert_from(refresh_cifrado,'LATIN1')) from social_connection where provider='META'") == '0'
+    st, tk, _ = http(f'/api/v1/integracoes/{uid}/meta/token', bearer=True); assert tk['pagina_id'] == 'pg2' and tk['ig_id'] == 'ig2', tk
+    st, d, _ = http('/api/v1/me/integracoes/meta/pagina', {'paginaId': 'pg1'}, cookie=ana, method='PUT'); assert st == 200 and d == {'paginaId': 'pg1', 'conta': 'Página sem IG', 'instagram': False}, d
+    assert http('/api/v1/me/integracoes/meta/pagina', {'paginaId': 'outra'}, cookie=ana, method='PUT')[0] == 400
+    assert http('/api/v1/me/integracoes/meta/pagina', {'paginaId': 'pg1'}, cookie=bia, method='PUT')[0] == 404
+    st, d, _ = http('/api/v1/me/integracoes/meta', cookie=ana, method='DELETE'); assert d['revogadoNoProvedor'] and estado['meta_revogado'] == 1
+    # --- afiliados: testados antes de salvar, cifrados, cada um vê os seus
+    st, d, _ = http('/api/v1/me/integracoes/shopee/credenciais', {'campos': {'appId': SHOPEE_APP, 'secret': 'X' * 32}}, cookie=ana, method='PUT')
+    assert st == 400 and 'recusou' in json.dumps(d) and sql("select count(*) from credencial_cliente") == '0', (st, d)
+    assert http('/api/v1/me/integracoes/shopee/credenciais', {'campos': {'appId': 'abc', 'secret': SHOPEE_SECRET}}, cookie=ana, method='PUT')[0] == 400, 'formato'
+    st, d, _ = http('/api/v1/me/integracoes/shopee/credenciais', {'campos': {'appId': SHOPEE_APP, 'secret': SHOPEE_SECRET}}, cookie=ana, method='PUT')
+    assert st == 200 and d['conta'] == 'AppID ' + SHOPEE_APP, (st, d)
+    assert sql(f"select position('{SHOPEE_SECRET}' in convert_from(campos_cifrados,'LATIN1')) from credencial_cliente") == '0', 'secret cifrado'
+    for prov, campos in (('mercado_livre', {'etiqueta': 'anaml'}), ('amazon', {'tag': 'loja-20'}), ('magalu', {'loja': 'anaofertas'})):
+        st, d, _ = http(f'/api/v1/me/integracoes/{prov}/credenciais', {'campos': campos}, cookie=ana, method='PUT'); assert st == 200, (prov, st, d)
+    assert http('/api/v1/me/integracoes/amazon/credenciais', {'campos': {'tag': 'semtraco'}}, cookie=bia, method='PUT')[0] == 400
+    conv = lambda u, c=ana: http('/api/v1/me/integracoes/afiliados/converter', {'url': u}, cookie=c)[1]
+    assert conv('https://shopee.com.br/produto-i.1.2')['url'] == 'https://s.shopee.com.br/arara1'
+    assert conv('https://www.amazon.com.br/Fone-X/dp/B0ABCDEF12/ref=sr_1_1?x=1')['url'] == 'https://www.amazon.com.br/dp/B0ABCDEF12?tag=loja-20'
+    ml = conv('https://produto.mercadolivre.com.br/MLB-123-fone?x=1&matt_word=velho')['url']
+    assert ml.startswith('https://produto.mercadolivre.com.br/MLB-123-fone?x=1&') and 'matt_word=anaml' in ml and 'velho' not in ml and 'matt_tool=arara' in ml, ml
+    assert conv('https://www.magazineluiza.com.br/fone-x/p/abc123/em/fone/')['url'] == 'https://www.magazinevoce.com.br/magazineanaofertas/fone-x/p/abc123/em/fone/'
+    assert not conv('https://shopee.com.br/produto-i.1.2', bia)['convertido'], 'sem credencial fica o link original'
+    assert http('/api/v1/me/integracoes/afiliados/converter', {'url': 'https://exemplo.com/x'}, cookie=ana)[0] == 400
+    st, d, _ = http('/api/v1/me/integracoes/kiwify/credenciais', {'campos': {'clientId': 'kw-id', 'clientSecret': 'errado', 'accountId': 'acc-1'}}, cookie=ana, method='PUT'); assert st == 400
+    st, d, _ = http('/api/v1/me/integracoes/kiwify/credenciais', {'campos': {'clientId': 'kw-id', 'clientSecret': 'kw-seg', 'accountId': 'acc-1'}}, cookie=ana, method='PUT'); assert st == 200, d
+    itens = {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=ana)[1]['items']}
+    assert itens['SHOPEE']['conectado'] and itens['KIWIFY']['conectado'] and not itens['HOTMART']['conectado'] and 'kw-seg' not in json.dumps(itens)
+    assert not {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=bia)[1]['items']}['SHOPEE']['conectado']
+    assert http('/api/v1/me/integracoes/shopee', cookie=ana, method='DELETE')[1] == {'desconectado': True}
+    # --- avisos
+    l = http('/api/v1/me/integracoes', cookie=bia)[1]; assert l['avisos'] == {'resumoWhatsapp': True, 'resumoEmail': True, 'hora': 20, 'driveEntrega': False}, l['avisos']
+    st, a, _ = http('/api/v1/me/integracoes/avisos', {'resumoEmail': False, 'hora': 21}, cookie=bia, method='PUT'); assert a == {'resumoWhatsapp': True, 'resumoEmail': False, 'hora': 21, 'driveEntrega': False}, a
+    assert http('/api/v1/me/integracoes/avisos', {'hora': 3}, cookie=bia, method='PUT')[0] == 400
+    print('OK: TikTok, Meta, afiliados e avisos')
 
 
 R.cenario = cenario
