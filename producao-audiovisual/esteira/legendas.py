@@ -247,8 +247,9 @@ def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max
             ws = []
             for i, w in linha:
                 if i in chaves:      # caixa: contorno grosso na cor de destaque e texto escuro (sem sombra)
-                    ws.append(f"{{\\c{ESCURO}\\3c{destaque_cor}\\bord{round(9 * escala)}\\shad0}}{w['mostra']}"
-                              f"{{\\3c&H00141414&\\bord{round(5 * escala)}\\shad{round(3 * escala)}}}")
+                    # \r volta ao estilo da linha: na fala do personagem (caixa opaca) um contorno escuro fixo
+                    # pintaria a caixa do resto da frase de preto, com o texto escuro sumindo dentro dela
+                    ws.append(f"{{\\c{ESCURO}\\3c{destaque_cor}\\bord{round(9 * escala)}\\shad0}}{w['mostra']}{{\\r}}")
                 else:
                     ws.append(f"{{\\c{destaque if i == ativa else normal}}}{w['mostra']}")
             partes.append(" ".join(ws))

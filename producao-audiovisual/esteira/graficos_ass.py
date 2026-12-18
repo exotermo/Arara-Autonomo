@@ -93,12 +93,21 @@ def _tempo_beat(beat, palavras, atraso, padrao):
     return padrao
 
 
+def _curto(t, n):
+    """Até n caracteres sem cortar palavra no meio, sem pontuação solta no fim."""
+    ws, out = t.split(), ""
+    for w in ws:
+        if len(out) + len(w) + (1 if out else 0) > n:
+            break
+        out = f"{out} {w}" if out else w
+    return (out or t[:n]).rstrip(".,;:—-– ")
+
+
 def tema(pacote):
     """Texto da etiqueta: roteiro.tema, senão o nome genérico do produto (curto)."""
     r = pacote.get("roteiro") or {}
     t = r.get("tema") or ((pacote.get("produto") or {}).get("nome_generico") or "").split("—")[0]
-    t = " ".join(t.split()[:4]).upper()
-    return t[:26]
+    return _curto(" ".join(t.split()[:4]).upper(), 26)
 
 
 def quiz_do_pacote(pacote, semente=7):
@@ -208,7 +217,7 @@ def gerar(preset, pacote, palavras, atraso, fim_video, largura=720, altura=1280,
                                                                 (x1 - 18 * s, y0 + 16 * s)], 7 * s), 6))
             add(t_ap, fim_quiz, _desenho(cor_tema if not certa else "&H00F28C28&", _circulo(x0 + 34 * s, y0 + 31 * s, 21 * s), 5))
             add(t_ap, fim_quiz, _texto(letras[k_], x0 + 34 * s, y0 + 31 * s, round(24 * s), branco, camada=6))
-            add(t_ap, fim_quiz, _texto(" ".join(op.split())[:24].upper(), x0 + 68 * s, y0 + 31 * s, round(24 * s), branco, an=4,
+            add(t_ap, fim_quiz, _texto(_curto(op.upper(), 24), x0 + 68 * s, y0 + 31 * s, round(24 * s), branco, an=4,
                                        camada=6))
         # anel de contagem (um evento por fração de segundo)
         cx, cy, r = W - 110 * s, 290 * s, 62 * s
