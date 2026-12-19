@@ -14,7 +14,8 @@ TMP="$ARQ.parcial"
 trap 'rm -f "$TMP"' EXIT
 docker compose -p arara-dev exec -T postgres pg_dump -U arara -d arara --format=custom --compress=6 > "$TMP"
 # confere que o arquivo é um dump legível antes de aceitar (um dump vazio ou cortado não substitui os antigos)
-docker compose -p arara-dev exec -T postgres pg_restore --list < "$TMP" | grep -q "TABLE DATA public flyway_schema_history" \
+# (grep sem -q: lê a listagem inteira; com pipefail, -q saía cedo e o pg_restore morria por SIGPIPE, falhando à toa)
+docker compose -p arara-dev exec -T postgres pg_restore --list < "$TMP" | grep "TABLE DATA public flyway_schema_history" >/dev/null \
   || { echo "backup inválido: $TMP" >&2; exit 1; }
 chmod 600 "$TMP"; mv "$TMP" "$ARQ"
 find "$DESTINO" -maxdepth 1 -name 'arara-*.dump' -mtime "+$((GUARDAR_DIAS - 1))" -delete
