@@ -99,10 +99,15 @@ def descer_lumi(p):
         os.killpg(p.pid, signal.SIGKILL); p.wait()
 
 
-def executar(ordem, python, rodar=subprocess.run, limite_s=2 * 3600, extra=None):
+def executar(ordem, python, rodar=subprocess.run, limite_s=2 * 3600, extra=None, avisar=None):
     """Roda cada passo; devolve {rotulo: {status, s}}. Respeita o tempo total (o lease da API é de 3 h)."""
     resumo, t0 = {}, time.time()
-    for rotulo, argv in ordem:
+    def aviso(etapa, i):
+        if avisar is None: return
+        try: avisar({'etapa': etapa, 'indice': i, 'total': len(ordem), 'passos': dict(resumo)})
+        except Exception: pass   # progresso é só informativo: nunca derruba a coleta
+    for i, (rotulo, argv) in enumerate(ordem, 1):
+        aviso(rotulo, i)
         if argv is None:
             resumo[rotulo] = {'status': 'PULADA', 'motivo': 'sem credencial no .env'}; continue
         resta = limite_s - (time.time() - t0)
@@ -117,6 +122,7 @@ def executar(ordem, python, rodar=subprocess.run, limite_s=2 * 3600, extra=None)
         except subprocess.TimeoutExpired:
             resumo[rotulo] = {'status': 'TEMPO', 's': round(time.time() - ini)}
         print(f'radar agendado: {rotulo} {resumo[rotulo]["status"]}', flush=True)
+    aviso(None, len(ordem))
     return resumo
 
 
@@ -132,7 +138,8 @@ def rodada(api, python, dono, subir=subir_lumi, descer=descer_lumi, rodar=subpro
     if not v.get('rodar'): return None
     lumi = subir() if v.get('lumi') else None
     try:
-        resumo = executar(comandos(v.get('fontes', []), os.environ, lumi is not None), python, rodar=rodar)
+        avisar = lambda pr: api.post('/api/v1/radar/agenda/progresso', {'dono': dono, 'progresso': {**pr, 'lumi': lumi is not None}})
+        resumo = executar(comandos(v.get('fontes', []), os.environ, lumi is not None), python, rodar=rodar, avisar=avisar)
     finally:
         descer(lumi)
     resumo['lumi'] = {'status': 'OK' if lumi is not None else ('DESLIGADO' if not v.get('lumi') else 'NAO_SUBIU')}

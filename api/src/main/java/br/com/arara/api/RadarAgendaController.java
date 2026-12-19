@@ -30,6 +30,7 @@ class RadarAgendaController {
                   @NotNull @Size(min = 1, max = 6) List<@NotBlank String> fontes, @NotNull Boolean lumi) {}
     record Fim(@NotBlank @Pattern(regexp = "OK|PARCIAL|FALHOU|INTERROMPIDA") String status, @NotBlank @Size(max = 80) String dono, JsonNode resumo) {}
     record Vez(@NotBlank @Size(max = 80) String dono) {}
+    record Progresso(@NotBlank @Size(max = 80) String dono, @NotNull JsonNode progresso) {}
 
     RadarAgendaController(JdbcTemplate db, ObjectMapper json) { this.db = db; this.json = json; }
 
@@ -73,7 +74,7 @@ class RadarAgendaController {
         if (!pedido && !ehAVez(horarios(a), ultima == null ? null : ultima.toInstant(), agora)) return Map.of("rodar", false, "motivo", "fora do horário");
         if (rodando != null)   // lease vencido: a coleta anterior morreu no meio
             db.update("UPDATE radar_agenda SET ultima_status='INTERROMPIDA',ultima_fim=now() WHERE id=1");
-        db.update("UPDATE radar_agenda SET rodando_desde=now(),dono=?,pedir_agora=false,ultima_inicio=now() WHERE id=1", v.dono());
+        db.update("UPDATE radar_agenda SET rodando_desde=now(),dono=?,pedir_agora=false,ultima_inicio=now(),progresso=NULL WHERE id=1", v.dono());
         return Map.of("rodar", true, "fontes", lista(a.get("fontes")), "lumi", a.get("lumi"), "pedido", pedido);
     }
 
@@ -82,8 +83,19 @@ class RadarAgendaController {
         servico(who);
         String resumo = f.resumo() == null ? null : json.writeValueAsString(f.resumo());
         if (resumo != null && resumo.length() > 8000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Resumo grande demais");
-        if (db.update("UPDATE radar_agenda SET rodando_desde=NULL,dono=NULL,ultima_fim=now(),ultima_status=?,ultima_resumo=?::jsonb WHERE id=1 AND dono=?",
+        if (db.update("UPDATE radar_agenda SET rodando_desde=NULL,dono=NULL,progresso=NULL,ultima_fim=now(),ultima_status=?,ultima_resumo=?::jsonb WHERE id=1 AND dono=?",
                 f.status(), resumo, f.dono()) == 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta coleta não tem o lease (venceu ou é de outro)");
+        return Map.of("ok", true);
+    }
+
+    /** Etapa em andamento, informada pelo serviço do host a cada passo: {etapa, indice, total, passos:{rotulo:{status,s}}}. */
+    @PostMapping("/api/v1/radar/agenda/progresso")
+    Map<String, Object> progresso(@Valid @RequestBody Progresso p, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws Exception {
+        servico(who);
+        String txt = json.writeValueAsString(p.progresso());
+        if (txt.length() > 8000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Progresso grande demais");
+        if (db.update("UPDATE radar_agenda SET progresso=?::jsonb WHERE id=1 AND dono=? AND rodando_desde IS NOT NULL", txt, p.dono()) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta coleta não tem o lease (venceu ou é de outro)");
         return Map.of("ok", true);
     }
@@ -116,6 +128,16 @@ class RadarAgendaController {
         try { r.put("ultimaResumo", a.get("ultima_resumo") == null ? null : json.readTree(a.get("ultima_resumo").toString())); }
         catch (Exception e) { r.put("ultimaResumo", null); }
         r.put("proxima", proxima(horarios(a), Instant.now()));
+        // Durante a coleta: etapa atual e quantos produtos já foram gravados ou atualizados desde o início, por loja.
+        Object desde = a.get("rodando_desde");
+        if (desde != null) {
+            try { r.put("progresso", a.get("progresso") == null ? null : json.readTree(a.get("progresso").toString())); }
+            catch (Exception e) { r.put("progresso", null); }
+            var porLoja = new LinkedHashMap<String, Object>();
+            for (var x : db.queryForList("SELECT marketplace,count(*) AS n FROM radar_product WHERE ultimo_visto>=? GROUP BY 1 ORDER BY 1", desde))
+                porLoja.put((String) x.get("marketplace"), x.get("n"));
+            r.put("atualizadosPorLoja", porLoja);
+        } else { r.put("progresso", null); r.put("atualizadosPorLoja", Map.of()); }
         return r;
     }
 

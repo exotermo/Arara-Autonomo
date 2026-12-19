@@ -173,8 +173,17 @@ def agenda_e_link(admin, comum, prod):
     assert st == 200 and v['rodar'] is True and v['fontes'] == ['amazon_br', 'shopee_feed'] and v['lumi'] is False, v   # 00:00 de hoje já passou
     assert http('/api/v1/radar/agenda/vez', {'dono': 'host:2'}, bearer=True)[1] == {'rodar': False, 'motivo': 'outra coleta em andamento'}
     assert http('/api/v1/radar/agenda/fim', {'status': 'OK', 'dono': 'host:2'}, bearer=True)[0] == 409, 'só o dono do lease encerra'
+    # progresso: só o dono informa; o painel vê a etapa e os produtos atualizados desde o início, por loja
+    prog = {'etapa': 'amazon_br', 'indice': 2, 'total': 5, 'passos': {'semear': {'status': 'OK', 's': 3}}}
+    assert http('/api/v1/radar/agenda/progresso', {'dono': 'host:2', 'progresso': prog}, bearer=True)[0] == 409
+    assert http('/api/v1/radar/agenda/progresso', {'dono': 'host:1', 'progresso': prog}, cookie=admin)[0] == 403
+    assert http('/api/v1/radar/agenda/progresso', {'dono': 'host:1', 'progresso': prog}, bearer=True)[0] == 200
+    assert http('/api/v1/radar/products', {**amz, 'preco': 51}, bearer=True, method='PUT')[0] == 200
+    st, ag, _ = http('/api/v1/dashboard/admin/radar/agenda', cookie=admin)
+    assert ag['progresso']['etapa'] == 'amazon_br' and ag['progresso']['passos']['semear']['status'] == 'OK' and ag['atualizadosPorLoja'] == {'AMAZON': 1}, ag
     assert http('/api/v1/radar/agenda/fim', {'status': 'PARCIAL', 'dono': 'host:1', 'resumo': {'amazon_br': {'status': 'OK'}}}, bearer=True)[0] == 200
     st, v, _ = http('/api/v1/radar/agenda/vez', {'dono': 'host:1'}, bearer=True); assert v['rodar'] is False and v['motivo'] == 'fora do horário', v
+    st, ag, _ = http('/api/v1/dashboard/admin/radar/agenda', cookie=admin); assert ag['progresso'] is None and ag['atualizadosPorLoja'] == {}, ag
     assert http('/api/v1/dashboard/admin/radar/rodar-agora', {}, cookie=admin)[1]['pedirAgora'] is True
     st, v, _ = http('/api/v1/radar/agenda/vez', {'dono': 'host:1'}, bearer=True); assert v['rodar'] is True and v['pedido'] is True, v
     # lease vencido: a próxima pergunta marca a anterior como interrompida e roda de novo (pedido)

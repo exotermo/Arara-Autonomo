@@ -1,5 +1,6 @@
 """Cliente da API do Arara para o Radar (token de serviço do ambiente; nunca impresso)."""
 import json
+import time
 import os
 import urllib.error
 import urllib.request
@@ -16,18 +17,24 @@ class ApiRadar:
         self.base = (base or os.environ.get('ARARA_API_URL', 'http://127.0.0.1:8085')).rstrip('/')
         self._abrir = abrir
 
+    TENTATIVAS, ESPERA = 12, 10
+
     def _chamar(self, metodo, caminho, corpo=None):
         req = urllib.request.Request(self.base + caminho, method=metodo,
                                      data=None if corpo is None else json.dumps(corpo, ensure_ascii=False).encode(),
                                      headers={'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
-        try:
-            with self._abrir(req, timeout=30) as r:
-                bruto = r.read(2_000_000)
-                return json.loads(bruto) if bruto else None
-        except urllib.error.HTTPError as e:
-            raise ErroApi(f'API recusou {metodo} {caminho}: HTTP {e.code}') from None
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise ErroApi(f'Falha ao falar com a API ({type(e).__name__})') from None
+        # A API pode reiniciar (deploy) no meio de uma coleta longa: falha de conexão e 502/503 tentam de novo por ~2 min.
+        for tentativa in range(self.TENTATIVAS):
+            try:
+                with self._abrir(req, timeout=30) as r:
+                    bruto = r.read(2_000_000)
+                    return json.loads(bruto) if bruto else None
+            except urllib.error.HTTPError as e:
+                if e.code in (502, 503) and tentativa + 1 < self.TENTATIVAS: time.sleep(self.ESPERA); continue
+                raise ErroApi(f'API recusou {metodo} {caminho}: HTTP {e.code}') from None
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                if tentativa + 1 < self.TENTATIVAS: time.sleep(self.ESPERA); continue
+                raise ErroApi(f'Falha ao falar com a API ({type(e).__name__})') from None
 
     def nicho(self, slug, nome, origem='SEED', ativo=True, score=None, motivos=None, produtos_ids=None):
         corpo = {'slug': slug, 'nome': nome, 'origem': origem, 'ativo': ativo, 'score': score}

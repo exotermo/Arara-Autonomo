@@ -39,6 +39,9 @@ class Agendado(unittest.TestCase):
         fim = api.chamadas[-1]
         self.assertEqual(fim[0], '/api/v1/radar/agenda/fim')
         r = fim[1]['resumo']
+        prog = [c[1]['progresso'] for c in api.chamadas if c[0].endswith('/progresso')]
+        self.assertEqual([x['etapa'] for x in prog], ['semear', 'amazon_br', 'google_trends', 'shopee_api', 'sugerir', None])
+        self.assertEqual((prog[2]['indice'], prog[2]['total']), (3, 5)); self.assertEqual(prog[2]['passos']['amazon_br']['status'], 'OK')
         self.assertEqual((r['amazon_br']['status'], r['google_trends']['status'], r['shopee_api']['status'], r['lumi']['status']), ('OK', 'ERRO', 'PULADA', 'OK'))
 
     def test_fora_da_vez_nao_roda(self):
@@ -102,3 +105,21 @@ class CacheLumi(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ClienteTentaDeNovo(unittest.TestCase):
+    def test_api_reiniciando_nao_derruba_a_coleta(self):
+        import io, urllib.error
+        from arara_pesquisa.radar.cliente import ApiRadar, ErroApi
+        falhas = [urllib.error.URLError('recusada'), urllib.error.HTTPError('u', 502, 'x', {}, None)]
+        class Resp(io.BytesIO):
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+        def abrir(req, timeout):
+            if falhas: raise falhas.pop(0)
+            return Resp(b'{"ok": true}')
+        api = ApiRadar(token='x' * 40, base='http://teste', abrir=abrir); api.ESPERA = 0
+        self.assertEqual(api._chamar('GET', '/x'), {'ok': True})
+        def recusa(req, timeout): raise urllib.error.HTTPError('u', 400, 'x', {}, None)
+        api = ApiRadar(token='x' * 40, base='http://teste', abrir=recusa); api.ESPERA = 0
+        with self.assertRaises(ErroApi): api._chamar('GET', '/x')
