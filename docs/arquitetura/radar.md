@@ -85,3 +85,8 @@ Os seletores do bookmarklet (`a.poly-component__title`, `aria-label` de preço) 
   A lista do `RADAR` manda a comissão e o link normal do produto. O link de afiliado só sai quando a pessoa pede.
 - **Resumo das 20h:** quem tem a frente RADAR recebe até 3 achados novos, com a comissão e o link.
 - **Plano `radar-afiliado`:** R$ 19,90/mês, frentes RADAR e LINK, sem vídeo.
+- **Preferências de cada cliente** (`radar_preferencia`, `GET/PUT /api/v1/dashboard/radar/preferencias`, frente RADAR):
+  - o que se escolhe: lojas, nichos, faixa de preço, comissão mínima e achados por dia no resumo (0 a 10);
+  - onde vale: no painel (`?todas=true` ignora), na lista `RADAR` do WhatsApp e no resumo das 20h;
+  - a coleta continua uma só, na agenda do admin; a API aberta não aplica o filtro;
+  - com comissão mínima, o produto sem comissão conhecida fica de fora.

@@ -564,6 +564,7 @@ cliente, motor `2d_papel` próprio (`blender/estudio2d/`), e depois os estilos e
   - Lumi ligado só durante a coleta, com cache e orçamento.
 - **Comissão com origem:** Shopee pela API, Mercado Livre pela central, Amazon estimada pela tabela oficial por categoria. O valor em R$ aparece no painel, no WhatsApp e no resumo.
 - **`AFILIADO <n>` e "Gerar meu link"** com as credenciais do próprio usuário.
+- **Preferências do Radar por cliente:** lojas, nichos, preço, comissão mínima e achados por dia (V43).
 - **Plano "Radar + Afiliado"** a R$ 19,90/mês.
 - **Correção:** um `LINK` recusado no WhatsApp marcava a transação do webhook para rollback (regressão do marco 110). Agora o comando roda num savepoint.
 - **Falta:**

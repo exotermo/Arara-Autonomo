@@ -82,7 +82,7 @@ class OpenApiController {
                                  @RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset,
                                  @RequestAttribute(Principal.ATRIBUTO) Principal who) {
         escopo(who, "radar:read");
-        return radar.produtos(nicho, subnicho, status, null, q, limit, offset, who);
+        return radar.produtos(nicho, subnicho, status, null, q, limit, offset, true, who);   // API aberta: sem o filtro de preferências (marco 112)
     }
 
     record Decisao(@NotNull @Pattern(regexp = "NOVO|APROVADO|DESCARTADO") String status) {}

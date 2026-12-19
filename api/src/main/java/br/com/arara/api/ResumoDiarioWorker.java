@@ -116,11 +116,14 @@ class ResumoDiarioWorker {
         boolean temRadar = Boolean.TRUE.equals(db.queryForObject("""
             SELECT u.role='ADMIN' OR 'RADAR'=ANY(u.frentes) OR EXISTS (SELECT 1 FROM entitlement e WHERE lower(e.email)=lower(u.email)
               AND e.expira_em>now() AND 'RADAR'=ANY(e.frentes)) FROM app_user u WHERE u.id=?""", Boolean.class, u));
-        List<Map<String, Object>> achados = !temRadar ? List.of() : db.queryForList("""
-            SELECT p.nome,p.marketplace,p.url,p.preco,p.comissao_pct,p.comissao_origem FROM radar_product p
+        // Quantos e quais: preferências do cliente (Radar → Minhas preferências); 0 achados = não manda a seção.
+        var pref = db.queryForList("SELECT achados_por_dia FROM radar_preferencia WHERE user_id=?", Integer.class, u);
+        int quantos = pref.isEmpty() ? 3 : pref.getFirst();
+        List<Map<String, Object>> achados = !temRadar || quantos == 0 ? List.of() : db.queryForList("""
+            SELECT p.nome,p.marketplace,p.url,p.preco,p.comissao_pct,p.comissao_origem FROM radar_product p LEFT JOIN radar_niche n ON n.id=p.nicho_id
             WHERE p.primeiro_visto>now()-interval '2 days' AND p.score>0
-              AND NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.user_id=? AND d.product_id=p.id)
-            ORDER BY p.score DESC,p.id LIMIT 3""", u);
+              AND NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.user_id=? AND d.product_id=p.id)""" + RadarPreferenciaController.FILTRO + """
+            ORDER BY p.score DESC,p.id LIMIT ?""", u, u, quantos);
         d.put("achadosRadar", achados);
         boolean novidade = !achados.isEmpty() || !prontos.isEmpty() || (int) d.get("aprovacoesPendentes") > 0 || !((List<?>) d.get("publicados")).isEmpty()
             || (int) d.get("esperandoVoce") > 0 || (int) d.get("falhas") > 0 || (int) d.get("vendasHoje") > 0;

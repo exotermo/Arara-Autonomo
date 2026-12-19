@@ -77,8 +77,8 @@ class PomboComandos {
             FROM radar_product p LEFT JOIN radar_niche n ON n.id=p.nicho_id
             WHERE NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.user_id=? AND d.product_id=p.id)
               AND NOT EXISTS (SELECT 1 FROM whatsapp_sugestao s WHERE s.user_id=? AND s.product_id=p.id AND s.criado_em>now()-make_interval(days=>?))
-              AND (?::text IS NULL OR n.nome ILIKE ? OR n.slug ILIKE ?)
-            ORDER BY p.score DESC NULLS LAST,p.ultimo_visto DESC LIMIT ?""", user, user, REPETIR_DIAS, busca, busca, busca, SUGESTOES);
+              AND (?::text IS NULL OR n.nome ILIKE ? OR n.slug ILIKE ?)""" + RadarPreferenciaController.FILTRO + """
+            ORDER BY p.score DESC NULLS LAST,p.ultimo_visto DESC LIMIT ?""", user, user, REPETIR_DIAS, busca, busca, busca, user, SUGESTOES);
         if (itens.isEmpty()) return nicho == null ? "Não há produtos novos no Radar agora." : "Não achei produtos novos no nicho \"" + cortar(nicho, 40) + "\".";
         UUID lote = UUID.randomUUID();
         var t = new StringBuilder("Radar: " + itens.size() + " produto(s) novo(s)\n");

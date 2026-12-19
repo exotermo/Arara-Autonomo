@@ -142,7 +142,7 @@ def cenario():
     assert http('/api/v1/radar/limpeza?dias=30', bearer=True, method='POST')[1]['produtos'] == 0, 'repetir não apaga mais nada'
     agenda_e_link(admin, comum, prod)
     print('OK: nichos, coletas, sinais idempotentes, produtos com upsert, leitura pelo painel, decisão só do admin e CSRF')
-    print('OK: agenda da coleta (vez, lease, rodar agora, só admin), comissão com origem e valor, link de afiliado pelo Radar')
+    print('OK: agenda da coleta (vez, lease, rodar agora, só admin), comissão com origem e valor, link de afiliado e preferências de cada cliente')
 
 
 def agenda_e_link(admin, comum, prod):
@@ -185,6 +185,28 @@ def agenda_e_link(admin, comum, prod):
     http('/api/v1/radar/agenda/fim', {'status': 'OK', 'dono': 'host:3'}, bearer=True)
     sql("update radar_agenda set ultima_inicio=now()-interval '2 days'")
     assert http('/api/v1/radar/agenda/vez', {'dono': 'h'}, bearer=True)[1]['motivo'] == 'agenda desligada'
+    preferencias(admin, comum)
+
+
+def preferencias(admin, comum):
+    # cada cliente escolhe o que vê: lojas, nichos, preço e comissão mínima (a coleta continua uma só)
+    base = '/api/v1/dashboard/radar/preferencias'
+    st, pr, _ = http(base, cookie=comum); assert st == 200 and pr['lojas'] == ['SHOPEE', 'AMAZON', 'MERCADO_LIVRE'] and pr['achadosPorDia'] == 3, pr
+    antes = http('/api/v1/dashboard/radar/products', cookie=comum)[1]
+    assert {i['marketplace'] for i in antes['items']} == {'SHOPEE', 'AMAZON'} and antes['preferencias'] is True, antes
+    for ruim in ({'lojas': []}, {'lojas': ['EBAY']}, {'precoMin': 50, 'precoMax': 10}, {'comissaoMinPct': 101}, {'achadosPorDia': 11}, {'nichos': ['nao-existe']}):
+        st, d, _ = http(base, ruim, cookie=comum, method='PUT'); assert st == 400 and d.get('message'), (ruim, st, d)
+    st, pr, _ = http(base, {'lojas': ['AMAZON'], 'nichos': ['organizacao-casa'], 'precoMax': 100, 'comissaoMinPct': 5, 'achadosPorDia': 5}, cookie=comum, method='PUT')
+    assert st == 200 and pr['lojas'] == ['AMAZON'] and pr['nichos'] == ['organizacao-casa'] and float(pr['precoMax']) == 100, pr
+    st, lista, _ = http('/api/v1/dashboard/radar/products', cookie=comum)
+    assert lista['items'] and {i['marketplace'] for i in lista['items']} == {'AMAZON'}, lista
+    assert http(base, {'lojas': ['AMAZON'], 'comissaoMinPct': 9}, cookie=comum, method='PUT')[0] == 200
+    assert http('/api/v1/dashboard/radar/products', cookie=comum)[1]['items'] == [], 'Amazon a 8% fica abaixo da comissão mínima'
+    assert len(http('/api/v1/dashboard/radar/products?todas=true', cookie=comum)[1]['items']) == len(antes['items']), 'todas=true ignora as preferências'
+    assert {i['marketplace'] for i in http('/api/v1/dashboard/radar/products', cookie=admin)[1]['items']} == {'SHOPEE', 'AMAZON'}, 'preferência é de cada um'
+    sql("update app_user set frentes='{VIDEO3D}' where email='comum@exemplo.com'")
+    assert http(base, cookie=comum)[0] == 403 and http(base, {'lojas': ['AMAZON']}, cookie=comum, method='PUT')[0] == 403
+    sql("update app_user set frentes='{RADAR,VIDEO3D}' where email='comum@exemplo.com'")
 
 
 def main():

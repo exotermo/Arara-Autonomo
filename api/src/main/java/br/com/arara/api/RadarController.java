@@ -180,6 +180,7 @@ class RadarController {
                                  @RequestParam(required = false) @Pattern(regexp = "amazon_bestsellers|amazon_new_releases|amazon_movers_and_shakers|amazon_br") String lista,
                                  @RequestParam(required = false) @Size(min = 2, max = 60) String q,
                                  @RequestParam(defaultValue = "50") int limit, @RequestParam(defaultValue = "0") int offset,
+                                 @RequestParam(defaultValue = "false") boolean todas,
                                  @RequestAttribute(Principal.ATRIBUTO) Principal who) {
         radar(who);
         if (limit < 1 || limit > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit entre 1 e 200");
@@ -194,11 +195,15 @@ class RadarController {
               AND CASE WHEN ?::text IS NULL THEN COALESCE(d.status,'NOVO')<>'DESCARTADO' WHEN ?::text='NOVO' THEN d.status IS NULL
                   WHEN ?::text='ATIVOS' THEN d.status IN ('APROVADO','VIROU_VIDEO') ELSE d.status=?::text END
               AND (?::text IS NULL OR p.nome ILIKE ?) AND (?::text IS NULL OR p.score_detalhe->'listas' @> ?::jsonb)""";
-        Object[] filtro = {quem(who), nicho, nicho, subnicho, subnicho, status, status, status, status, busca, busca, listaJson, listaJson};
+        // Preferências do cliente (lojas, nichos, preço, comissão mínima): valem por padrão; ?todas=true mostra tudo.
+        boolean filtrar = !todas && who.userId() != null;
+        if (filtrar) onde += RadarPreferenciaController.FILTRO;
+        Object[] filtro = filtrar ? new Object[]{quem(who), nicho, nicho, subnicho, subnicho, status, status, status, status, busca, busca, listaJson, listaJson, who.userId()}
+                                  : new Object[]{quem(who), nicho, nicho, subnicho, subnicho, status, status, status, status, busca, busca, listaJson, listaJson};
         long total = db.queryForObject("SELECT count(*) " + onde, Long.class, filtro);
         Object[] args = java.util.Arrays.copyOf(filtro, filtro.length + 2);
         args[filtro.length] = limit; args[filtro.length + 1] = offset;
-        return Map.of("total", total, "items", limpar(db.queryForList("""
+        return Map.of("total", total, "preferencias", filtrar, "items", limpar(db.queryForList("""
             SELECT p.id,p.nome,p.marketplace,p.url,p.preco,p.avaliacao,p.vendas,p.comissao_pct AS "comissaoPct",p.comissao_origem AS "comissaoOrigem",
               round(p.preco*p.comissao_pct/100,2) AS "comissaoValor",p.imagem_url AS "imagemUrl",
               COALESCE(d.status,'NOVO') AS status,d.projeto_id AS "projetoId",p.score,p.score_detalhe AS "scoreDetalhe",p.ultimo_visto AS "ultimoVisto",
