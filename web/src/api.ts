@@ -153,7 +153,16 @@ export interface ConfigAgendaRadar {
   fontes: string[]
   lumi: boolean
 }
+export interface ProgressoRadar {
+  etapa: string | null
+  indice: number
+  total: number
+  lumi: boolean
+  passos: Record<string, { status: 'OK' | 'ERRO' | 'PULADA' | 'TEMPO' | 'SEM_TEMPO'; s?: number; motivo?: string }>
+}
 export interface RadarAgenda extends ConfigAgendaRadar {
+  progresso: ProgressoRadar | null
+  atualizadosPorLoja: Partial<Record<LojaRadar, number>>
   fontesDisponiveis: string[]
   pedirAgora: boolean
   rodandoDesde: string | null

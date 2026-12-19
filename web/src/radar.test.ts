@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { RadarAgenda } from './api'
+import type { ProgressoRadar, RadarAgenda } from './api'
 import {
   alternarLoja, comissaoRadar, intervaloAgenda, padraoRadar, resumoPreferencias, statusAgenda,
-  temFiltroAtivo, validarHorarios, validarPreferencias,
+  temFiltroAtivo, validarHorarios, validarPreferencias, duracaoEtapa, etapasColeta, tempoDecorrido, textoEtapa, totalAtualizados,
 } from './radar'
 import { unidadePlano } from './paginas/Comprar'
 
@@ -26,7 +26,7 @@ describe('comissão do Radar', () => {
 describe('agenda da busca', () => {
   const agenda: RadarAgenda = {
     ativo: true, horarios: ['04:30'], fontes: ['amazon_br'], fontesDisponiveis: ['amazon_br'], lumi: true,
-    pedirAgora: false, rodandoDesde: null, ultimaInicio: '2026-12-19T07:30:00Z', ultimaFim: '2026-12-19T08:12:00Z',
+    progresso: null, atualizadosPorLoja: {}, pedirAgora: false, rodandoDesde: null, ultimaInicio: '2026-12-19T07:30:00Z', ultimaFim: '2026-12-19T08:12:00Z',
     ultimaStatus: 'OK', ultimaResumo: null, proxima: '2026-12-20T07:30:00Z',
   }
   it('aceita de um a seis horários distintos no formato HH:MM', () => {
@@ -42,7 +42,7 @@ describe('agenda da busca', () => {
     expect(intervaloAgenda(agenda)).toBe(60000)
     expect(intervaloAgenda({ ...agenda, pedirAgora: true })).toBe(15000)
     const rodando = { ...agenda, rodandoDesde: agenda.ultimaInicio }
-    expect(intervaloAgenda(rodando)).toBe(15000)
+    expect(intervaloAgenda(rodando)).toBe(10000)
     expect(statusAgenda(rodando)).toEqual(['Rodando desde 04:30'])
     expect(statusAgenda({ ...agenda, ativo: false })).toContain('Sem busca agendada')
   })
@@ -84,5 +84,44 @@ describe('preferências pessoais do Radar', () => {
       .toBe('Amazon, Shopee · até R$ 100 · comissão ≥ 8%')
     expect(resumoPreferencias({ ...padrao, nichos: ['casa', 'esporte', 'livros'], precoMin: 10.5, precoMax: 50 }))
       .toBe('Todas as lojas · 3 nichos · R$ 10,50 a R$ 50')
+  })
+})
+
+describe('progresso da coleta', () => {
+  const progresso: ProgressoRadar = {
+    etapa: 'amazon_br', indice: 2, total: 4, lumi: true, passos: { semear: { status: 'OK', s: 12 } },
+  }
+  it('respeita a ordem das fontes ligadas entre a preparação e a seleção', () => {
+    const etapas = etapasColeta(['amazon_br', 'youtube'], progresso)
+    expect(etapas.map(p => [p.id, p.status])).toEqual([
+      ['semear', 'OK'], ['amazon_br', 'ATUAL'], ['youtube', 'PENDENTE'], ['sugerir', 'PENDENTE'],
+    ])
+    expect(etapas[0].segundos).toBe(12)
+    expect(duracaoEtapa(12)).toBe('12 s')
+    expect(duracaoEtapa(123.1)).toBe('2 min 3 s')
+  })
+  it('mantém as etapas puladas, erros e tempos esgotados', () => {
+    const etapas = etapasColeta(['youtube', 'amazon_br', 'shopee_api', 'google_trends'], {
+      ...progresso, etapa: 'sugerir', indice: 6, total: 6, passos: {
+        ...progresso.passos, youtube: { status: 'ERRO' }, amazon_br: { status: 'TEMPO' },
+        shopee_api: { status: 'PULADA' }, google_trends: { status: 'SEM_TEMPO' },
+      },
+    })
+    expect(etapas.map(p => p.status)).toEqual(['OK', 'ERRO', 'TEMPO', 'PULADA', 'SEM_TEMPO', 'ATUAL'])
+  })
+  it('usa os nomes amigáveis e reconhece a finalização', () => {
+    expect(textoEtapa(progresso)).toBe('Etapa 2 de 4: Amazon (mais vendidos, novidades, em alta)')
+    expect(textoEtapa({ ...progresso, etapa: 'semear' })).toContain('Preparando nichos')
+    expect(textoEtapa({ ...progresso, etapa: 'sugerir' })).toContain('Escolhendo os melhores')
+    expect(textoEtapa({ ...progresso, etapa: null })).toBe('Finalizando')
+  })
+  it('soma os produtos das lojas e aceita contadores parciais ou vazios', () => {
+    expect(totalAtualizados({ AMAZON: 132, SHOPEE: 250, MERCADO_LIVRE: 30 })).toBe(412)
+    expect(totalAtualizados({ AMAZON: 132 })).toBe(132)
+    expect(totalAtualizados({})).toBe(0)
+  })
+  it('coleta antiga exibe o tempo sem inventar etapas', () => {
+    expect(etapasColeta(['amazon_br'], null)).toEqual([])
+    expect(tempoDecorrido('2026-12-19T04:00:00Z', Date.parse('2026-12-19T04:12:11Z'))).toBe('há 12 min')
   })
 })

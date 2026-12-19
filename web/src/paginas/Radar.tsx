@@ -130,7 +130,7 @@ export default function Radar({ usuario }: { usuario: Usuario }) {
         {coletas && coletas.length === 0 && <p className="nota">Nenhuma busca concluída ainda.</p>}
       </div>
 
-      {usuario.role === 'ADMIN' && <Suspense fallback={<p className="nota">Carregando agenda…</p>}><AgendaRadar /></Suspense>}
+      {usuario.role === 'ADMIN' && <Suspense fallback={<p className="nota">Carregando agenda…</p>}><AgendaRadar aoTerminar={() => setRodada(r => r + 1)} /></Suspense>}
 
       {preferencias && temFiltroAtivo(preferencias) && <div className="prefs-faixa">
         <div>

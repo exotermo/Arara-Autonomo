@@ -1,4 +1,4 @@
-import type { FiltrosRadar, LojaRadar, RadarAgenda, RadarNicho, RadarProduto } from './api'
+import type { FiltrosRadar, LojaRadar, ProgressoRadar, RadarAgenda, RadarNicho, RadarProduto } from './api'
 
 export const fontesRadar: Record<string, string> = {
   amazon_br: 'Amazon (mais vendidos, novidades, em alta)',
@@ -30,7 +30,7 @@ export function validarHorarios(horarios: string[]) {
   return null
 }
 
-export const intervaloAgenda = (a: RadarAgenda | null) => a?.rodandoDesde || a?.pedirAgora ? 15000 : 60000
+export const intervaloAgenda = (a: RadarAgenda | null) => a?.rodandoDesde ? 10000 : a?.pedirAgora ? 15000 : 60000
 
 const zona = 'America/Sao_Paulo'
 const hora = (data: string) => new Date(data).toLocaleTimeString('pt-BR', { timeZone: zona, hour: '2-digit', minute: '2-digit' })
@@ -88,4 +88,38 @@ export function resumoPreferencias(p: FiltrosRadar, nichos: RadarNicho[] = []) {
   else if (p.precoMax != null) partes.push('até ' + reais(p.precoMax))
   if (p.comissaoMinPct != null) partes.push('comissão ≥ ' + p.comissaoMinPct.toLocaleString('pt-BR') + '%')
   return partes.join(' · ')
+}
+
+const nomesEtapas: Record<string, string> = {
+  ...fontesRadar, semear: 'Preparando nichos', sugerir: 'Escolhendo os melhores',
+}
+
+export function textoEtapa(p: ProgressoRadar) {
+  return p.etapa == null ? 'Finalizando' : `Etapa ${p.indice} de ${p.total}: ${nomesEtapas[p.etapa] ?? p.etapa}`
+}
+
+export function etapasColeta(fontes: string[], progresso: ProgressoRadar | null) {
+  if (!progresso) return []
+  return ['semear', ...fontes, 'sugerir'].map(id => {
+    const passo = progresso.passos[id]
+    return {
+      id, nome: nomesEtapas[id] ?? id,
+      status: id === progresso.etapa ? 'ATUAL' as const : passo?.status ?? 'PENDENTE' as const,
+      segundos: passo?.s, motivo: passo?.motivo,
+    }
+  })
+}
+
+export function totalAtualizados(contadores: RadarAgenda['atualizadosPorLoja']) {
+  return (contadores.AMAZON ?? 0) + (contadores.SHOPEE ?? 0) + (contadores.MERCADO_LIVRE ?? 0)
+}
+
+export function duracaoEtapa(segundos: number) {
+  const s = Math.round(segundos)
+  return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '')
+}
+
+export function tempoDecorrido(inicio: string, agora = Date.now()) {
+  const minutos = Math.floor((agora - Date.parse(inicio)) / 60000)
+  return minutos > 0 ? 'há ' + minutos + ' min' : 'há menos de 1 min'
 }

@@ -1,15 +1,54 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type ConfigAgendaRadar, type RadarAgenda } from '../api'
-import { fontesRadar, intervaloAgenda, statusAgenda, validarHorarios } from '../radar'
+import {
+  duracaoEtapa, etapasColeta, fontesRadar, intervaloAgenda, statusAgenda,
+  tempoDecorrido, textoEtapa, totalAtualizados, validarHorarios,
+} from '../radar'
 import { useSondagem } from '../rota'
+
+const situacoes = {
+  OK: ['✓', 'Concluída'], ERRO: ['✕', 'Erro'], TEMPO: ['✕', 'Tempo esgotado'],
+  SEM_TEMPO: ['–', 'Sem tempo'], PULADA: ['–', 'pulada · sem credencial'],
+  ATUAL: ['', 'Em andamento'], PENDENTE: ['○', 'Aguardando'],
+}
+
+function ProgressoColeta({ agenda }: { agenda: RadarAgenda }) {
+  const { progresso, fontes, atualizadosPorLoja: lojas } = agenda
+  return <div className="coleta-progresso">
+    {progresso && <>
+      <div className="agenda-linha">
+        <strong id="radar-etapa" role="status">{textoEtapa(progresso)}</strong>
+        {progresso.lumi && <span className="coleta-lumi">Lumi ligado</span>}
+      </div>
+      <progress aria-labelledby="radar-etapa" value={progresso.indice} max={progresso.total} />
+      <ol aria-label="Etapas da coleta">
+        {etapasColeta(fontes, progresso).map(p => {
+          const [icone, rotulo] = situacoes[p.status]
+          const detalhe = ['PULADA', 'SEM_TEMPO', 'ERRO', 'TEMPO'].includes(p.status)
+          return <li key={p.id} data-passo={p.status} aria-current={p.status === 'ATUAL' ? 'step' : undefined}>
+            <span className="coleta-icone" role="img" aria-label={rotulo}>{icone}</span>
+            <span>{p.nome}{detalhe && <small title={p.motivo}> · {rotulo}</small>}</span>
+            {p.segundos != null && <span className="nota">{duracaoEtapa(p.segundos)}</span>}
+          </li>
+        })}
+      </ol>
+    </>}
+    <div className="coleta-contadores" role="status">
+      <strong>Produtos atualizados nesta coleta:</strong>{' '}
+      <span>Amazon <b>{lojas?.AMAZON ?? 0}</b></span> · <span>Shopee <b>{lojas?.SHOPEE ?? 0}</b></span> · <span>Mercado Livre <b>{lojas?.MERCADO_LIVRE ?? 0}</b></span>
+    </div>
+  </div>
+}
 
 function EstadoAgenda({ agenda }: { agenda: RadarAgenda }) {
   const resumo = Object.entries(agenda.ultimaResumo ?? {})
   return <>
     <div className="agenda-estado" role="status" data-rodando={!!agenda.rodandoDesde}>
       {statusAgenda(agenda).map(texto => <span key={texto}>{texto}</span>)}
+      {agenda.rodandoDesde && <span>{tempoDecorrido(agenda.rodandoDesde)}</span>}
     </div>
-    {resumo.length > 0 && <details>
+    {agenda.rodandoDesde && <ProgressoColeta agenda={agenda} />}
+    {!agenda.rodandoDesde && resumo.length > 0 && <details>
       <summary>Última busca por fonte</summary>
       {resumo.map(([fonte, r]) => <p className="nota" key={fonte}>
         <strong>{fontesRadar[fonte] ?? fonte}</strong> · {r.status === 'PULADA' ? 'sem credencial no .env' : r.status}
@@ -20,11 +59,28 @@ function EstadoAgenda({ agenda }: { agenda: RadarAgenda }) {
   </>
 }
 
-export default function AgendaRadar() {
+export default function AgendaRadar({ aoTerminar }: { aoTerminar: () => void }) {
   const [agenda, setAgenda] = useState<RadarAgenda | null>(null)
   const [rodada, atualizar] = useState(0)
   const { dados, erro: falha } = useSondagem(api.agendaRadar, intervaloAgenda, [rodada])
   useEffect(() => { if (dados) setAgenda(dados) }, [dados])
+
+  // A resposta final já vem sem contadores. Guarde a última amostra da coleta ativa.
+  const anterior = useRef<RadarAgenda | null>(null)
+  const [conclusao, setConclusao] = useState('')
+  useEffect(() => {
+    if (!agenda) return
+    const ultima = anterior.current
+    anterior.current = agenda
+    if (agenda.rodandoDesde) {
+      setConclusao('')
+    } else if (ultima?.rodandoDesde) {
+      const total = totalAtualizados(ultima.atualizadosPorLoja ?? {})
+      const quantidade = total === 1 ? '1 produto atualizado' : total.toLocaleString('pt-BR') + ' produtos atualizados'
+      setConclusao('Coleta terminada: ' + (agenda.ultimaStatus ?? 'sem status') + ' · ' + quantidade)
+      aoTerminar()
+    }
+  }, [agenda, aoTerminar])
 
   // A sondagem atualiza o andamento sem sobrescrever edições ainda não salvas.
   const [rascunho, setRascunho] = useState<ConfigAgendaRadar | null>(null)
@@ -75,6 +131,7 @@ export default function AgendaRadar() {
   return <section className="cartao agenda-radar" aria-labelledby="titulo-agenda">
     <h2 id="titulo-agenda">Agenda da busca</h2>
     <EstadoAgenda agenda={agenda} />
+    {conclusao && <p className="coleta-conclusao" role="status">{conclusao}</p>}
     {falha && <p className="erro" role="alert">{falha}</p>}
     <fieldset disabled={ocupado}>
       <label className="agenda-chave"><input type="checkbox" role="switch" checked={ativo}
@@ -106,7 +163,8 @@ export default function AgendaRadar() {
       {rascunho && <p className="nota">“Rodar agora” usa as configurações salvas.</p>}
       <div className="agenda-linha">
         <button className="botao primario" onClick={() => executar(false)}>Salvar</button>
-        <button className="botao" disabled={!!agenda.rodandoDesde || agenda.pedirAgora} onClick={() => executar(true)}>Rodar agora</button>
+        <button className="botao" disabled={!!agenda.rodandoDesde || agenda.pedirAgora}
+          title={agenda.rodandoDesde ? 'Já existe uma coleta em andamento' : undefined} onClick={() => executar(true)}>Rodar agora</button>
       </div>
     </fieldset>
   </section>
