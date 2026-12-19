@@ -44,3 +44,28 @@
   .agenda-campos label { padding-block: .2rem; }
 }
 [data-tema="escuro"] :is(.agenda-radar, .radar-grade) summary { color: var(--tinta); }
+
+.radar-prefs, .prefs-faixa { margin-bottom: 1.3rem; overflow-wrap: anywhere; }
+.radar-prefs fieldset, .prefs-precos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.radar-prefs fieldset { min-width: 0; margin: 0; padding: .7rem 0 0; border: 0; column-gap: 2rem; }
+.radar-prefs fieldset > :is(.prefs-acoes, .erro) { grid-column: 1 / -1; }
+.prefs-coluna, .prefs-coluna label { display: grid; align-content: start; gap: .55rem; font-size: .92rem; }
+.prefs-coluna label { font-weight: 650; gap: .3rem; }
+.prefs-coluna .chips { margin: .4rem 0; }
+.prefs-coluna .chip { min-height: 38px; }
+.prefs-coluna .chip:disabled { cursor: default; }
+.radar-prefs .prefs-coluna input:is([inputmode], [type=search]) { font: inherit; font-weight: 400; min-width: 0;
+  width: 100%; border-radius: var(--raio-p); padding: .65rem; border: 1px solid var(--linha-forte); background: var(--cartao); color: var(--tinta); }
+.radar-prefs .prefs-coluna input:focus-visible { outline: 2px solid var(--f); outline-offset: 1px; }
+.prefs-nichos { max-height: 11rem; overflow-y: auto; overscroll-behavior: contain; }
+.prefs-nichos label { display: flex; align-items: center; gap: .6rem; min-height: 2.5rem; font-weight: 500; cursor: pointer; }
+.prefs-nichos input { accent-color: var(--f); width: 1.2rem; height: 1.2rem; flex: none; }
+.prefs-coluna input[type=range] { width: 100%; min-height: 2rem; margin: 0; }
+.prefs-exemplo { color: var(--verde); }
+.prefs-acoes, .prefs-faixa { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.prefs-faixa { padding: .85rem 1rem; justify-content: space-between; border-left: 4px solid var(--f); background: var(--cartao); border-radius: var(--raio-p); }
+@media (max-width: 680px) {
+  .radar-prefs fieldset { grid-template-columns: minmax(0, 1fr); }
+  .prefs-precos { gap: .6rem; }
+  .prefs-acoes .botao { padding-inline: .8rem; font-size: .9rem; }
+}

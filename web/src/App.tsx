@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, EVENTO_SEM_SESSAO, NOME_FRENTE, type Frente, type DetalheProjeto, type Usuario } from './api'
 import { Esqueleto, Vazio } from './componentes/Basicos'
 import { frenteDa, useRota, type Rota } from './rota'
@@ -8,7 +8,6 @@ import { NovoVideo } from './paginas/NovoVideo'
 import { EditorPagina } from './editor/EditorPagina'
 import { Projeto } from './paginas/Projeto'
 import { Link } from './paginas/Link'
-import { Radar } from './paginas/Radar'
 import { EditorPreset } from './paginas/EditorPreset'
 import { Acervo } from './paginas/Acervo'
 import { Presets } from './paginas/Presets'
@@ -25,6 +24,8 @@ import { Previa } from './paginas/Previa'
 import { Icone, type NomeIcone } from './componentes/Icones'
 import { Configuracoes } from './paginas/Configuracoes'
 import { Lateral } from './componentes/Lateral'
+
+const Radar = lazy(() => import('./paginas/Radar'))
 
 const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) => boolean; frente?: string; grupo: string; contrato?: Frente }[] = [
   { href: '#/', rotulo: 'Início', icone: 'inicio', ativa: (r) => r.pagina === 'inicio', grupo: '' },
@@ -114,7 +115,7 @@ export function App() {
         {rota.pagina === 'novo' && <Contratada u={sessao.usuario} f="VIDEO3D"><NovoVideo key={location.hash} aoCriar={recarregar} /></Contratada>}
         {rota.pagina === 'projeto' && <Projeto id={rota.id} anterior={ultimo?.id === rota.id ? ultimo : undefined} lembrar={lembrar} />}
         {rota.pagina === 'link' && <Contratada u={sessao.usuario} f="LINK"><Link usuario={sessao.usuario.id} /></Contratada>}
-        {rota.pagina === 'radar' && <Contratada u={sessao.usuario} f="RADAR"><Radar usuario={sessao.usuario} /></Contratada>}
+        {rota.pagina === 'radar' && <Contratada u={sessao.usuario} f="RADAR"><Suspense fallback={<Esqueleto />}><Radar usuario={sessao.usuario} /></Suspense></Contratada>}
         {rota.pagina === 'acervo' && <Acervo />}
         {rota.pagina === 'presets' && <Presets />}
         {rota.pagina === 'preset' && <EditorPreset key={rota.id} id={rota.id} />}

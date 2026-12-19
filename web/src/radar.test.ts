@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { RadarAgenda } from './api'
-import { comissaoRadar, intervaloAgenda, statusAgenda, validarHorarios } from './radar'
+import {
+  alternarLoja, comissaoRadar, intervaloAgenda, padraoRadar, resumoPreferencias, statusAgenda,
+  temFiltroAtivo, validarHorarios, validarPreferencias,
+} from './radar'
 import { unidadePlano } from './paginas/Comprar'
 
 describe('comissão do Radar', () => {
@@ -48,4 +51,38 @@ describe('agenda da busca', () => {
 it('omite o custo por vídeo do plano Radar + Afiliado', () => {
   expect(unidadePlano({ precoCentavos: 1990, creditos: 0 })).toBeNull()
   expect(unidadePlano({ precoCentavos: 3990, creditos: 10 })).toContain('10 vídeos')
+})
+
+describe('preferências pessoais do Radar', () => {
+  const padrao = padraoRadar(['AMAZON', 'SHOPEE', 'MERCADO_LIVRE'])
+  it('mantém a última loja selecionada e permite reativar outra', () => {
+    expect(alternarLoja(['AMAZON'], 'AMAZON')).toEqual(['AMAZON'])
+    expect(alternarLoja(['AMAZON'], 'SHOPEE')).toEqual(['AMAZON', 'SHOPEE'])
+    expect(alternarLoja(padrao.lojas, 'SHOPEE')).toEqual(['AMAZON', 'MERCADO_LIVRE'])
+    expect(validarPreferencias({ ...padrao, lojas: [] })).toMatch(/loja/)
+  })
+  it('valida limites de preço, comissão e achados', () => {
+    expect(validarPreferencias(padrao)).toBeNull()
+    expect(validarPreferencias({ ...padrao, precoMin: 20, precoMax: 20, comissaoMinPct: 100, achadosPorDia: 0 })).toBeNull()
+    for (const campos of [{ precoMin: -1 }, { precoMax: 0 }, { precoMin: 51, precoMax: 50 },
+      { comissaoMinPct: -1 }, { comissaoMinPct: 101 }, { comissaoMinPct: NaN },
+      { achadosPorDia: 11 }, { achadosPorDia: -1 }, { achadosPorDia: 0.5 }]) {
+      expect(validarPreferencias({ ...padrao, ...campos })).toBeTruthy()
+    }
+  })
+  it('separa filtros de produtos da quantidade diária de achados', () => {
+    expect(temFiltroAtivo(padrao)).toBe(false)
+    expect(temFiltroAtivo({ ...padrao, achadosPorDia: 0 })).toBe(false)
+    expect(temFiltroAtivo({ ...padrao, lojas: ['SHOPEE'] })).toBe(true)
+    expect(temFiltroAtivo({ ...padrao, nichos: ['casa'] })).toBe(true)
+    expect(temFiltroAtivo({ ...padrao, precoMin: 0 })).toBe(true)
+    expect(temFiltroAtivo({ ...padrao, precoMax: 100 })).toBe(true)
+    expect(temFiltroAtivo({ ...padrao, comissaoMinPct: 0 })).toBe(true)
+  })
+  it('resume as lojas, limites e comissão em português', () => {
+    expect(resumoPreferencias({ ...padrao, lojas: ['AMAZON', 'SHOPEE'], precoMax: 100, comissaoMinPct: 8 }))
+      .toBe('Amazon, Shopee · até R$ 100 · comissão ≥ 8%')
+    expect(resumoPreferencias({ ...padrao, nichos: ['casa', 'esporte', 'livros'], precoMin: 10.5, precoMax: 50 }))
+      .toBe('Todas as lojas · 3 nichos · R$ 10,50 a R$ 50')
+  })
 })

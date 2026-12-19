@@ -134,6 +134,19 @@ export interface RadarProduto {
   imagemUrl: string | null; status: 'NOVO' | 'APROVADO' | 'DESCARTADO' | 'VIROU_VIDEO'; projetoId: string | null
   score: number; scoreDetalhe: Record<string, unknown>; ultimoVisto: string; nicho: string | null; nichoNome: string | null; subnicho?: string | null; subnichoNome?: string | null
 }
+export type LojaRadar = 'SHOPEE' | 'AMAZON' | 'MERCADO_LIVRE'
+export interface FiltrosRadar {
+  lojas: LojaRadar[]
+  nichos: string[]
+  precoMin: number | null
+  precoMax: number | null
+  comissaoMinPct: number | null
+  achadosPorDia: number
+}
+export interface PreferenciasRadar extends FiltrosRadar {
+  atualizadoEm: string | null
+  lojasDisponiveis: LojaRadar[]
+}
 export interface ConfigAgendaRadar {
   ativo: boolean
   horarios: string[]
@@ -324,13 +337,16 @@ export const api = {
   agendaRadar: () => pedir<RadarAgenda>('/api/v1/dashboard/admin/radar/agenda'),
   salvarAgendaRadar: (config: ConfigAgendaRadar) => pedir<RadarAgenda>('/api/v1/dashboard/admin/radar/agenda', config, 'PUT'),
   rodarRadarAgora: () => pedir<RadarAgenda>('/api/v1/dashboard/admin/radar/rodar-agora', {}),
+  preferenciasRadar: () => pedir<PreferenciasRadar>('/api/v1/dashboard/radar/preferencias'),
+  salvarPreferenciasRadar: (filtros: FiltrosRadar) => pedir<PreferenciasRadar>('/api/v1/dashboard/radar/preferencias', filtros, 'PUT'),
   radarNichos: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/niches').then((d) => d.items),
   radarSugestoes: () => pedir<{ items: RadarNicho[] }>('/api/v1/dashboard/radar/suggestions').then((d) => d.items),
   radarColetas: () => pedir<{ items: RadarColeta[] }>('/api/v1/dashboard/radar/runs').then((d) => d.items),
-  radarProdutos: (f: { nicho?: string | null; subnicho?: string | null; status?: string; lista?: string; q?: string; offset?: number }) => {
+  radarProdutos: (f: { todas?: boolean; nicho?: string | null; subnicho?: string | null; status?: string; lista?: string; q?: string; offset?: number }) => {
     const p = new URLSearchParams({ limit: '60', offset: String(f.offset ?? 0) })
+    if (f.todas) p.set('todas', 'true')
     if (f.nicho) p.set('nicho', f.nicho); if (f.subnicho) p.set('subnicho', f.subnicho); if (f.status) p.set('status', f.status); if (f.lista) p.set('lista', f.lista); if (f.q && f.q.trim().length >= 2) p.set('q', f.q.trim())
-    return pedir<{ items: RadarProduto[]; total: number }>(`/api/v1/dashboard/radar/products?${p}`)
+    return pedir<{ items: RadarProduto[]; total: number; preferencias: boolean }>(`/api/v1/dashboard/radar/products?${p}`)
   },
   radarDecidir: (id: string, status: RadarProduto['status'], projetoId?: string) => pedir<{ id: string }>(`/api/v1/dashboard/radar/products/${id}/decisao`, { status, projetoId }),
   radarSeguir: (id: string, seguir: boolean) => pedir<{ id: string; seguindo: boolean; produtos: number; slug: string }>(`/api/v1/dashboard/radar/niches/${id}/seguir`, { seguir }),

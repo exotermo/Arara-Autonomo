@@ -1,4 +1,4 @@
-import type { RadarAgenda, RadarProduto } from './api'
+import type { FiltrosRadar, LojaRadar, RadarAgenda, RadarNicho, RadarProduto } from './api'
 
 export const fontesRadar: Record<string, string> = {
   amazon_br: 'Amazon (mais vendidos, novidades, em alta)',
@@ -46,4 +46,46 @@ export function statusAgenda(a: RadarAgenda) {
   if (a.ultimaStatus) ultima += ' · ' + a.ultimaStatus
   const proxima = a.ativo && a.proxima ? 'Próxima: ' + dataHora(a.proxima) : 'Sem busca agendada'
   return a.pedirAgora ? ['Busca solicitada', ultima, proxima] : [ultima, proxima]
+}
+
+export const lojasRadar: Record<LojaRadar, string> = {
+  SHOPEE: 'Shopee', AMAZON: 'Amazon', MERCADO_LIVRE: 'Mercado Livre',
+}
+
+export function padraoRadar(lojas: LojaRadar[]): FiltrosRadar {
+  return { lojas, nichos: [], precoMin: null, precoMax: null, comissaoMinPct: null, achadosPorDia: 3 }
+}
+
+export function alternarLoja(lojas: LojaRadar[], loja: LojaRadar) {
+  if (!lojas.includes(loja)) return [...lojas, loja]
+  return lojas.length === 1 ? lojas : lojas.filter(l => l !== loja)
+}
+
+export function validarPreferencias(p: FiltrosRadar) {
+  if (!p.lojas.length) return 'Escolha pelo menos uma loja.'
+  if (p.nichos.length > 30) return 'Selecione no máximo 30 nichos.'
+  if (p.precoMin != null && !(p.precoMin >= 0)) return 'Informe um preço mínimo válido, a partir de R$ 0.'
+  if (p.precoMax != null && !(p.precoMax > 0)) return 'Informe um preço máximo maior que R$ 0.'
+  if (p.precoMin != null && p.precoMax != null && p.precoMin > p.precoMax) return 'O preço mínimo não pode passar do máximo.'
+  if (p.comissaoMinPct != null && !(p.comissaoMinPct >= 0 && p.comissaoMinPct <= 100)) return 'Informe uma comissão de 0 a 100%.'
+  if (!Number.isInteger(p.achadosPorDia) || p.achadosPorDia < 0 || p.achadosPorDia > 10) return 'Escolha de 0 a 10 achados por dia.'
+  return null
+}
+
+export function temFiltroAtivo(p: FiltrosRadar) {
+  return p.lojas.length < Object.keys(lojasRadar).length || p.nichos.length > 0 ||
+    p.precoMin != null || p.precoMax != null || p.comissaoMinPct != null
+}
+
+const reais = (n: number) => 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })
+
+export function resumoPreferencias(p: FiltrosRadar, nichos: RadarNicho[] = []) {
+  const partes = [p.lojas.length === Object.keys(lojasRadar).length ? 'Todas as lojas' : p.lojas.map(l => lojasRadar[l]).join(', ')]
+  if (p.nichos.length > 2) partes.push(p.nichos.length + ' nichos')
+  else if (p.nichos.length) partes.push(p.nichos.map(slug => nichos.find(n => n.slug === slug)?.nome ?? slug).join(', '))
+  if (p.precoMin != null && p.precoMax != null) partes.push(reais(p.precoMin) + ' a ' + reais(p.precoMax))
+  else if (p.precoMin != null) partes.push('a partir de ' + reais(p.precoMin))
+  else if (p.precoMax != null) partes.push('até ' + reais(p.precoMax))
+  if (p.comissaoMinPct != null) partes.push('comissão ≥ ' + p.comissaoMinPct.toLocaleString('pt-BR') + '%')
+  return partes.join(' · ')
 }

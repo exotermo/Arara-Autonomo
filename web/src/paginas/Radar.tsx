@@ -1,17 +1,45 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, ErroApi, type Usuario, type RadarColeta, type RadarProduto } from '../api'
-import { comissaoRadar, dicaAmazon, fontesRadar } from '../radar'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { api, ErroApi, type PreferenciasRadar, type Usuario, type RadarColeta, type RadarProduto } from '../api'
+import { comissaoRadar, dicaAmazon, fontesRadar, lojasRadar, resumoPreferencias, temFiltroAtivo } from '../radar'
 import { quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
 import './radar.css'
 
+const PainelPreferencias = lazy(() => import('./PreferenciasRadar'))
 const AgendaRadar = lazy(() => import('./AgendaRadar'))
 const BRL = (n: number | null) => n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-const MARKET: Record<string, string> = { AMAZON: 'Amazon', SHOPEE: 'Shopee', MERCADO_LIVRE: 'Mercado Livre', OUTRO: 'Outro' }
+const MARKET: Record<string, string> = { ...lojasRadar, OUTRO: 'Outro' }
 const FONTE: Record<string, string> = { ...fontesRadar, amazon_br: 'Amazon · listas públicas', shopee_br: 'Shopee', mercado_livre_br: 'Mercado Livre' }
 const PARTES: [string, string, number][] = [['demanda', 'Demanda', 30], ['prova_social', 'Prova social', 25], ['preco', 'Preço', 15], ['comissao', 'Comissão', 10], ['video', 'Cabe em vídeo 3D', 20]]
 
-export function Radar({ usuario }: { usuario: Usuario }) {
+export default function Radar({ usuario }: { usuario: Usuario }) {
+  const [preferencias, setPreferencias] = useState<PreferenciasRadar | null>(null)
+  const [aberto, abrir] = useState(false)
+  const [todas, setTodas] = useState(false)
+  const [erroPrefs, setErroPrefs] = useState('')
+  const [tentativa, tentar] = useState(0)
+  const botaoPrefs = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    let ativo = true
+    setErroPrefs('')
+    api.preferenciasRadar().then(p => { if (ativo) setPreferencias(p) })
+      .catch((e: Error) => { if (ativo) setErroPrefs(e.message) })
+    return () => { ativo = false }
+  }, [tentativa])
+
+  function fecharPreferencias() {
+    abrir(false)
+    botaoPrefs.current?.focus()
+  }
+
+  function preferenciasSalvas(p: PreferenciasRadar) {
+    setPreferencias(p)
+    setTodas(false)
+    setRodada(r => r + 1)
+    setAviso('Preferências salvas.')
+    fecharPreferencias()
+  }
+
   const [ordenar, setOrdenar] = useState(false)
   const [links, setLinks] = useState<Record<string, string>>({})
   const [nicho, setNicho] = useState<string | null>(null)
@@ -19,7 +47,7 @@ export function Radar({ usuario }: { usuario: Usuario }) {
   const [rodada, setRodada] = useState(0)
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
-  const { dados: nichos } = useSondagem(api.radarNichos, 60000, [rodada])
+  const { dados: nichos, erro: erroNichos } = useSondagem(api.radarNichos, 60000, [rodada])
   const { dados: sugestoes } = useSondagem(api.radarSugestoes, 60000, [rodada])
   const { dados: coletas } = useSondagem(api.radarColetas, 30000, [rodada])
   const [listaFiltro, setListaFiltro] = useState('')
@@ -30,16 +58,32 @@ export function Radar({ usuario }: { usuario: Usuario }) {
   useEffect(() => { const t = setTimeout(() => setBuscaAplicada(busca), 350); return () => clearTimeout(t) }, [busca])
   const escolhido = (nichos ?? []).find((n) => n.slug === nicho)
   const sub = escolhido?.origem === 'SUGERIDO'
-  const filtro = { nicho: sub ? null : nicho, subnicho: sub ? nicho : null, status: ver === 'NOVO' ? 'NOVO' : ver === 'APROVADO' ? 'ATIVOS' : 'DESCARTADO', lista: listaFiltro || undefined, q: buscaAplicada }
-  const { dados: pagina } = useSondagem(() => api.radarProdutos(filtro), 60000, [nicho, ver, rodada, listaFiltro, buscaAplicada])
-  useEffect(() => { setExtra([]) }, [nicho, ver, rodada, listaFiltro, buscaAplicada])
+  const filtro = { todas, nicho: sub ? null : nicho, subnicho: sub ? nicho : null, status: ver === 'NOVO' ? 'NOVO' : ver === 'APROVADO' ? 'ATIVOS' : 'DESCARTADO', lista: listaFiltro || undefined, q: buscaAplicada }
+  const consulta = JSON.stringify([filtro, rodada])
+  const { dados: resultado, erro: erroLista } = useSondagem(async () => ({
+    consulta, pagina: await api.radarProdutos(filtro),
+  }), 60000, [consulta])
+  const pagina = resultado?.consulta === consulta ? resultado.pagina : null
+  const versao = useRef(0)
+  useEffect(() => {
+    versao.current++
+    setExtra([])
+    setCarregando(false)
+  }, [consulta])
   const produtos = pagina ? [...pagina.items, ...extra] : null
+  // O offset segue a página bruta mesmo se a API devolver comissão nula com mínimo ativo.
+  const exigirComissao = pagina?.preferencias && preferencias?.comissaoMinPct != null
+  const lista = exigirComissao ? (produtos ?? []).filter(p => p.comissaoPct != null) : produtos ?? []
   const total = pagina?.total ?? 0
-  const lista = produtos ?? []
   if (ordenar) lista.sort((a, b) => (b.comissaoValor ?? -1) - (a.comissaoValor ?? -1))
-  const maisProdutos = () => {
+  const maisProdutos = async () => {
+    const atual = versao.current
     setCarregando(true)
-    api.radarProdutos({ ...filtro, offset: (produtos ?? []).length }).then((r) => setExtra((e) => [...e, ...r.items])).catch((e: Error) => setErro(e.message)).finally(() => setCarregando(false))
+    try {
+      const r = await api.radarProdutos({ ...filtro, offset: produtos?.length ?? 0 })
+      if (atual === versao.current) setExtra(e => [...e, ...r.items])
+    } catch (e) { if (atual === versao.current) setErro((e as Error).message) }
+    finally { if (atual === versao.current) setCarregando(false) }
   }
   const ativos = (nichos ?? []).filter((n) => n.ativo)
   const totalProdutos = ativos.reduce((a, n) => a + (n.produtos ?? 0), 0)
@@ -68,7 +112,18 @@ export function Radar({ usuario }: { usuario: Usuario }) {
           <h1>Radar de produtos</h1>
           <p className="lide">Compare preços, comissões e demanda por nicho. A pontuação indica potencial e não garante vendas.</p>
         </div>
+        <button ref={botaoPrefs} className="botao" aria-expanded={aberto} aria-controls="radar-preferencias"
+          onClick={() => abrir(!aberto)}>Minhas preferências</button>
       </header>
+      <div id="radar-preferencias" hidden={!aberto}>
+        {aberto && (preferencias ?
+          <Suspense fallback={<p role="status">Carregando…</p>}>
+            <PainelPreferencias salvo={preferencias} opcoes={nichos} erroNichos={erroNichos}
+              aoSalvar={preferenciasSalvas} fechar={fecharPreferencias} />
+          </Suspense>
+          : erroPrefs ? <div className="erro" role="alert">{erroPrefs} <button className="botao" onClick={() => tentar(n => n + 1)}>Tentar de novo</button></div>
+            : <p role="status">Carregando preferências…</p>)}
+      </div>
 
       <div className="radar-coletas" aria-label="Última coleta por fonte">
         {(coletas ?? []).map((c) => <Coleta key={c.fonte} c={c} />)}
@@ -77,6 +132,13 @@ export function Radar({ usuario }: { usuario: Usuario }) {
 
       {usuario.role === 'ADMIN' && <Suspense fallback={<p className="nota">Carregando agenda…</p>}><AgendaRadar /></Suspense>}
 
+      {preferencias && temFiltroAtivo(preferencias) && <div className="prefs-faixa">
+        <div>
+          <strong>{todas ? 'Mostrando sem os filtros das suas preferências' : 'Mostrando conforme as suas preferências'}</strong>
+          <p className="nota">{resumoPreferencias(preferencias, nichos ?? [])}</p>
+        </div>
+        <button className="botao" onClick={() => setTodas(!todas)}>{todas ? 'Aplicar preferências' : 'Ver todos'}</button>
+      </div>}
       <p className="radar-resumo"><b>{totalProdutos.toLocaleString('pt-BR')}</b> produtos em <b>{ativos.length}</b> nichos acompanhados{(sugestoes?.length ?? 0) > 0 && <> · {sugestoes!.length} nichos sugeridos abaixo</>}</p>
       <div className="radar-filtros">
         <label>Nicho
@@ -108,12 +170,13 @@ export function Radar({ usuario }: { usuario: Usuario }) {
       {erro && <p className="erro" role="alert">{erro}</p>}
       {aviso && <p className="aviso-ok" role="status">{aviso} <button className="botao pequeno" onClick={() => setAviso(null)}>Fechar</button></p>}
 
-      <div className="radar-grade">
+      {erroLista && <p className="erro" role="alert">{erroLista}</p>}
+      <div className="radar-grade" aria-busy={!pagina && !erroLista}>
         {lista.map((p) => <Cartao key={p.id} produto={p} aoDecidir={decidir} usuario={usuario}
           link={links[p.id]} aoGerar={url => setLinks(l => ({ ...l, [p.id]: url }))} />)}
       </div>
-      {produtos && lista.length === 0 && <p className="nota">Nada aqui ainda. Rode uma coleta ou troque o filtro.</p>}
-      {produtos && <p className="nota radar-contagem">Mostrando {lista.length.toLocaleString('pt-BR')} de {total.toLocaleString('pt-BR')}</p>}
+      {produtos && lista.length === 0 && produtos.length >= total && <p className="nota">Nada aqui ainda. Rode uma coleta ou troque o filtro.</p>}
+      {produtos && <p className="nota radar-contagem">Mostrando {lista.length.toLocaleString('pt-BR')} {produtos.length === lista.length && <>de {total.toLocaleString('pt-BR')}</>}</p>}
       {produtos && produtos.length < total && <button className="botao" disabled={carregando} onClick={maisProdutos}>{carregando ? 'Carregando…' : 'Carregar mais'}</button>}
 
       {(sugestoes?.length ?? 0) > 0 && (
