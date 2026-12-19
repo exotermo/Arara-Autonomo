@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AbasPresets } from './Acervo'
 import { DetalhesPreset } from './DetalhesPreset'
 import { api } from '../api'
 import { motores, previas, type Motor, type PresetApi } from '../presets'
@@ -106,6 +107,10 @@ export function CartaoPreset(props: Props & { abrir?: () => void }) {
 }
 
 export function Presets() {
+  return <><AbasPresets atual="presets" /><CatalogoPresets /></>
+}
+
+function CatalogoPresets() {
   const [filtro, setFiltro] = useState<Motor | ''>('')
   const [ver, setVer] = useState(() => parametros(location.hash).get('ver'))
   const { dados: schema, erro: erroSchema } = useSondagem(api.presetSchema, 300000, [])

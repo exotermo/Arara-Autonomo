@@ -1,3 +1,4 @@
+import { formatoArquivo } from './acervo'
 import type { Catalogo, Gerado, Motor, PresetApi, SchemaPreset, Spec, Validacao } from './presets'
 // Cliente da API Arara (via proxy do Vite, que injeta o token).
 
@@ -190,7 +191,70 @@ export interface LinkAfiliado { loja: string; convertido: boolean; url: string }
 export interface PreviaVisao { status: 'AGUARDANDO_EMAIL' | 'NA_FILA' | 'ESGOTADO' | 'PRONTO'; produto: string; videoDisponivel: boolean; vagasRestantes: number; vagasDia: number; expiraEm?: string; progressoPct?: number; progressoTexto?: string }
 export interface PreviaAdmin { id: string; email: string; produto: string; status: string; projetoId: string | null; confirmadoEm: string | null; criadoEm: string }
 export interface PedidoAdmin { id: string; email: string; plano: string; status: PedidoPublico['status']; valorCentavos: number; criadoEm: string; pagoEm: string | null; convitePendente: string | null }
+interface ItemAcervo {
+  slug: string
+  nome: string
+  descricao: string
+  tipo: '3d' | '2d'
+  motores: Motor[]
+  thumb: string | null
+}
+export interface Boneco extends ItemAcervo {
+  variacoes: { slug: string; nome: string; descricao: string; thumb: string | null }[]
+  cores?: { pele: string; cabelo: string; roupa: string; calca: string }
+}
+export interface Cenario extends ItemAcervo { planos?: string[] }
+export interface Modelo extends ItemAcervo {
+  id: string
+  categoria: string
+  origem: 'sistema' | 'meu'
+  dims?: [number, number, number]
+  status?: 'ANALISANDO' | 'PRONTO' | 'RECUSADO'
+  erro?: string
+  criadoEm?: string
+}
+export interface Acervo {
+  bonecos: Boneco[]
+  cenarios: Cenario[]
+  modelos: Modelo[]
+  categorias: { slug: string; nome: string }[]
+  limites: { maxModelos: number; usados: number; maxBytes3d: number; maxBytes2d: number }
+}
+
+type CamposModelo = Pick<Modelo, 'nome' | 'categoria'>
+const rotaAcervo = '/api/v1/dashboard/acervo'
+
+function enviarModelo(arquivo: File, campos: CamposModelo, onProgresso: (pct: number) => void) {
+  return new Promise<{ modelo: Modelo }>((resolve, reject) => {
+    const formato = formatoArquivo(arquivo.name)
+    if (!formato) return reject(new Error('Formato de arquivo inválido.'))
+    const query = new URLSearchParams({ ...campos, direitos: 'true' })
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${rotaAcervo}/modelos?${query}`)
+    xhr.setRequestHeader('X-Arara', '1')
+    xhr.setRequestHeader('Content-Type', formato.mime)
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable && e.total) onProgresso(Math.round(e.loaded * 100 / e.total))
+    }
+    xhr.onerror = () => reject(new Error('Falha de rede durante o envio. Tente de novo.'))
+    xhr.onabort = () => reject(new Error('Envio cancelado.'))
+    xhr.onload = () => {
+      if (xhr.status === 201 && xhr.response?.modelo) return resolve(xhr.response)
+      if (xhr.status === 401) dispatchEvent(new Event(EVENTO_SEM_SESSAO))
+      const motivo = xhr.status === 413 ? 'Arquivo grande demais para o envio.' : 'Não foi possível enviar o modelo.'
+      reject(new ErroApi(xhr.status, xhr.response?.message || motivo))
+    }
+    xhr.send(arquivo)
+  })
+}
+
 export const api = {
+  acervo: () => pedir<Acervo>(rotaAcervo),
+  enviarModelo,
+  editarModelo: (id: string, campos: CamposModelo) =>
+    pedir<{ modelo: Modelo }>(`${rotaAcervo}/modelos/${encodeURIComponent(id)}`, campos, 'PUT'),
+  apagarModelo: (id: string) => pedir<void>(`${rotaAcervo}/modelos/${encodeURIComponent(id)}`, undefined, 'DELETE'),
   presets: () => pedir<Catalogo>('/api/v1/presets'),
   preset: (id: string) => pedir<PresetApi>(`/api/v1/presets/${id}`),
   criarPreset: (spec: Spec) => pedir<PresetApi>('/api/v1/presets', spec),

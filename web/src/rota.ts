@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react'
 //   #/radar       frente 3: produtos em alta
 //   #/presets     biblioteca de presets · #/integracoes redes sociais · #/conta perfil e segurança
 //   #/entrar      login com 2FA · #/convite/<código> primeiro acesso · #/comprar compra de plano (pública)
-export type Pagina = 'preset' | 'recibo' | 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'configuracoes' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo' | 'previa' | 'editor'
+export type Pagina = 'acervo' | 'preset' | 'recibo' | 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'configuracoes' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo' | 'previa' | 'editor'
 export type Rota = { pagina: 'preset'; id: string } | { pagina: 'recibo'; codigo: string } | { pagina: Exclude<Pagina, 'preset' | 'projeto' | 'convite' | 'previa' | 'editor' | 'recibo'> } | { pagina: 'projeto'; id: string } | { pagina: 'editor'; id: string } | { pagina: 'convite'; codigo: string } | { pagina: 'previa'; token?: string }
 export type Frente = 'roteiro' | 'link' | 'radar' | 'neutra'
 
@@ -20,6 +20,7 @@ const SIMPLES: Record<string, Exclude<Pagina, 'preset' | 'projeto' | 'convite' |
 
 export function lerRota(completo: string): Rota {
   const hash = completo.split('?')[0]   // #/novo?produto=… leva parâmetros
+  if (hash === '#/presets/acervo') return { pagina: 'acervo' }
   const preset = hash.match(/^#\/presets\/([a-zA-Z0-9_-]+)$/)
   if (preset) return { pagina: 'preset', id: preset[1] }
   const m = hash.match(/^#\/projeto\/([0-9a-f-]{36})$/)
@@ -97,18 +98,37 @@ export function useRota(): Rota {
 export const ir = (hash: string) => { location.hash = hash }
 
 /** Repete `carregar` a cada `ms` enquanto a aba está visível. */
-export function useSondagem<T>(carregar: () => Promise<T>, ms: number, deps: unknown[]) {
+export function useSondagem<T>(carregar: () => Promise<T>, ms: number | ((dados: T | null) => number), deps: unknown[]) {
   const [dados, setDados] = useState<T | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   useEffect(() => {
     let vivo = true
-    const tick = () => {
-      if (document.hidden) return
-      carregar().then((d) => { if (vivo) { setDados(d); setErro(null) } })
-        .catch((e: Error) => { if (vivo) setErro(e.message) })
+    let intervalo = typeof ms === 'number' ? ms : ms(null)
+    let pendente = false
+    const tick = async () => {
+      if (document.hidden || pendente) return
+      pendente = true
+      try {
+        const resultado = await carregar()
+        if (!vivo) return
+        setDados(resultado)
+        setErro(null)
+        if (typeof ms === 'function') {
+          const novo = ms(resultado)
+          if (novo !== intervalo) {
+            intervalo = novo
+            clearInterval(t)
+            t = setInterval(tick, intervalo)
+          }
+        }
+      } catch (e) {
+        if (vivo) setErro((e as Error).message)
+      } finally {
+        pendente = false
+      }
     }
+    let t = setInterval(tick, intervalo)
     tick()
-    const t = setInterval(tick, ms)
     return () => { vivo = false; clearInterval(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)

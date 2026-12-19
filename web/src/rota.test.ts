@@ -13,6 +13,13 @@ describe('rotas', () => {
     expect(lerRota('#/previa/curto')).toEqual({ pagina: 'inicio' })
     expect(lerRota('#/qualquer')).toEqual({ pagina: 'inicio' })
   })
+  it('reserva acervo antes da rota de edição de presets', () => {
+    const id = '6f0826e7-3f13-4887-8a95-36c6f187b3f1'
+    expect(lerRota('#/presets/acervo')).toEqual({ pagina: 'acervo' })
+    expect(lerRota(`#/presets/${id}`)).toEqual({ pagina: 'preset', id })
+    expect(lerRota('#/presets/novo')).toEqual({ pagina: 'preset', id: 'novo' })
+  })
+
   it('lê o projeto só com UUID', () => {
     const id = '6f0826e7-3f13-4887-8a95-36c6f187b3f1'
     expect(lerRota(`#/projeto/${id}`)).toEqual({ pagina: 'projeto', id })
