@@ -1,0 +1,20 @@
+# Unidade systemd --user do serviço de miniaturas do Acervo (marco 111). Só renderiza miniaturas no Blender; não chama
+# o Claude nem publica nada. Usa o mesmo cena.env (ARARA_API_URL, ARARA_API_TOKEN).
+#   cp producao-audiovisual/gateway/arara-miniaturas.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now arara-miniaturas
+[Unit]
+Description=Arara: miniaturas dos modelos .glb enviados ao Acervo
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/videos-compras-afiliados
+EnvironmentFile=%h/.config/arara/cena.env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=/usr/bin/bash -c 'export BLENDER_OCIO=$(producao-audiovisual/blender/ocio.sh); exec /usr/bin/python3 producao-audiovisual/gateway/miniaturas_modelos.py --intervalo 30'
+Restart=on-failure
+RestartSec=60
+Nice=10
+
+[Install]
+WantedBy=default.target

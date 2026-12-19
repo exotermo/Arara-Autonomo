@@ -535,3 +535,23 @@ cliente, motor `2d_papel` próprio (`blender/estudio2d/`), e depois os estilos e
   - as chaves reais (Google, TikTok, Meta), que o usuário cadastra;
   - a auditoria do TikTok e a revisão da Meta para abrir ao público;
   - a tela nova (Codex).
+
+## Marco 111 — Acervo do painel: modelos, cenários e bonecos, com envio de modelos (18/12/2026)
+
+- **`GET /api/v1/dashboard/acervo`** devolve:
+  - 55 objetos 3D, 10 cenários (7 em 3D e 3 em papel 2D) e 2 bonecos (o protagonista com os figurinos e o boneco de papel);
+  - os modelos do cliente.
+  
+  O acervo do sistema vem de `api/src/main/resources/acervo/acervo.json`, gerado por `producao-audiovisual/ferramentas/exportar_acervo.py`. O teste `test_acervo_painel` avisa quando ele fica desatualizado.
+- **Miniaturas do sistema:** 71 WebP em `web/public/acervo/`, renderizados por `ferramentas/miniaturas_acervo.py` (EEVEE para o 3D, Workbench para o papel).
+- **Envio de modelos** (`POST /api/v1/dashboard/acervo/modelos`, arquivo cru, com confirmação dos direitos):
+  - Formatos: `.glb` até 30 MB, `.png` e `.svg` até 5 MB.
+  - A checagem é feita na hora (`AnaliseModelo`):
+    - **GLB:** glTF 2.0, texturas embutidas, sem Draco/Meshopt, até 150 mil triângulos, medidas com as transformações dos nós entre 1 cm e 20 m;
+    - **PNG:** com transparência, até 4096 px;
+    - **SVG:** sem DTD, script, eventos ou referência externa. É servido com uma CSP `sandbox`.
+  - Limites: 20 modelos por cliente, contando na cota de arquivos.
+- **Miniatura do `.glb`:** o serviço `arara-miniaturas` (systemd --user, `gateway/miniaturas_modelos.py`) baixa o arquivo pela rota de serviço, renderiza no Blender e devolve um WebP. Se o Blender não abrir o arquivo, o modelo é recusado com o motivo.
+- **Falta:**
+  - a tela (Codex, `prompt-codex-acervo.md`);
+  - usar os modelos do cliente dentro das cenas: hoje a referência `@slug` é só texto para as instruções do preset sob medida.

@@ -1,0 +1,1370 @@
+{
+ "bonecos": [
+  {
+   "slug": "protagonista",
+   "nome": "Protagonista 3D",
+   "tipo": "3d",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/bonecos/protagonista.webp",
+   "descricao": "O boneco fixo da série: sem nome, cabelo castanho, expressivo. O figurino muda por preset ou por cenário.",
+   "variacoes": [
+    {
+     "slug": "moletom",
+     "nome": "Moletom",
+     "descricao": "Moletom laranja com capuz, calça jeans e tênis (o visual da v3). Padrão do dia a dia.",
+     "thumb": "/acervo/bonecos/protagonista_moletom.webp"
+    },
+    {
+     "slug": "pijama",
+     "nome": "Pijama",
+     "descricao": "Pijama listrado azul e branco, gola azul-marinho com botões, meias xadrez. Cenas de cama e noite.",
+     "thumb": "/acervo/bonecos/protagonista_pijama.webp"
+    },
+    {
+     "slug": "camiseta_bermuda",
+     "nome": "Camiseta e bermuda",
+     "descricao": "Camiseta mostarda, bermuda cáqui e chinelo azul: casual de casa, sala, parque e garagem.",
+     "thumb": "/acervo/bonecos/protagonista_camiseta_bermuda.webp"
+    },
+    {
+     "slug": "social",
+     "nome": "Social",
+     "descricao": "Camisa social azul-clara com colarinho e gravata vermelha, calça grafite, sapato marrom: trabalho e home office.",
+     "thumb": "/acervo/bonecos/protagonista_social.webp"
+    },
+    {
+     "slug": "avental",
+     "nome": "Avental",
+     "descricao": "Avental xadrez vermelho e branco com alças, por cima de qualquer figurino.",
+     "thumb": "/acervo/bonecos/protagonista_avental.webp"
+    }
+   ]
+  },
+  {
+   "slug": "boneco_papel",
+   "nome": "Boneco de papel 2D",
+   "tipo": "2d",
+   "motores": [
+    "2d_papel"
+   ],
+   "thumb": "/acervo/bonecos/boneco_papel.webp",
+   "descricao": "Recorte chapado com contorno, no estilo dos vídeos explicativos em papel. As cores mudam em cada preset.",
+   "variacoes": [],
+   "cores": {
+    "pele": "#e0a77a",
+    "cabelo": "#3b2a20",
+    "roupa": "#4f7fbf",
+    "calca": "#34405a"
+   }
+  }
+ ],
+ "cenarios": [
+  {
+   "slug": "banheiro",
+   "nome": "Banheiro",
+   "descricao": "Banheiro azulejado: pia com espelho ao centro-esquerda, vaso sanitário, box com chuveiro à direita, toalha e escovas.",
+   "tipo": "3d",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/cenarios/banheiro.webp",
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ]
+  },
+  {
+   "slug": "cozinha",
+   "nome": "Cozinha",
+   "descricao": "Cozinha de dia: geladeira à esquerda, pia sob a janela, fogão com panela e chaleira, armário aéreo, micro-ondas e fruteira na bancada.",
+   "tipo": "3d",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/cenarios/cozinha.webp",
+   "planos": [
+    "close",
+    "geral",
+    "medio",
+    "produto"
+   ]
+  },
+  {
+   "slug": "escritorio",
+   "nome": "Escritório",
+   "descricao": "Home office de dia: escrivaninha virada para a câmera (o protagonista senta atrás dela), notebook, monitor, luminária, prateleira e janela à esquerda.",
+   "tipo": "3d",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/cenarios/escritorio.webp",
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ]
+  },
+  {
+   "slug": "garagem",
+   "nome": "Garagem",
+   "descricao": "Garagem de dia: carro vermelho de lado na frente do portão, bancada de ferramentas no fundo à esquerda, estante com caixas e bicicleta na lateral.",
+   "tipo": "3d",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/cenarios/garagem.webp",
+   "planos": [
+    "carro",
+    "close",
+    "geral",
+    "medio"
+   ]
+  },
+  {
+   "slug": "parque",
+   "nome": "Parque",
+   "descricao": "Passeio no parque de dia: caminho de terra cruzando o quadro (y=0), banco de praça, árvores, arbustos, poste, lixeira e flores.",
+   "tipo": "3d",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/cenarios/parque.webp",
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ]
+  },
+  {
+   "slug": "quarto",
+   "nome": "Quarto",
+   "descricao": "Quarto à noite (o do episódio 01): cama de solteiro, criado-mudo com abajur e livros, tapete, quadro, vaso de planta.",
+   "tipo": "3d",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/cenarios/quarto.webp",
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ]
+  },
+  {
+   "slug": "sala",
+   "nome": "Sala",
+   "descricao": "Sala de estar de dia (casca da v3): sofá de frente para a câmera, mesa de centro com controle, rack e TV na lateral esquerda.",
+   "tipo": "3d",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/cenarios/sala.webp",
+   "planos": [
+    "close",
+    "geral",
+    "medio"
+   ]
+  },
+  {
+   "slug": "2d_quarto",
+   "nome": "Quarto (papel)",
+   "descricao": "Quarto de papel: cama, criado-mudo com abajur, calendário e quadro na parede.",
+   "tipo": "2d",
+   "motores": [
+    "2d_papel"
+   ],
+   "thumb": "/acervo/cenarios/2d_quarto.webp"
+  },
+  {
+   "slug": "2d_cozinha",
+   "nome": "Cozinha (papel)",
+   "descricao": "Cozinha de papel: armário, bancada com fruteira e geladeira.",
+   "tipo": "2d",
+   "motores": [
+    "2d_papel"
+   ],
+   "thumb": "/acervo/cenarios/2d_cozinha.webp"
+  },
+  {
+   "slug": "2d_fachada",
+   "nome": "Fachada (papel)",
+   "descricao": "Fachada de casa de papel: telhado, janela, porta e um ninho no beiral.",
+   "tipo": "2d",
+   "motores": [
+    "2d_papel"
+   ],
+   "thumb": "/acervo/cenarios/2d_fachada.webp"
+  }
+ ],
+ "modelos": [
+  {
+   "id": "sistema:box_chuveiro",
+   "slug": "box_chuveiro",
+   "nome": "Box com chuveiro",
+   "categoria": "banheiro",
+   "descricao": "Box de vidro com chuveiro de inox e piso rebaixado (0,9 x 0,9 m).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/box_chuveiro.webp",
+   "dims": [
+    0.9,
+    0.91,
+    2.0
+   ]
+  },
+  {
+   "id": "sistema:escova_dentes",
+   "slug": "escova_dentes",
+   "nome": "Escova de dentes",
+   "categoria": "banheiro",
+   "descricao": "Copo com duas escovas de dente (cabos coloridos).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/escova_dentes.webp",
+   "dims": [
+    0.07,
+    0.06,
+    0.19
+   ]
+  },
+  {
+   "id": "sistema:espelho",
+   "slug": "espelho",
+   "nome": "Espelho",
+   "categoria": "banheiro",
+   "descricao": "Espelho retangular com moldura de madeira (pendurar: pos z≈1,1, encostado à parede).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/espelho.webp",
+   "dims": [
+    0.6,
+    0.04,
+    0.8
+   ]
+  },
+  {
+   "id": "sistema:gabinete_pia",
+   "slug": "gabinete_pia",
+   "nome": "Gabinete da pia",
+   "categoria": "banheiro",
+   "descricao": "Gabinete branco com cuba de porcelana sobreposta e torneira de inox.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/gabinete_pia.webp",
+   "dims": [
+    0.82,
+    0.51,
+    0.89
+   ]
+  },
+  {
+   "id": "sistema:toalha",
+   "slug": "toalha",
+   "nome": "Toalha",
+   "categoria": "banheiro",
+   "descricao": "Toalha rosa pendurada num toalheiro de inox (pendurar: pos z≈1,2).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/toalha.webp",
+   "dims": [
+    0.6,
+    0.09,
+    0.49
+   ]
+  },
+  {
+   "id": "sistema:vaso_sanitario",
+   "slug": "vaso_sanitario",
+   "nome": "Vaso sanitário",
+   "categoria": "banheiro",
+   "descricao": "Vaso sanitário branco com caixa acoplada e tampa. Frente para -Y.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/vaso_sanitario.webp",
+   "dims": [
+    0.4,
+    0.72,
+    0.84
+   ]
+  },
+  {
+   "id": "sistema:armario_aereo",
+   "slug": "armario_aereo",
+   "nome": "Armário aéreo",
+   "categoria": "cozinha",
+   "descricao": "Armário aéreo verde-água de 2 portas (pendurar com pos z≈1,5).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/armario_aereo.webp",
+   "dims": [
+    1.2,
+    0.39,
+    0.7
+   ]
+  },
+  {
+   "id": "sistema:chaleira",
+   "slug": "chaleira",
+   "nome": "Chaleira",
+   "categoria": "cozinha",
+   "descricao": "Chaleira vermelha arredondada com bico e alça preta.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/chaleira.webp",
+   "dims": [
+    0.24,
+    0.18,
+    0.24
+   ]
+  },
+  {
+   "id": "sistema:fogao",
+   "slug": "fogao",
+   "nome": "Fogão",
+   "categoria": "cozinha",
+   "descricao": "Fogão branco de 4 bocas com mesa de inox, botões e forno com visor escuro.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/fogao.webp",
+   "dims": [
+    0.6,
+    0.66,
+    0.92
+   ]
+  },
+  {
+   "id": "sistema:fruteira",
+   "slug": "fruteira",
+   "nome": "Fruteira",
+   "categoria": "cozinha",
+   "descricao": "Fruteira de madeira com maçãs, laranjas e banana.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/fruteira.webp",
+   "dims": [
+    0.28,
+    0.28,
+    0.18
+   ]
+  },
+  {
+   "id": "sistema:geladeira",
+   "slug": "geladeira",
+   "nome": "Geladeira",
+   "categoria": "cozinha",
+   "descricao": "Geladeira branca duplex (freezer em cima), puxadores de inox.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/geladeira.webp",
+   "dims": [
+    0.7,
+    0.75,
+    1.8
+   ]
+  },
+  {
+   "id": "sistema:micro_ondas",
+   "slug": "micro_ondas",
+   "nome": "Micro-ondas",
+   "categoria": "cozinha",
+   "descricao": "Micro-ondas branco com visor escuro e painel de botões.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/micro_ondas.webp",
+   "dims": [
+    0.5,
+    0.39,
+    0.3
+   ]
+  },
+  {
+   "id": "sistema:panela",
+   "slug": "panela",
+   "nome": "Panela",
+   "categoria": "cozinha",
+   "descricao": "Panela de inox com tampa e duas alças.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/panela.webp",
+   "dims": [
+    0.31,
+    0.23,
+    0.16
+   ]
+  },
+  {
+   "id": "sistema:pia_bancada",
+   "slug": "pia_bancada",
+   "nome": "Pia com bancada",
+   "categoria": "cozinha",
+   "descricao": "Bancada de pedra escura sobre armário verde-água, com cuba de inox e torneira gooseneck. A cuba fica à esquerda; a direita é tampo livre.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/pia_bancada.webp",
+   "dims": [
+    1.6,
+    0.61,
+    1.3
+   ]
+  },
+  {
+   "id": "sistema:abajur",
+   "slug": "abajur",
+   "nome": "Abajur",
+   "categoria": "decoracao",
+   "descricao": "Abajur de mesa (base turquesa, cúpula laranja emissiva) com luz pontual quente.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/abajur.webp",
+   "dims": [
+    0.24,
+    0.24,
+    0.38
+   ]
+  },
+  {
+   "id": "sistema:pilha_livros",
+   "slug": "pilha_livros",
+   "nome": "Pilha de livros",
+   "categoria": "decoracao",
+   "descricao": "Livros deitados empilhados (capas lisas, sem texto).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/pilha_livros.webp",
+   "dims": [
+    0.18,
+    0.14,
+    0.06
+   ]
+  },
+  {
+   "id": "sistema:quadro_abstrato",
+   "slug": "quadro_abstrato",
+   "nome": "Quadro abstrato",
+   "categoria": "decoracao",
+   "descricao": "Quadro de parede sem texto (céu noturno e lua). Origem no centro do verso, encostado na parede; frente para −Y.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/quadro_abstrato.webp",
+   "dims": [
+    0.52,
+    0.05,
+    0.38
+   ]
+  },
+  {
+   "id": "sistema:suculenta",
+   "slug": "suculenta",
+   "nome": "Suculenta",
+   "categoria": "decoracao",
+   "descricao": "Vasinho branco de mesa com suculenta (6 folhas).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/suculenta.webp",
+   "dims": [
+    0.09,
+    0.09,
+    0.13
+   ]
+  },
+  {
+   "id": "sistema:tapete_redondo",
+   "slug": "tapete_redondo",
+   "nome": "Tapete redondo",
+   "categoria": "decoracao",
+   "descricao": "Tapete oval xadrez turquesa.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/tapete_redondo.webp",
+   "dims": [
+    0.84,
+    1.2,
+    0.01
+   ]
+  },
+  {
+   "id": "sistema:vaso_planta",
+   "slug": "vaso_planta",
+   "nome": "Vaso planta",
+   "categoria": "decoracao",
+   "descricao": "Vaso cilíndrico de chão com folhagem alongada (planta de canto).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/vaso_planta.webp",
+   "dims": [
+    0.31,
+    0.28,
+    0.87
+   ]
+  },
+  {
+   "id": "sistema:cabo_enrolado",
+   "slug": "cabo_enrolado",
+   "nome": "Cabo enrolado",
+   "categoria": "eletronicos",
+   "descricao": "Cabo trançado turquesa enrolado em espiral (plano de produto).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/cabo_enrolado.webp",
+   "dims": [
+    0.14,
+    0.14,
+    0.01
+   ]
+  },
+  {
+   "id": "sistema:carregador",
+   "slug": "carregador",
+   "nome": "Carregador",
+   "categoria": "eletronicos",
+   "descricao": "Fonte de tomada branca com pinos; origem na face dos pinos (−Y).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/carregador.webp",
+   "dims": [
+    0.04,
+    0.05,
+    0.04
+   ]
+  },
+  {
+   "id": "sistema:celular",
+   "slug": "celular",
+   "nome": "Celular",
+   "categoria": "eletronicos",
+   "descricao": "Celular genérico 8,5 x 17 cm, capinha coral; tela com ícone de bateria ('baixa' vermelha ou 'carregando' verde). deitado=True: tela para cima, apoiado na mesa.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/celular.webp",
+   "dims": [
+    0.09,
+    0.18,
+    0.04
+   ]
+  },
+  {
+   "id": "sistema:tomada",
+   "slug": "tomada",
+   "nome": "Tomada",
+   "categoria": "eletronicos",
+   "descricao": "Tomada de parede genérica (espelho branco, dois furos). Face para −Y: encoste a origem na parede e gire com rot.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/tomada.webp",
+   "dims": [
+    0.08,
+    0.02,
+    0.12
+   ]
+  },
+  {
+   "id": "sistema:cadeira_escritorio",
+   "slug": "cadeira_escritorio",
+   "nome": "Cadeira de escritório",
+   "categoria": "escritorio",
+   "descricao": "Cadeira giratória preta com encosto em tela, base estrela de 5 pés e rodízios. Frente para -Y.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/cadeira_escritorio.webp",
+   "dims": [
+    0.61,
+    0.57,
+    1.05
+   ]
+  },
+  {
+   "id": "sistema:escrivaninha",
+   "slug": "escrivaninha",
+   "nome": "Escrivaninha",
+   "categoria": "escritorio",
+   "descricao": "Escrivaninha de madeira clara com pés pretos e gaveteiro à direita.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/escrivaninha.webp",
+   "dims": [
+    1.2,
+    0.62,
+    0.75
+   ]
+  },
+  {
+   "id": "sistema:luminaria_mesa",
+   "slug": "luminaria_mesa",
+   "nome": "Luminária de mesa",
+   "categoria": "escritorio",
+   "descricao": "Luminária de mesa articulada amarela com luz quente pontual.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/luminaria_mesa.webp",
+   "dims": [
+    0.14,
+    0.39,
+    0.47
+   ]
+  },
+  {
+   "id": "sistema:monitor",
+   "slug": "monitor",
+   "nome": "Monitor",
+   "categoria": "escritorio",
+   "descricao": "Monitor de 24\" com tela ligada, pé preto.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/monitor.webp",
+   "dims": [
+    0.56,
+    0.18,
+    0.46
+   ]
+  },
+  {
+   "id": "sistema:notebook",
+   "slug": "notebook",
+   "nome": "Notebook",
+   "categoria": "escritorio",
+   "descricao": "Notebook prata aberto com tela ligada (azul) e teclado escuro.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/notebook.webp",
+   "dims": [
+    0.34,
+    0.3,
+    0.22
+   ]
+  },
+  {
+   "id": "sistema:teclado_mouse",
+   "slug": "teclado_mouse",
+   "nome": "Teclado e mouse",
+   "categoria": "escritorio",
+   "descricao": "Teclado sem fio cinza e mouse (o mouse à direita).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/teclado_mouse.webp",
+   "dims": [
+    0.52,
+    0.13,
+    0.04
+   ]
+  },
+  {
+   "id": "sistema:almofada",
+   "slug": "almofada",
+   "nome": "Almofada",
+   "categoria": "estar",
+   "descricao": "Almofada amarela fofa (encostar no sofá: rot e pos à mão).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/almofada.webp",
+   "dims": [
+    0.4,
+    0.14,
+    0.4
+   ]
+  },
+  {
+   "id": "sistema:controle_remoto",
+   "slug": "controle_remoto",
+   "nome": "Controle remoto",
+   "categoria": "estar",
+   "descricao": "Controle remoto preto com botões coloridos.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/controle_remoto.webp",
+   "dims": [
+    0.05,
+    0.17,
+    0.02
+   ]
+  },
+  {
+   "id": "sistema:mesa_centro",
+   "slug": "mesa_centro",
+   "nome": "Mesa de centro",
+   "categoria": "estar",
+   "descricao": "Mesa de centro baixa de madeira com tampo arredondado.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/mesa_centro.webp",
+   "dims": [
+    0.9,
+    0.5,
+    0.4
+   ]
+  },
+  {
+   "id": "sistema:rack",
+   "slug": "rack",
+   "nome": "Rack",
+   "categoria": "estar",
+   "descricao": "Rack baixo de madeira clara com dois nichos e portas.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/rack.webp",
+   "dims": [
+    1.6,
+    0.44,
+    0.5
+   ]
+  },
+  {
+   "id": "sistema:sofa",
+   "slug": "sofa",
+   "nome": "Sofá",
+   "categoria": "estar",
+   "descricao": "Sofá azul de 3 lugares com almofadas de assento, encosto e braços arredondados. Frente para -Y.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/sofa.webp",
+   "dims": [
+    1.9,
+    0.82,
+    0.85
+   ]
+  },
+  {
+   "id": "sistema:tv",
+   "slug": "tv",
+   "nome": "TV",
+   "categoria": "estar",
+   "descricao": "TV de 50\" com moldura fina e pé central; tela ligada (azul) ou desligada.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/tv.webp",
+   "dims": [
+    1.12,
+    0.22,
+    0.72
+   ]
+  },
+  {
+   "id": "sistema:bancada_ferramentas",
+   "slug": "bancada_ferramentas",
+   "nome": "Bancada de ferramentas",
+   "categoria": "garagem",
+   "descricao": "Bancada de madeira com painel perfurado e ferramentas penduradas (martelo, chave, serrote).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/bancada_ferramentas.webp",
+   "dims": [
+    1.5,
+    0.6,
+    1.8
+   ]
+  },
+  {
+   "id": "sistema:bicicleta",
+   "slug": "bicicleta",
+   "nome": "Bicicleta",
+   "categoria": "garagem",
+   "descricao": "Bicicleta azul de quadro clássico (de lado: eixo das rodas em X).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/bicicleta.webp",
+   "dims": [
+    0.54,
+    1.78,
+    1.02
+   ]
+  },
+  {
+   "id": "sistema:carro",
+   "slug": "carro",
+   "nome": "Carro",
+   "categoria": "garagem",
+   "descricao": "Carro compacto cartoon vermelho (frente para -Y): carroceria arredondada, cabine com vidros escuros, rodas, faróis acesos e para-choques.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/carro.webp",
+   "dims": [
+    1.8,
+    3.51,
+    1.42
+   ]
+  },
+  {
+   "id": "sistema:estante_caixas",
+   "slug": "estante_caixas",
+   "nome": "Estante com caixas",
+   "categoria": "garagem",
+   "descricao": "Estante de metal com 4 prateleiras e caixas de papelão.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/estante_caixas.webp",
+   "dims": [
+    1.0,
+    0.44,
+    1.9
+   ]
+  },
+  {
+   "id": "sistema:galao",
+   "slug": "galao",
+   "nome": "Galão",
+   "categoria": "garagem",
+   "descricao": "Galão de combustível vermelho (20 L) com alça.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/galao.webp",
+   "dims": [
+    0.18,
+    0.34,
+    0.46
+   ]
+  },
+  {
+   "id": "sistema:cama_solteiro",
+   "slug": "cama_solteiro",
+   "nome": "Cama solteiro",
+   "categoria": "moveis",
+   "descricao": "Cama de solteiro de madeira com colchão, lençol, cabeceira com friso e peseira baixa.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/cama_solteiro.webp",
+   "dims": [
+    0.95,
+    2.07,
+    0.95
+   ]
+  },
+  {
+   "id": "sistema:criado_mudo",
+   "slug": "criado_mudo",
+   "nome": "Criado-mudo",
+   "categoria": "moveis",
+   "descricao": "Criado-mudo de madeira com uma gaveta e puxador metálico.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/criado_mudo.webp",
+   "dims": [
+    0.4,
+    0.44,
+    0.55
+   ]
+  },
+  {
+   "id": "sistema:mesa",
+   "slug": "mesa",
+   "nome": "Mesa",
+   "categoria": "moveis",
+   "descricao": "Mesa de madeira da v3 (tampo 1,32 x 0,76 m), pernas torneadas.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/mesa.webp",
+   "dims": [
+    1.32,
+    0.76,
+    0.76
+   ]
+  },
+  {
+   "id": "sistema:arbusto",
+   "slug": "arbusto",
+   "nome": "Arbusto",
+   "categoria": "parque",
+   "descricao": "Arbusto redondo (3 esferas).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/arbusto.webp",
+   "dims": [
+    1.1,
+    0.7,
+    0.59
+   ]
+  },
+  {
+   "id": "sistema:arvore",
+   "slug": "arvore",
+   "nome": "Árvore",
+   "categoria": "parque",
+   "descricao": "Árvore cartoon: tronco cônico e copa de esferas agrupadas.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/arvore.webp",
+   "dims": [
+    2.95,
+    2.38,
+    4.2
+   ]
+  },
+  {
+   "id": "sistema:banco_praca",
+   "slug": "banco_praca",
+   "nome": "Banco de praça",
+   "categoria": "parque",
+   "descricao": "Banco de praça com ripas de madeira e pés de ferro. Frente para -Y.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/banco_praca.webp",
+   "dims": [
+    1.6,
+    0.53,
+    0.85
+   ]
+  },
+  {
+   "id": "sistema:flores",
+   "slug": "flores",
+   "nome": "Flores",
+   "categoria": "parque",
+   "descricao": "Canteiro com flores rosa e amarelas (≈0,8 m).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/flores.webp",
+   "dims": [
+    0.84,
+    0.54,
+    0.25
+   ]
+  },
+  {
+   "id": "sistema:lixeira",
+   "slug": "lixeira",
+   "nome": "Lixeira",
+   "categoria": "parque",
+   "descricao": "Lixeira verde de praça com aro de metal.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/lixeira.webp",
+   "dims": [
+    0.43,
+    0.43,
+    0.86
+   ]
+  },
+  {
+   "id": "sistema:poste",
+   "slug": "poste",
+   "nome": "Poste",
+   "categoria": "parque",
+   "descricao": "Poste de praça com luminária (luz opcional para cena de fim de tarde).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/poste.webp",
+   "dims": [
+    0.44,
+    0.44,
+    3.36
+   ]
+  },
+  {
+   "id": "sistema:cobertor",
+   "slug": "cobertor",
+   "nome": "Cobertor",
+   "categoria": "textil",
+   "descricao": "Cobertor xadrez que cobre um retângulo e cai pelas bordas; origem no centro, z = topo do apoio (ex.: âncora 'colchao' da cama).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/cobertor.webp",
+   "dims": [
+    1.28,
+    1.54,
+    0.38
+   ]
+  },
+  {
+   "id": "sistema:meia",
+   "slug": "meia",
+   "nome": "Meia",
+   "categoria": "textil",
+   "descricao": "Meia largada no chão (xadrez amarelo/azul).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/meia.webp",
+   "dims": [
+    0.18,
+    0.07,
+    0.04
+   ]
+  },
+  {
+   "id": "sistema:travesseiro",
+   "slug": "travesseiro",
+   "nome": "Travesseiro",
+   "categoria": "textil",
+   "descricao": "Travesseiro fofo amarelo-claro (elipsoide).",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/travesseiro.webp",
+   "dims": [
+    0.6,
+    0.38,
+    0.12
+   ]
+  },
+  {
+   "id": "sistema:copo",
+   "slug": "copo",
+   "nome": "Copo",
+   "categoria": "utensilios",
+   "descricao": "Copo de vidro liso, aberto em cima.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/copo.webp",
+   "dims": [
+    0.07,
+    0.07,
+    0.12
+   ]
+  },
+  {
+   "id": "sistema:xicara",
+   "slug": "xicara",
+   "nome": "Xícara",
+   "categoria": "utensilios",
+   "descricao": "Xícara de cerâmica com alça, sobre pires branco.",
+   "tipo": "3d",
+   "origem": "sistema",
+   "motores": [
+    "3d_cartoon",
+    "3d_explicativo",
+    "lowpoly_quiz"
+   ],
+   "thumb": "/acervo/objetos/xicara.webp",
+   "dims": [
+    0.15,
+    0.15,
+    0.08
+   ]
+  }
+ ],
+ "categorias": [
+  {
+   "slug": "banheiro",
+   "nome": "Banheiro"
+  },
+  {
+   "slug": "cozinha",
+   "nome": "Cozinha"
+  },
+  {
+   "slug": "decoracao",
+   "nome": "Decoração"
+  },
+  {
+   "slug": "eletronicos",
+   "nome": "Eletrônicos"
+  },
+  {
+   "slug": "escritorio",
+   "nome": "Escritório"
+  },
+  {
+   "slug": "garagem",
+   "nome": "Garagem"
+  },
+  {
+   "slug": "moveis",
+   "nome": "Móveis"
+  },
+  {
+   "slug": "parque",
+   "nome": "Parque"
+  },
+  {
+   "slug": "estar",
+   "nome": "Sala de estar"
+  },
+  {
+   "slug": "textil",
+   "nome": "Têxteis"
+  },
+  {
+   "slug": "utensilios",
+   "nome": "Utensílios"
+  },
+  {
+   "slug": "outros",
+   "nome": "Outros"
+  }
+ ]
+}
