@@ -85,7 +85,7 @@ export function App() {
     <div className="app" data-frente={frenteDa(rota)}>
       <a className="pular" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus() }}>Pular para o conteúdo</a>
       <Lateral pagina={rota.pagina}>
-        <a href="#/novo" className="botao primario novo" aria-label="Novo vídeo" title="Novo vídeo"><Icone nome="mais" /><span>Novo vídeo</span></a>
+        {sessao.usuario.frentes.includes('VIDEO3D') && <a href="#/novo" className="botao primario novo" aria-label="Novo vídeo" title="Novo vídeo"><Icone nome="mais" /><span>Novo vídeo</span></a>}
         <nav id="nav-principal" aria-label="Principal">
           {NAV.map((n) => {
             const cabeca = n.grupo !== grupo ? (grupo = n.grupo, n.grupo) : null
@@ -114,7 +114,7 @@ export function App() {
         {rota.pagina === 'novo' && <Contratada u={sessao.usuario} f="VIDEO3D"><NovoVideo key={location.hash} aoCriar={recarregar} /></Contratada>}
         {rota.pagina === 'projeto' && <Projeto id={rota.id} anterior={ultimo?.id === rota.id ? ultimo : undefined} lembrar={lembrar} />}
         {rota.pagina === 'link' && <Contratada u={sessao.usuario} f="LINK"><Link usuario={sessao.usuario.id} /></Contratada>}
-        {rota.pagina === 'radar' && <Contratada u={sessao.usuario} f="RADAR"><Radar /></Contratada>}
+        {rota.pagina === 'radar' && <Contratada u={sessao.usuario} f="RADAR"><Radar usuario={sessao.usuario} /></Contratada>}
         {rota.pagina === 'acervo' && <Acervo />}
         {rota.pagina === 'presets' && <Presets />}
         {rota.pagina === 'preset' && <EditorPreset key={rota.id} id={rota.id} />}

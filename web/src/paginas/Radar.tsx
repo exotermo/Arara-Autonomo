@@ -1,14 +1,19 @@
-import { useEffect, useState } from 'react'
-import { api, type RadarColeta, type RadarProduto } from '../api'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { api, ErroApi, type Usuario, type RadarColeta, type RadarProduto } from '../api'
+import { comissaoRadar, dicaAmazon, fontesRadar } from '../radar'
 import { quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
+import './radar.css'
 
+const AgendaRadar = lazy(() => import('./AgendaRadar'))
 const BRL = (n: number | null) => n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const MARKET: Record<string, string> = { AMAZON: 'Amazon', SHOPEE: 'Shopee', MERCADO_LIVRE: 'Mercado Livre', OUTRO: 'Outro' }
-const FONTE: Record<string, string> = { amazon_br: 'Amazon · listas públicas', google_trends: 'Google Trends', youtube: 'YouTube', shopee_br: 'Shopee', mercado_livre_br: 'Mercado Livre' }
+const FONTE: Record<string, string> = { ...fontesRadar, amazon_br: 'Amazon · listas públicas', shopee_br: 'Shopee', mercado_livre_br: 'Mercado Livre' }
 const PARTES: [string, string, number][] = [['demanda', 'Demanda', 30], ['prova_social', 'Prova social', 25], ['preco', 'Preço', 15], ['comissao', 'Comissão', 10], ['video', 'Cabe em vídeo 3D', 20]]
 
-export function Radar() {
+export function Radar({ usuario }: { usuario: Usuario }) {
+  const [ordenar, setOrdenar] = useState(false)
+  const [links, setLinks] = useState<Record<string, string>>({})
   const [nicho, setNicho] = useState<string | null>(null)
   const [ver, setVer] = useState<'NOVO' | 'APROVADO' | 'DESCARTADO'>('NOVO')
   const [rodada, setRodada] = useState(0)
@@ -31,6 +36,7 @@ export function Radar() {
   const produtos = pagina ? [...pagina.items, ...extra] : null
   const total = pagina?.total ?? 0
   const lista = produtos ?? []
+  if (ordenar) lista.sort((a, b) => (b.comissaoValor ?? -1) - (a.comissaoValor ?? -1))
   const maisProdutos = () => {
     setCarregando(true)
     api.radarProdutos({ ...filtro, offset: (produtos ?? []).length }).then((r) => setExtra((e) => [...e, ...r.items])).catch((e: Error) => setErro(e.message)).finally(() => setCarregando(false))
@@ -40,6 +46,11 @@ export function Radar() {
 
   const decidir = (p: RadarProduto, status: RadarProduto['status']) =>
     api.radarDecidir(p.id, status).then(() => {
+      setLinks(anteriores => {
+        const copia = { ...anteriores }
+        delete copia[p.id]
+        return copia
+      })
       setErro(null); setRodada((r) => r + 1)
       if (status === 'APROVADO') setAviso(`“${p.nome.slice(0, 50)}” aprovado. Ele está em Aprovados.`)
     }).catch((e: Error) => setErro(e.message))
@@ -55,14 +66,16 @@ export function Radar() {
         <div>
           <p className="sobretitulo">Frente 3</p>
           <h1>Radar de produtos</h1>
-          <p className="lide">Candidatos por nicho, com a pontuação explicada. A nota é uma hipótese de potencial, não promessa de venda: você escolhe, o Arara cria o vídeo.</p>
+          <p className="lide">Compare preços, comissões e demanda por nicho. A pontuação indica potencial e não garante vendas.</p>
         </div>
       </header>
 
       <div className="radar-coletas" aria-label="Última coleta por fonte">
         {(coletas ?? []).map((c) => <Coleta key={c.fonte} c={c} />)}
-        {coletas && coletas.length === 0 && <p className="nota">Nenhuma coleta ainda. Rode <code>python -m arara_pesquisa.radar rodar --fonte amazon_br</code>.</p>}
+        {coletas && coletas.length === 0 && <p className="nota">Nenhuma busca concluída ainda.</p>}
       </div>
+
+      {usuario.role === 'ADMIN' && <Suspense fallback={<p className="nota">Carregando agenda…</p>}><AgendaRadar /></Suspense>}
 
       <p className="radar-resumo"><b>{totalProdutos.toLocaleString('pt-BR')}</b> produtos em <b>{ativos.length}</b> nichos acompanhados{(sugestoes?.length ?? 0) > 0 && <> · {sugestoes!.length} nichos sugeridos abaixo</>}</p>
       <div className="radar-filtros">
@@ -78,6 +91,12 @@ export function Radar() {
             <option value="amazon_new_releases">Novidades</option><option value="amazon_movers_and_shakers">Em alta (subindo)</option>
           </select>
         </label>
+        <label>Ordenar nesta página
+          <select value={ordenar ? 'comissao' : 'padrao'} onChange={e => setOrdenar(e.target.value === 'comissao')}>
+            <option value="padrao">Ordem padrão</option>
+            <option value="comissao">Maior comissão</option>
+          </select>
+        </label>
         <label className="busca">Buscar<input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="nome do produto" maxLength={60} /></label>
       </div>
 
@@ -90,7 +109,8 @@ export function Radar() {
       {aviso && <p className="aviso-ok" role="status">{aviso} <button className="botao pequeno" onClick={() => setAviso(null)}>Fechar</button></p>}
 
       <div className="radar-grade">
-        {lista.map((p) => <Cartao key={p.id} p={p} aoDecidir={decidir} />)}
+        {lista.map((p) => <Cartao key={p.id} produto={p} aoDecidir={decidir} usuario={usuario}
+          link={links[p.id]} aoGerar={url => setLinks(l => ({ ...l, [p.id]: url }))} />)}
       </div>
       {produtos && lista.length === 0 && <p className="nota">Nada aqui ainda. Rode uma coleta ou troque o filtro.</p>}
       {produtos && <p className="nota radar-contagem">Mostrando {lista.length.toLocaleString('pt-BR')} de {total.toLocaleString('pt-BR')}</p>}
@@ -123,7 +143,52 @@ function Coleta({ c }: { c: RadarColeta }) {
   )
 }
 
-function Cartao({ p, aoDecidir }: { p: RadarProduto; aoDecidir: (p: RadarProduto, s: RadarProduto['status']) => void }) {
+function ResultadoLink({ url }: { url: string }) {
+  const [aviso, setAviso] = useState('')
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(url)
+      setAviso('Copiado!')
+    } catch { setAviso('Selecione o link e copie manualmente.') }
+  }
+  return <div className="radar-link">
+    <input aria-label="Meu link de afiliado" readOnly value={url} onFocus={e => e.target.select()} />
+    <button className="botao pequeno" onClick={copiar}>Copiar</button>
+    <a href={url} target="_blank" rel="noopener noreferrer">Abrir</a>
+    <span role="status">{aviso}</span>
+  </div>
+}
+
+interface PropsCartao {
+  produto: RadarProduto
+  usuario: Usuario
+  link?: string
+  aoGerar: (url: string) => void
+  aoDecidir: (p: RadarProduto, s: RadarProduto['status']) => void
+}
+
+function Cartao({ produto, usuario, link, aoGerar, aoDecidir }: PropsCartao) {
+  const [gerando, setGerando] = useState(false)
+  const [falha, setFalha] = useState<{ texto: string; destino?: string; acao?: string }>()
+  const podeGerar = usuario.frentes.includes('LINK')
+  const p: RadarProduto = link && produto.status !== 'VIROU_VIDEO' ? { ...produto, status: 'APROVADO' } : produto
+  const comissao = comissaoRadar(p)
+
+  async function gerar() {
+    setGerando(true)
+    setFalha(undefined)
+    try { aoGerar((await api.linkRadar(p.id)).url) }
+    catch (e) {
+      if (e instanceof ErroApi && e.status === 403) {
+        setFalha({ texto: 'O seu plano não inclui link de afiliado', destino: '#/comprar', acao: 'Ver planos' })
+      } else if (e instanceof ErroApi && e.status === 409 && e.message.startsWith('SEM_CREDENCIAL:')) {
+        setFalha({ texto: e.message.slice('SEM_CREDENCIAL:'.length).trim(), destino: '#/integracoes', acao: 'Cadastrar em Integrações' })
+      } else {
+        setFalha({ texto: e instanceof ErroApi && e.status === 409 ? e.message : 'Não foi possível gerar o link agora. Tente de novo.' })
+      }
+    } finally { setGerando(false) }
+  }
+
   const d = p.scoreDetalhe as Record<string, number | string | null>
   const href = `#/novo?produto=${encodeURIComponent(p.nome.slice(0, 120))}&radar=${p.id}`
   return (
@@ -135,19 +200,33 @@ function Cartao({ p, aoDecidir }: { p: RadarProduto; aoDecidir: (p: RadarProduto
         <h3 title={p.nome}>{p.nome}</h3>
         <p className="produto-nums"><b>{BRL(p.preco)}</b>{p.avaliacao != null && <span>★ {p.avaliacao.toLocaleString('pt-BR')}</span>}
           {typeof d.avaliacoes_qtd === 'number' && <span>{d.avaliacoes_qtd.toLocaleString('pt-BR')} avaliações</span>}</p>
+        <p className={comissao.tipo === 'ausente' ? 'nota' : 'radar-comissao'}
+          title={comissao.tipo === 'estimada' ? dicaAmazon : undefined}>
+          {comissao.texto}{comissao.tipo === 'estimada' && <span>estimada</span>}
+        </p>
         <details className="porque"><summary>Por que essa nota?</summary>
           <ul>{PARTES.map(([k, nome, max]) => <li key={k}><span>{nome}</span><i><b style={{ width: `${Math.min(100, ((Number(d[k]) || 0) / max) * 100)}%` }} /></i><em>{Number(d[k]) || 0}/{max}</em></li>)}</ul>
           {typeof d.produto_generico === 'string' && <p className="nota">Lumi leu o título como: {d.produto_generico}</p>}
-          <p className="nota">{p.comissaoPct != null ? `Comissão ${p.comissaoPct.toLocaleString('pt-BR')}% e ${(p.vendas ?? 0).toLocaleString('pt-BR')} vendas, da API oficial de afiliados.` : 'Avaliações são proxy de popularidade, não vendas. Comissão ainda desconhecida.'}</p>
+          {comissao.tipo === 'estimada' && <p className="nota">{dicaAmazon}</p>}
+          <p className="nota">{p.vendas == null ? 'Avaliações indicam popularidade, não vendas.' : p.vendas.toLocaleString('pt-BR') + ' vendas'}</p>
         </details>
+        {podeGerar && link && <>
+          <strong role="status">{p.status === 'APROVADO' ? 'Produto aprovado' : 'Link gerado'}</strong>
+          <ResultadoLink url={link} />
+        </>}
+        {falha && <div className="erro" role="alert">{falha.texto}
+          {falha.destino && <a className="botao pequeno" href={falha.destino}>{falha.acao}</a>}
+        </div>}
         <div className="produto-acoes">
-          {p.status === 'VIROU_VIDEO' && p.projetoId ? <a className="botao pequeno" href={`#/projeto/${p.projetoId}`}>Ver projeto</a>
-            : <a className={`botao pequeno ${p.status === 'APROVADO' ? 'primario' : ''}`} href={href}>Criar vídeo</a>}
+          {podeGerar && !link && <button className="botao pequeno primario" disabled={gerando} onClick={gerar}>
+            {gerando ? 'Gerando…' : 'Gerar meu link'}</button>}
+          {usuario.frentes.includes('VIDEO3D') && (p.status === 'VIROU_VIDEO' && p.projetoId ? <a className="botao pequeno" href={`#/projeto/${p.projetoId}`}>Ver projeto</a>
+            : <a className={`botao pequeno ${p.status === 'APROVADO' ? 'primario' : ''}`} href={href}>Criar vídeo</a>)}
           <a className="botao pequeno" href={p.url} target="_blank" rel="noopener noreferrer">Abrir página</a>
-          {p.status === 'NOVO' && <button className="botao primario pequeno" onClick={() => aoDecidir(p, 'APROVADO')}>Aprovar</button>}
-          {p.status === 'APROVADO' && <button className="botao pequeno" onClick={() => aoDecidir(p, 'NOVO')}>Tirar dos aprovados</button>}
-          {p.status !== 'DESCARTADO' && p.status !== 'VIROU_VIDEO' && <button className="botao pequeno" onClick={() => aoDecidir(p, 'DESCARTADO')}>Descartar</button>}
-          {p.status === 'DESCARTADO' && <button className="botao pequeno" onClick={() => aoDecidir(p, 'NOVO')}>Reavaliar</button>}
+          {p.status === 'NOVO' && <button className="botao primario pequeno" disabled={gerando} onClick={() => aoDecidir(p, 'APROVADO')}>Aprovar</button>}
+          {p.status === 'APROVADO' && <button className="botao pequeno" disabled={gerando} onClick={() => aoDecidir(p, 'NOVO')}>Tirar dos aprovados</button>}
+          {p.status !== 'DESCARTADO' && p.status !== 'VIROU_VIDEO' && <button className="botao pequeno" disabled={gerando} onClick={() => aoDecidir(p, 'DESCARTADO')}>Descartar</button>}
+          {p.status === 'DESCARTADO' && <button className="botao pequeno" disabled={gerando} onClick={() => aoDecidir(p, 'NOVO')}>Reavaliar</button>}
         </div>
       </div>
     </article>

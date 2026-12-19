@@ -4,6 +4,11 @@ import { api, type Confianca, type PedidoPublico, type PlanoPublico } from '../a
 import './comprar.css'
 
 export const BRL = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+export function unidadePlano(p: Pick<PlanoPublico, 'creditos' | 'precoCentavos'>) {
+  if (!p.creditos || p.creditos <= 1) return null
+  return `${p.creditos} vídeos · ≈ ${BRL(Math.round(p.precoCentavos / p.creditos))} por vídeo`
+}
+
 const CHAVE = 'arara_pedido'
 const DOMINIO = typeof location !== 'undefined' ? location.host : ''
 
@@ -158,14 +163,14 @@ export function Comprar() {
           {!planos && !erro && <Esqueleto n={1} />}
           <div className="ck-planos" role="radiogroup" aria-label="Planos">
             {(planos ?? []).map((p) => {
-              const porVideo = p.creditos && p.creditos > 1 ? p.precoCentavos / p.creditos : null
+              const unidade = unidadePlano(p)
               return (
                 <label key={p.code} className={`ck-plano ${plano === p.code ? 'ativo' : ''} ${p.destaque ? 'destaque' : ''}`}>
                   <input type="radio" name="plano" value={p.code} checked={plano === p.code} onChange={() => setPlano(p.code)} />
                   {p.destaque && <span className="ck-plano-selo">Mais escolhido</span>}
                   <strong className="ck-plano-nome">{p.nome}</strong>
-                  <span className="ck-plano-preco">{BRL(p.precoCentavos)}<small>{p.unidade === 'MES' ? '/mês' : ' por vídeo'}</small></span>
-                  {porVideo && <span className="ck-plano-unit">{p.creditos} vídeos · ≈ {BRL(Math.round(porVideo))} por vídeo</span>}
+                  <span className="ck-plano-preco">{BRL(p.precoCentavos)}<small>{p.unidade === 'MES' ? '/mês' : (p.creditos ?? 0) > 0 ? ' por vídeo' : ''}</small></span>
+                  {unidade && <span className="ck-plano-unit">{unidade}</span>}
                   {p.inclui && p.inclui.length > 0
                     ? <ul className="ck-plano-inclui">{p.inclui.map((i) => <li key={i}>{i}</li>)}</ul>
                     : <span className="nota">{p.descricao}</span>}
@@ -173,7 +178,7 @@ export function Comprar() {
               )
             })}
           </div>
-          <p className="ck-regras">Cada vídeo gasta <strong>1 crédito</strong>. A <strong>cena sob medida</strong> (o Claude cria do zero) gasta <strong>2</strong>. A <strong>1ª correção</strong> de cada vídeo é grátis; as seguintes gastam 1 crédito. Planos mensais: renovação por Pix, sem cobrança automática. Créditos não usados não passam para o mês seguinte.</p>
+          <p className="ck-regras">{(escolhido?.creditos ?? 0) > 0 && <>Cada vídeo gasta <strong>1 crédito</strong>. A <strong>cena sob medida</strong> (o Claude cria do zero) gasta <strong>2</strong>. A <strong>1ª correção</strong> de cada vídeo é grátis. As seguintes gastam 1 crédito. Créditos não usados não passam para o mês seguinte. </>}Planos mensais têm renovação por Pix, sem cobrança automática.</p>
           <div className="ck-campos">
             <label>Seu e-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="email" placeholder="voce@email.com" /></label>
             <label>Seu WhatsApp<input type="tel" required inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascararCelular(e.target.value))} autoComplete="tel-national" placeholder="(11) 91234-5678" aria-invalid={telefone.length > 0 && !telOk} /></label>
