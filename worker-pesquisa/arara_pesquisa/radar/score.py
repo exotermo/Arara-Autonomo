@@ -43,9 +43,14 @@ def faixa_preco(preco):
     return (l1 - preco) / (l1 - i1)
 
 
-def comissao(pct):
+def comissao(pct, estimada=False):
+    """0 a 1. Comissão estimada pela tabela (Amazon) pesa menos: fica mais perto do neutro que a informada pela fonte."""
     if pct is None: return PESOS['comissao_desconhecida']
-    return _clamp(pct / PESOS['comissao_referencia_pct'])
+    c = _clamp(pct / PESOS['comissao_referencia_pct'])
+    if estimada:
+        neutro = PESOS['comissao_desconhecida']
+        c = neutro + (c - neutro) * PESOS['comissao_estimada_fator']
+    return c
 
 
 def pontuar(produto, sinais=(), nota_video=None, riscos=(), saturacao=0.0, desempenho=None):
@@ -56,7 +61,7 @@ def pontuar(produto, sinais=(), nota_video=None, riscos=(), saturacao=0.0, desem
         'demanda': round(PESOS['demanda_max'] * demanda(list(sinais)), 1),
         'prova_social': round(PESOS['prova_social_max'] * prova_social(produto.get('avaliacao'), produto.get('vendas')), 1),
         'preco': round(PESOS['preco_max'] * faixa_preco(produto.get('preco')), 1),
-        'comissao': round(PESOS['comissao_max'] * comissao(produto.get('comissao_pct')), 1),
+        'comissao': round(PESOS['comissao_max'] * comissao(produto.get('comissao_pct'), produto.get('comissao_origem') == 'TABELA'), 1),
         'video': round(PESOS['video_max'] * (0.5 if nota_video is None else _clamp((nota_video - 1) / 4)), 1),
     }
     partes['saturacao'] = -round(PESOS['saturacao_penalidade_max'] * _clamp(saturacao), 1)
@@ -64,6 +69,8 @@ def pontuar(produto, sinais=(), nota_video=None, riscos=(), saturacao=0.0, desem
         partes['desempenho'] = round(PESOS['desempenho_max'] * (_clamp(desempenho['nota']) - 0.5), 1)
     total = sum(partes.values())
     detalhe = {**partes, 'riscos': list(riscos), 'nota_video': nota_video}
+    if produto.get('comissao_origem'):
+        detalhe['comissao_origem'] = produto['comissao_origem']
     if 'desempenho' in partes:
         detalhe['desempenho_origem'] = (f"{desempenho.get('videos', 0)} vídeo(s) publicados no nicho, "
                                         f"média de {desempenho.get('viewsMedia', 0)} views")

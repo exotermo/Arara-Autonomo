@@ -1,0 +1,12 @@
+{
+ "fonte": "https://associados.amazon.com.br/help/node/topic/GRXPHT8U84RAYDXZ (Regulamento de Comissões Padrão, Tabela 1)",
+ "lido_em": "2026-12-18",
+ "nota": "Comissão Padrão Fixa sobre a receita qualificada. Estimativa: a Amazon decide a categoria real do item. Moda mistura roupas (11 %) com calçados, bolsas e joias (7 %): fica o menor.",
+ "por_departamento": {
+  "beauty": 13, "baby-products": 13, "pet-products": 11,
+  "home": 8, "kitchen": 8, "hi": 8, "electronics": 8, "computers": 8, "office": 8, "sports": 8, "lawn-and-garden": 8,
+  "toys": 8, "appliances": 8, "videogames": 8, "musical-instruments": 8, "furniture": 8,
+  "automotive": 7, "fashion": 7
+ },
+ "outros": 7
+}

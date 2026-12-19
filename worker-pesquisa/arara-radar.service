@@ -1,0 +1,21 @@
+# Unidade systemd --user da coleta agendada do Radar (marco 112). Os horários e as fontes ficam na plataforma
+# (painel → Radar → Agenda da busca); este serviço só pergunta à API se é a vez. Não chama o Claude nem publica nada.
+#   cp worker-pesquisa/arara-radar.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now arara-radar
+[Unit]
+Description=Arara: coleta agendada do Radar de produtos (Amazon, Shopee, Mercado Livre, Lumi)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/videos-compras-afiliados
+EnvironmentFile=%h/.config/arara/cena.env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=/usr/bin/bash -c 'set -a; . ./.env; set +a; export ARARA_API_URL=$${ARARA_API_URL:-http://127.0.0.1:8085}; exec worker-pesquisa/.venv/bin/python -m arara_pesquisa.radar.agendado --intervalo 300'
+Environment=PYTHONPATH=%h/projects/videos-compras-afiliados/worker-pesquisa
+Restart=on-failure
+RestartSec=120
+Nice=10
+
+[Install]
+WantedBy=default.target

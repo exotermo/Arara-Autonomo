@@ -112,7 +112,17 @@ class ResumoDiarioWorker {
         d.put("creditos", db.queryForObject("""
             SELECT coalesce(sum(e.creditos_restantes),0) FROM entitlement e JOIN app_user x ON lower(x.email)=lower(e.email)
             WHERE x.id=? AND e.expira_em>now()""", Integer.class, u));
-        boolean novidade = !prontos.isEmpty() || (int) d.get("aprovacoesPendentes") > 0 || !((List<?>) d.get("publicados")).isEmpty()
+        // Radar (marco 112): 3 achados novos (vistos pela 1ª vez nos últimos 2 dias), para quem tem a frente RADAR
+        boolean temRadar = Boolean.TRUE.equals(db.queryForObject("""
+            SELECT u.role='ADMIN' OR 'RADAR'=ANY(u.frentes) OR EXISTS (SELECT 1 FROM entitlement e WHERE lower(e.email)=lower(u.email)
+              AND e.expira_em>now() AND 'RADAR'=ANY(e.frentes)) FROM app_user u WHERE u.id=?""", Boolean.class, u));
+        List<Map<String, Object>> achados = !temRadar ? List.of() : db.queryForList("""
+            SELECT p.nome,p.marketplace,p.url,p.preco,p.comissao_pct,p.comissao_origem FROM radar_product p
+            WHERE p.primeiro_visto>now()-interval '2 days' AND p.score>0
+              AND NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.user_id=? AND d.product_id=p.id)
+            ORDER BY p.score DESC,p.id LIMIT 3""", u);
+        d.put("achadosRadar", achados);
+        boolean novidade = !achados.isEmpty() || !prontos.isEmpty() || (int) d.get("aprovacoesPendentes") > 0 || !((List<?>) d.get("publicados")).isEmpty()
             || (int) d.get("esperandoVoce") > 0 || (int) d.get("falhas") > 0 || (int) d.get("vendasHoje") > 0;
         d.put("temNovidade", novidade);
         return d;
@@ -144,6 +154,19 @@ class ResumoDiarioWorker {
         int vendas = (int) d.get("vendasHoje");
         if (vendas > 0) t.append("💰 ").append(vendas).append(vendas == 1 ? " venda" : " vendas").append(" hoje, R$ ")
             .append(String.format(Locale.forLanguageTag("pt-BR"), "%.2f", ((BigDecimal) d.get("comissaoHoje")).doubleValue())).append(" de comissão\n");
+        @SuppressWarnings("unchecked") var achados = (List<Map<String, Object>>) d.getOrDefault("achadosRadar", List.of());
+        if (!achados.isEmpty()) {
+            t.append("🔎 Achados do Radar:\n");
+            for (var a : achados) {
+                String n = (String) a.get("nome");
+                t.append("  • ").append(n.length() > 60 ? n.substring(0, 59) + "…" : n);
+                if (a.get("preco") != null) t.append(" · R$ ").append(String.format(Locale.forLanguageTag("pt-BR"), "%.2f", ((Number) a.get("preco")).doubleValue()));
+                String c = PomboComandos.comissao(a);
+                if (c != null) t.append(" · ").append(c);
+                t.append("\n    ").append(a.get("url")).append("\n");
+            }
+            t.append("  Gere o seu link de afiliado em Radar, no painel.\n");
+        }
         t.append("🎟️ Créditos: ").append(d.get("creditos")).append("\n");
         if (!painel.isEmpty()) t.append("\nPainel: ").append(painel).append("\n");
         t.append("\nPara mudar a hora ou desligar este resumo: Integrações → Avisos.");

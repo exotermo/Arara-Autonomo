@@ -1,0 +1,164 @@
+"""Coleta agendada do Radar (marco 112). A agenda vive na plataforma (painel → Radar → Agenda da busca); este laço só
+pergunta à API se é a vez (`POST /api/v1/radar/agenda/vez`), roda as fontes ligadas e informa o fim.
+
+- O Lumi sobe só durante a coleta (scripts/iniciar-lumi.sh) e desce no fim, liberando a CPU para os renders.
+- Cada fonte roda num processo próprio: uma que falha não para as outras. Fonte sem credencial no ambiente é pulada.
+- Títulos já classificados pelo Lumi ficam em cache; cada fonte classifica no máximo ARARA_LUMI_ORCAMENTO títulos novos.
+
+Ambiente: ARARA_API_URL, ARARA_API_TOKEN (serviço) e o .env do repositório (SHOPEE_FEED_URLS, SHOPEE_APP_ID, ML_CLIENT_ID,
+YOUTUBE_API_KEY, LUMI_API_TOKEN). Nenhum segredo é impresso.
+  python -m arara_pesquisa.radar.agendado [--uma-vez] [--intervalo 300]
+"""
+import argparse
+import json
+import os
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[3]
+CACHE = Path.home() / '.local/share/arara/radar/lumi_cache.json'
+LUMI_URL = 'http://127.0.0.1:8088'
+
+
+def comandos(fontes, amb, lumi):
+    """[(rotulo, argv)] na ordem da coleta; fontes sem credencial no ambiente viram ('rotulo', None) = pulada."""
+    L = ['--lumi'] if lumi else []
+    mapa = {
+        'amazon_br': ['rodar', '--fonte', 'amazon_br', '--profundo', *L],
+        'shopee_feed': ['rodar', '--fonte', 'shopee_br', '--feed', *L] if amb.get('SHOPEE_FEED_URLS') else None,
+        'shopee_api': ['rodar', '--fonte', 'shopee_br', '--api', *L] if amb.get('SHOPEE_APP_ID') and amb.get('SHOPEE_APP_SECRET') else None,
+        'mercado_livre_api': ['rodar', '--fonte', 'mercado_livre_br', '--api', *L] if amb.get('ML_CLIENT_ID') and amb.get('ML_CLIENT_SECRET') else None,
+        'google_trends': ['rodar', '--fonte', 'google_trends'],
+        'youtube': ['rodar', '--fonte', 'youtube'] if amb.get('YOUTUBE_API_KEY') else None,
+    }
+    saida = [('semear', ['semear'])]
+    saida += [(f, mapa[f]) for f in fontes if f in mapa]
+    saida.append(('sugerir', ['sugerir']))
+    return saida
+
+
+class Api:
+    def __init__(self, base, token):
+        if len(token) < 32: raise SystemExit('ARARA_API_TOKEN ausente ou curto')
+        self.base, self.token = base.rstrip('/'), token
+
+    def post(self, caminho, corpo):
+        req = urllib.request.Request(self.base + caminho, data=json.dumps(corpo).encode(), method='POST',
+                                     headers={'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read() or b'{}')
+
+
+def garantir_token_lumi(env_arq=RAIZ / '.env'):
+    """LUMI_API_TOKEN é local (só protege o servidor do Lumi em 127.0.0.1): se faltar, gera um e grava no .env, sem imprimir."""
+    if len(os.environ.get('LUMI_API_TOKEN', '')) >= 32: return os.environ['LUMI_API_TOKEN']
+    tok = secrets.token_urlsafe(32)
+    try:
+        linhas = env_arq.read_text(encoding='utf-8').splitlines() if env_arq.exists() else []
+        linhas = [l for l in linhas if not l.startswith('LUMI_API_TOKEN=')] + [f'LUMI_API_TOKEN={tok}']
+        env_arq.write_text('\n'.join(linhas) + '\n', encoding='utf-8')
+    except OSError:
+        pass
+    os.environ['LUMI_API_TOKEN'] = tok
+    return tok
+
+
+def subir_lumi(espera=180):
+    """Sobe o llama-server do Lumi e espera ficar pronto. Devolve o processo, ou None se não subiu (a coleta segue sem Lumi)."""
+    garantir_token_lumi()
+    try:
+        p = subprocess.Popen([str(RAIZ / 'scripts/iniciar-lumi.sh')], cwd=RAIZ, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        return None
+    fim = time.time() + espera
+    while time.time() < fim:
+        if p.poll() is not None: return None
+        try:
+            with urllib.request.urlopen(LUMI_URL + '/health', timeout=3) as r:
+                if r.status == 200: return p
+        except (urllib.error.URLError, OSError):
+            pass
+        time.sleep(2)
+    descer_lumi(p)
+    return None
+
+
+def descer_lumi(p):
+    if p is None or p.poll() is not None: return
+    try: os.killpg(p.pid, signal.SIGTERM)
+    except ProcessLookupError: return
+    try: p.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL); p.wait()
+
+
+def executar(ordem, python, rodar=subprocess.run, limite_s=2 * 3600, extra=None):
+    """Roda cada passo; devolve {rotulo: {status, s}}. Respeita o tempo total (o lease da API é de 3 h)."""
+    resumo, t0 = {}, time.time()
+    for rotulo, argv in ordem:
+        if argv is None:
+            resumo[rotulo] = {'status': 'PULADA', 'motivo': 'sem credencial no .env'}; continue
+        resta = limite_s - (time.time() - t0)
+        if resta < 60:
+            resumo[rotulo] = {'status': 'SEM_TEMPO'}; continue
+        ini = time.time()
+        try:
+            r = rodar([python, '-m', 'arara_pesquisa.radar', *argv], cwd=RAIZ, timeout=resta,
+                      env={'ARARA_LUMI_CACHE': str(CACHE), 'ARARA_LUMI_ORCAMENTO': '800', **os.environ, **(extra or {}),
+                           'PYTHONPATH': str(RAIZ / 'worker-pesquisa')})
+            resumo[rotulo] = {'status': 'OK' if r.returncode == 0 else 'ERRO', 's': round(time.time() - ini)}
+        except subprocess.TimeoutExpired:
+            resumo[rotulo] = {'status': 'TEMPO', 's': round(time.time() - ini)}
+        print(f'radar agendado: {rotulo} {resumo[rotulo]["status"]}', flush=True)
+    return resumo
+
+
+def status_geral(resumo):
+    fontes = {k: v for k, v in resumo.items() if k not in ('semear', 'sugerir', 'lumi') and v['status'] != 'PULADA'}
+    if not fontes: return 'FALHOU'
+    ok = sum(v['status'] == 'OK' for v in fontes.values())
+    return 'OK' if ok == len(fontes) else 'FALHOU' if ok == 0 else 'PARCIAL'
+
+
+def rodada(api, python, dono, subir=subir_lumi, descer=descer_lumi, rodar=subprocess.run):
+    v = api.post('/api/v1/radar/agenda/vez', {'dono': dono})
+    if not v.get('rodar'): return None
+    lumi = subir() if v.get('lumi') else None
+    try:
+        resumo = executar(comandos(v.get('fontes', []), os.environ, lumi is not None), python, rodar=rodar)
+    finally:
+        descer(lumi)
+    resumo['lumi'] = {'status': 'OK' if lumi is not None else ('DESLIGADO' if not v.get('lumi') else 'NAO_SUBIU')}
+    st = status_geral(resumo)
+    api.post('/api/v1/radar/agenda/fim', {'status': st, 'dono': dono, 'resumo': resumo})
+    print('radar agendado: fim', st, flush=True)
+    return st
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--api', default=os.environ.get('ARARA_API_URL', 'http://127.0.0.1:8085'))
+    ap.add_argument('--intervalo', type=int, default=300)
+    ap.add_argument('--uma-vez', action='store_true')
+    ap.add_argument('--python', default=str(RAIZ / 'worker-pesquisa/.venv/bin/python'))
+    a = ap.parse_args()
+    api = Api(a.api, os.environ.get('ARARA_API_TOKEN', ''))
+    dono = f'{socket.gethostname()}:{os.getpid()}'
+    while True:
+        try:
+            rodada(api, a.python, dono)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            print('radar agendado: API indisponível:', type(e).__name__, flush=True)
+        if a.uma_vez: return 0
+        time.sleep(a.intervalo)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

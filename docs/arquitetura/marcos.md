@@ -555,3 +555,17 @@ cliente, motor `2d_papel` próprio (`blender/estudio2d/`), e depois os estilos e
 - **Falta:**
   - a tela (Codex, `prompt-codex-acervo.md`);
   - usar os modelos do cliente dentro das cenas: hoje a referência `@slug` é só texto para as instruções do preset sob medida.
+
+## Marco 112 — Radar sempre atualizado, com comissão e link (18/12/2026)
+
+- **Coleta agendada pela plataforma:**
+  - agenda em `radar_agenda`;
+  - serviço `arara-radar` no host, com lease;
+  - Lumi ligado só durante a coleta, com cache e orçamento.
+- **Comissão com origem:** Shopee pela API, Mercado Livre pela central, Amazon estimada pela tabela oficial por categoria. O valor em R$ aparece no painel, no WhatsApp e no resumo.
+- **`AFILIADO <n>` e "Gerar meu link"** com as credenciais do próprio usuário.
+- **Plano "Radar + Afiliado"** a R$ 19,90/mês.
+- **Correção:** um `LINK` recusado no WhatsApp marcava a transação do webhook para rollback (regressão do marco 110). Agora o comando roda num savepoint.
+- **Falta:**
+  - a tela (Codex, `prompt-codex-radar.md`);
+  - a API de afiliados da Shopee, cujo acesso o usuário vai pedir. Quando sair, testar `radar rodar --fonte shopee_br --api` com a credencial real.

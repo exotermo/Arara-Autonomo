@@ -61,3 +61,27 @@ PYTHONPATH=worker-pesquisa python -m arara_pesquisa.radar sugerir               
 2. No hub de afiliados (mercadolivre.com.br/afiliados/hub), escolha Mais vendidos e uma categoria e clique no favorito. Ele rola até carregar tudo e baixa `arara-ml-<hora>.json` em Downloads. Roda só no seu navegador, quando você clica; não envia nada pela rede.
 3. `radar importar-ml --pasta ~/Downloads` importa os arquivos novos e marca como `.importado`; com `--observar` fica vigiando a pasta.
 Os seletores do bookmarklet (`a.poly-component__title`, `aria-label` de preço) foram inferidos de um link real e **ainda não foram testados na página viva**.
+
+## Agenda, comissão e link (marco 112, 18/12/2026)
+
+- **Agenda configurável pela plataforma** (`radar_agenda`; painel admin `GET/PUT /api/v1/dashboard/admin/radar/agenda` e `POST …/rodar-agora`):
+  - horários em São Paulo, fontes e Lumi ligado ou desligado.
+  - **No host:** o serviço `arara-radar` (systemd --user, `worker-pesquisa/arara-radar.service`, `radar/agendado.py`) pergunta a cada 5 min `POST /api/v1/radar/agenda/vez` e recebe um lease de 3 h.
+  - **Durante a coleta:**
+    - sobe o Lumi só enquanto ela dura;
+    - roda as fontes em processos separados e pula as que não têm credencial;
+    - informa `…/agenda/fim`.
+  - **Lumi:** os títulos já classificados ficam em cache (`~/.local/share/arara/radar/lumi_cache.json`). Cada fonte classifica até `ARARA_LUMI_ORCAMENTO` (800) títulos novos.
+- **Comissão** (`radar_product.comissao_origem`):
+  - `API` = Shopee pela API de afiliados;
+  - `CENTRAL` = central do Mercado Livre;
+  - `TABELA` = Amazon, estimada pela Comissão Padrão Fixa por categoria (`radar/comissao_amazon.json`, fonte e data no arquivo).
+  
+  O score dá peso menor à estimada (`comissao_estimada_fator`). O painel recebe `comissaoValor` em R$.
+- **Link de afiliado:**
+  - pelo painel: `POST /api/v1/dashboard/radar/products/{id}/link` (frente LINK, credencial em Integrações → Afiliados);
+  - pelo WhatsApp: `AFILIADO <n>`.
+  
+  A lista do `RADAR` manda a comissão e o link normal do produto. O link de afiliado só sai quando a pessoa pede.
+- **Resumo das 20h:** quem tem a frente RADAR recebe até 3 achados novos, com a comissão e o link.
+- **Plano `radar-afiliado`:** R$ 19,90/mês, frentes RADAR e LINK, sem vídeo.

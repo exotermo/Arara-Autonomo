@@ -57,7 +57,7 @@ def resposta(trecho, desde, seg=20):
 
 
 def cenario():
-    R.sessao('operador@exemplo.com', 'ADMIN')
+    op = R.sessao('operador@exemplo.com', 'ADMIN')
     nid = sql("insert into radar_niche(slug,nome,origem) values ('cozinha','Cozinha','SEED') returning id").splitlines()[0]
     for i, (nome, score) in enumerate([('Organizador de gaveta', 90), ('Tapete antiderrapante', 80), ('Escorredor dobrável', 70), ('Porta-temperos giratório', 60), ('Abridor de potes', 50)]):
         sql(f"insert into radar_product(nicho_id,nome,marketplace,url,score,preco,avaliacao,comissao_pct) values ('{nid}','{nome}','SHOPEE','https://shopee.com.br/p{i}',{score},{19.9 + i},4.{i + 1},{8 + i})")
@@ -70,6 +70,8 @@ def cenario():
     n = len(MENSAGENS); assert dizer('radar') == 202
     r = resposta('Organizador de gaveta', n); txt = json.dumps(r, ensure_ascii=False)
     assert 'Tapete antiderrapante' in txt and 'Escorredor' in txt and 'Porta-temperos' not in txt, txt
+    # marco 112: comissão em R$ e o link normal do produto em cada item
+    assert '💰 comissão R$ 1,59 (8%)' in txt and 'https://shopee.com.br/p0' in txt and 'AFILIADO <número>' in txt, txt
     assert sql('select count(*) from whatsapp_sugestao') == '3'
     # filtro por nicho que não existe
     n = len(MENSAGENS); dizer('RADAR eletronicos'); resposta('Não achei produtos novos', n)
@@ -119,6 +121,16 @@ def cenario():
     assert sql("select status from content_project where topic like 'Tapete%'") == 'WAITING_LINK_APPROVAL'
     assert sql("select url from affiliate_link l join content_project p on p.id=l.project_id where p.topic like 'Tapete%'") == 'https://s.shopee.com.br/abc'
     assert sql("select count(*) from approval_request where kind='LINK' and status='PENDING'") == '1'
+    # AFILIADO n (marco 112): produto da Amazon com comissão estimada; sem a tag, explica; com a tag, devolve o link do operador
+    sql(f"insert into radar_product(nicho_id,nome,marketplace,url,score,preco,comissao_pct,comissao_origem) values ('{nid}','Pote hermético','AMAZON','https://www.amazon.com.br/dp/B0ABCDEF12?ref=x',99,50,8,'TABELA')")
+    n = len(MENSAGENS); dizer('RADAR'); r = json.dumps(resposta('Pote hermético', n), ensure_ascii=False)
+    assert '≈ R$ 4,00 (8%, estimada)' in r and 'https://www.amazon.com.br/dp/B0ABCDEF12?ref=x' in r, r
+    n = len(MENSAGENS); dizer('AFILIADO 1'); r = json.dumps(resposta('Sem link de afiliado', n), ensure_ascii=False)
+    assert 'Integrações' in r and 'Amazon' in r, r
+    assert A.http('/api/v1/me/integracoes/amazon/credenciais', {'campos': {'tag': 'operador-20'}}, cookie=op, method='PUT')[0] == 200
+    n = len(MENSAGENS); dizer('AFILIADO 1'); r = json.dumps(resposta('Seu link de afiliado', n), ensure_ascii=False)
+    assert 'https://www.amazon.com.br/dp/B0ABCDEF12?tag=operador-20' in r, r
+    assert sql("select d.status from radar_decision d join radar_product p on p.id=d.product_id where p.nome='Pote hermético'") == 'APROVADO'
     # resumo diário: 1 por dia, mesmo se pedir de novo
     n = len(MENSAGENS)
     for _ in range(120):

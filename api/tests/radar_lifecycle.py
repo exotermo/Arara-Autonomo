@@ -140,7 +140,51 @@ def cenario():
     assert int(sql("select count(*) from radar_product")) == antes - 4 and sql("select count(*) from radar_product where url like '%B0TESTE0001'") == '1', 'aprovado e produto novo ficam'
     assert sql("select count(*) from radar_run where fonte='fonte-velha'") == '1', 'a última coleta de cada fonte fica'
     assert http('/api/v1/radar/limpeza?dias=30', bearer=True, method='POST')[1]['produtos'] == 0, 'repetir não apaga mais nada'
+    agenda_e_link(admin, comum, prod)
     print('OK: nichos, coletas, sinais idempotentes, produtos com upsert, leitura pelo painel, decisão só do admin e CSRF')
+    print('OK: agenda da coleta (vez, lease, rodar agora, só admin), comissão com origem e valor, link de afiliado pelo Radar')
+
+
+def agenda_e_link(admin, comum, prod):
+    # comissão: origem e valor em R$ na listagem
+    amz = {**prod, 'marketplace': 'AMAZON', 'url': 'https://www.amazon.com.br/dp/B0ABCDEF12', 'preco': 50, 'comissaoPct': 8, 'comissaoOrigem': 'TABELA', 'score': 90}
+    assert http('/api/v1/radar/products', amz, bearer=True, method='PUT')[0] == 200
+    assert http('/api/v1/radar/products', {**amz, 'comissaoOrigem': 'CHUTE'}, bearer=True, method='PUT')[0] == 400
+    it = next(i for i in http('/api/v1/dashboard/radar/products', cookie=admin)[1]['items'] if i['marketplace'] == 'AMAZON')
+    assert it['comissaoOrigem'] == 'TABELA' and float(it['comissaoValor']) == 4.0, it
+    shp = next(i for i in http('/api/v1/dashboard/radar/products', cookie=admin)[1]['items'] if i['marketplace'] == 'SHOPEE')
+    assert shp['comissaoOrigem'] == 'API', shp
+    # link de afiliado: exige a frente LINK e a credencial da loja
+    assert http(f"/api/v1/dashboard/radar/products/{it['id']}/link", {}, cookie=comum)[0] == 403
+    st, d, _ = http(f"/api/v1/dashboard/radar/products/{it['id']}/link", {}, cookie=admin); assert st == 409 and 'SEM_CREDENCIAL' in d['message'], (st, d)
+    assert http('/api/v1/me/integracoes/amazon/credenciais', {'campos': {'tag': 'admin-20'}}, cookie=admin, method='PUT')[0] == 200
+    st, d, _ = http(f"/api/v1/dashboard/radar/products/{it['id']}/link", {}, cookie=admin)
+    assert st == 200 and d['url'] == 'https://www.amazon.com.br/dp/B0ABCDEF12?tag=admin-20' and d['conversor'] == 'AMAZON', (st, d)
+    assert sql(f"select status from radar_decision where product_id='{it['id']}'") == 'APROVADO'
+    # agenda: só admin lê e muda; o serviço pergunta a vez e pega o lease
+    assert http('/api/v1/dashboard/admin/radar/agenda', cookie=comum)[0] == 403
+    st, ag, _ = http('/api/v1/dashboard/admin/radar/agenda', cookie=admin); assert st == 200 and ag['horarios'] == ['04:30'] and ag['lumi'] is True, ag
+    assert http('/api/v1/dashboard/admin/radar/agenda', {'ativo': True, 'horarios': ['25:00'], 'fontes': ['amazon_br'], 'lumi': True}, cookie=admin, method='PUT')[0] == 400
+    assert http('/api/v1/dashboard/admin/radar/agenda', {'ativo': True, 'horarios': ['04:30'], 'fontes': ['tiktok'], 'lumi': True}, cookie=admin, method='PUT')[0] == 400
+    st, ag, _ = http('/api/v1/dashboard/admin/radar/agenda', {'ativo': True, 'horarios': ['23:59', '00:00'], 'fontes': ['amazon_br', 'shopee_feed'], 'lumi': False}, cookie=admin, method='PUT')
+    assert st == 200 and ag['horarios'] == ['00:00', '23:59'] and ag['fontes'] == ['amazon_br', 'shopee_feed'], ag
+    assert http('/api/v1/radar/agenda/vez', {'dono': 'x'}, cookie=admin)[0] == 403
+    st, v, _ = http('/api/v1/radar/agenda/vez', {'dono': 'host:1'}, bearer=True)
+    assert st == 200 and v['rodar'] is True and v['fontes'] == ['amazon_br', 'shopee_feed'] and v['lumi'] is False, v   # 00:00 de hoje já passou
+    assert http('/api/v1/radar/agenda/vez', {'dono': 'host:2'}, bearer=True)[1] == {'rodar': False, 'motivo': 'outra coleta em andamento'}
+    assert http('/api/v1/radar/agenda/fim', {'status': 'OK', 'dono': 'host:2'}, bearer=True)[0] == 409, 'só o dono do lease encerra'
+    assert http('/api/v1/radar/agenda/fim', {'status': 'PARCIAL', 'dono': 'host:1', 'resumo': {'amazon_br': {'status': 'OK'}}}, bearer=True)[0] == 200
+    st, v, _ = http('/api/v1/radar/agenda/vez', {'dono': 'host:1'}, bearer=True); assert v['rodar'] is False and v['motivo'] == 'fora do horário', v
+    assert http('/api/v1/dashboard/admin/radar/rodar-agora', {}, cookie=admin)[1]['pedirAgora'] is True
+    st, v, _ = http('/api/v1/radar/agenda/vez', {'dono': 'host:1'}, bearer=True); assert v['rodar'] is True and v['pedido'] is True, v
+    # lease vencido: a próxima pergunta marca a anterior como interrompida e roda de novo (pedido)
+    sql("update radar_agenda set rodando_desde=now()-interval '4 hours', pedir_agora=true")
+    st, v, _ = http('/api/v1/radar/agenda/vez', {'dono': 'host:3'}, bearer=True); assert v['rodar'] is True, v
+    st, ag, _ = http('/api/v1/dashboard/admin/radar/agenda', cookie=admin); assert ag['ultimaStatus'] == 'INTERROMPIDA' and ag['rodandoDesde'], ag
+    http('/api/v1/dashboard/admin/radar/agenda', {'ativo': False, 'horarios': ['00:00'], 'fontes': ['amazon_br'], 'lumi': True}, cookie=admin, method='PUT')
+    http('/api/v1/radar/agenda/fim', {'status': 'OK', 'dono': 'host:3'}, bearer=True)
+    sql("update radar_agenda set ultima_inicio=now()-interval '2 days'")
+    assert http('/api/v1/radar/agenda/vez', {'dono': 'h'}, bearer=True)[1]['motivo'] == 'agenda desligada'
 
 
 def main():

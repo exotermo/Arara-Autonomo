@@ -22,7 +22,10 @@ class RadarController {
     private final ObjectMapper json;
     private final RadarLimpeza limpeza;
     private final Acesso acesso;
-    RadarController(JdbcTemplate db, ObjectMapper json, RadarLimpeza limpeza, Acesso acesso) { this.db = db; this.json = json; this.limpeza = limpeza; this.acesso = acesso; }
+    private final Afiliados afiliados;
+    RadarController(JdbcTemplate db, ObjectMapper json, RadarLimpeza limpeza, Acesso acesso, Afiliados afiliados) {
+        this.db = db; this.json = json; this.limpeza = limpeza; this.acesso = acesso; this.afiliados = afiliados;
+    }
     private void radar(Principal p) { acesso.exigirFrente(p, "RADAR"); }
 
     private static final String JSON_OBJ_MAX = "Objeto JSON grande demais";
@@ -113,7 +116,8 @@ class RadarController {
                      @NotBlank @Pattern(regexp = "SHOPEE|MERCADO_LIVRE|AMAZON|OUTRO") String marketplace,
                      @NotBlank @Pattern(regexp = "https://.{1,990}") String url,
                      @DecimalMin("0") BigDecimal preco, @DecimalMin("0") @DecimalMax("5") BigDecimal avaliacao, @Min(0) Integer vendas,
-                     @DecimalMin("0") @DecimalMax("100") BigDecimal comissaoPct, @Pattern(regexp = "https://.{1,990}") String imagemUrl,
+                     @DecimalMin("0") @DecimalMax("100") BigDecimal comissaoPct, @Pattern(regexp = "API|CENTRAL|TABELA") String comissaoOrigem,
+                     @Pattern(regexp = "https://.{1,990}") String imagemUrl,
                      @NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal score, JsonNode scoreDetalhe, List<UUID> sinaisIds) {}
 
     /** Upsert por marketplace+url. Reenviar atualiza preço, score e visto; o status decidido pelo operador é preservado. */
@@ -127,14 +131,14 @@ class RadarController {
         }
         String sinais = "{" + (in.sinaisIds() == null ? "" : String.join(",", in.sinaisIds().stream().limit(50).map(UUID::toString).toList())) + "}";
         var r = db.queryForMap("""
-            INSERT INTO radar_product(nicho_id,nome,marketplace,url,preco,avaliacao,vendas,comissao_pct,imagem_url,score,score_detalhe,sinais_ids)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?::jsonb,?::uuid[])
+            INSERT INTO radar_product(nicho_id,nome,marketplace,url,preco,avaliacao,vendas,comissao_pct,comissao_origem,imagem_url,score,score_detalhe,sinais_ids)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?::uuid[])
             ON CONFLICT (marketplace,url) DO UPDATE SET nicho_id=COALESCE(EXCLUDED.nicho_id,radar_product.nicho_id),nome=EXCLUDED.nome,
-              preco=EXCLUDED.preco,avaliacao=EXCLUDED.avaliacao,vendas=EXCLUDED.vendas,comissao_pct=EXCLUDED.comissao_pct,
+              preco=EXCLUDED.preco,avaliacao=EXCLUDED.avaliacao,vendas=EXCLUDED.vendas,comissao_pct=EXCLUDED.comissao_pct,comissao_origem=EXCLUDED.comissao_origem,
               imagem_url=EXCLUDED.imagem_url,score=EXCLUDED.score,score_detalhe=EXCLUDED.score_detalhe,
               sinais_ids=(SELECT COALESCE(array_agg(DISTINCT x),'{}') FROM unnest(radar_product.sinais_ids || EXCLUDED.sinais_ids) x),ultimo_visto=now()
             RETURNING id,status,(xmax=0) AS novo""", nicho, in.nome().strip(), in.marketplace(), in.url(), in.preco(), in.avaliacao(), in.vendas, in.comissaoPct,
-            in.imagemUrl, in.score(), objeto(in.scoreDetalhe(), 4000), sinais);
+            in.comissaoPct() == null ? null : in.comissaoOrigem() == null ? "API" : in.comissaoOrigem(), in.imagemUrl, in.score(), objeto(in.scoreDetalhe(), 4000), sinais);
         return Map.of("id", r.get("id"), "status", r.get("status"), "novo", r.get("novo"));
     }
 
@@ -195,7 +199,8 @@ class RadarController {
         Object[] args = java.util.Arrays.copyOf(filtro, filtro.length + 2);
         args[filtro.length] = limit; args[filtro.length + 1] = offset;
         return Map.of("total", total, "items", limpar(db.queryForList("""
-            SELECT p.id,p.nome,p.marketplace,p.url,p.preco,p.avaliacao,p.vendas,p.comissao_pct AS "comissaoPct",p.imagem_url AS "imagemUrl",
+            SELECT p.id,p.nome,p.marketplace,p.url,p.preco,p.avaliacao,p.vendas,p.comissao_pct AS "comissaoPct",p.comissao_origem AS "comissaoOrigem",
+              round(p.preco*p.comissao_pct/100,2) AS "comissaoValor",p.imagem_url AS "imagemUrl",
               COALESCE(d.status,'NOVO') AS status,d.projeto_id AS "projetoId",p.score,p.score_detalhe AS "scoreDetalhe",p.ultimo_visto AS "ultimoVisto",
               n.slug AS nicho,n.nome AS "nichoNome",sn.slug AS subnicho,sn.nome AS "subnichoNome" """
             + onde + " ORDER BY p.score DESC,p.ultimo_visto DESC,p.id LIMIT ? OFFSET ?", args)));
@@ -232,6 +237,37 @@ class RadarController {
             ON CONFLICT (user_id,product_id) DO UPDATE SET status=EXCLUDED.status,projeto_id=EXCLUDED.projeto_id,decidido_em=now()""", user, id, in.status(), in.projetoId());
         return Map.of("id", id, "status", in.status());
     }
+
+    /**
+     * Link de afiliado do próprio usuário para um produto do Radar (marco 112), com as credenciais de Integrações → Afiliados.
+     * Registra a decisão APROVADO (sem desfazer VIROU_VIDEO). 409 quando falta a credencial daquela loja.
+     */
+    @PostMapping("/api/v1/dashboard/radar/products/{id}/link") @Transactional
+    Map<String, Object> meuLink(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        radar(who);
+        acesso.exigirFrente(who, "LINK");
+        UUID user = who.exigirUsuario();
+        var rows = db.queryForList("SELECT url FROM radar_product WHERE id=?", id);
+        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var r = gerarLink(user, (String) rows.getFirst().get("url"));
+        db.update("""
+            INSERT INTO radar_decision(user_id,product_id,status) VALUES(?,?,'APROVADO')
+            ON CONFLICT (user_id,product_id) DO UPDATE SET status=CASE WHEN radar_decision.status='VIROU_VIDEO' THEN radar_decision.status ELSE 'APROVADO' END,
+              decidido_em=now()""", user, id);
+        return r;
+    }
+
+    /** {url, conversor, original} do link de afiliado do usuário; 409 com o motivo quando não dá. */
+    Map<String, Object> gerarLink(UUID user, String url) {
+        String loja = Afiliados.lojaDaUrl(url);
+        if (loja == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta loja ainda não tem link de afiliado automático");
+        if (afiliados.campos(user, loja) == null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "SEM_CREDENCIAL: cadastre o seu ID de afiliado em Integrações → Afiliados (" + Afiliados.PROGRAMAS.get(loja).nome() + ")");
+        var c = afiliados.converter(user, url);
+        if (c == null) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Não consegui gerar o link agora: tente de novo em alguns minutos");
+        return Map.of("url", c.url(), "conversor", c.conversor(), "original", url);
+    }
+
 
     record SeguirIn(@NotNull Boolean seguir) {}
 

@@ -15,15 +15,21 @@ import java.util.*;
  */
 @Component
 class PomboComandos {
-    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "DESCARTAR", "STATUS", "LINK");
+    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "AFILIADO", "DESCARTAR", "STATUS", "LINK");
     private static final int SUGESTOES = 3, VALIDADE_HORAS = 48, REPETIR_DIAS = 7;
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final String horaResumo;
     private final ProductController produtos;
+    private final RadarController radar;
+    private final org.springframework.transaction.support.TransactionTemplate savepoint;
 
-    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos) {
-        this.db = db; this.json = json; this.produtos = produtos; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
+    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos, RadarController radar,
+                  org.springframework.transaction.PlatformTransactionManager tx) {
+        this.db = db; this.json = json; this.produtos = produtos; this.radar = radar; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
+        // Comando recusado (link inválido, etapa errada) volta só até o savepoint: o webhook do Pombo segue e responde o motivo.
+        this.savepoint = new org.springframework.transaction.support.TransactionTemplate(tx);
+        this.savepoint.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_NESTED);
     }
 
     /** O operador é o administrador mais antigo; é com a conta dele que as decisões e os projetos ficam. */
@@ -44,6 +50,7 @@ class PomboComandos {
             case "AJUDA" -> responder(AJUDA);
             case "RADAR" -> responder(sugerir(user, arg.isBlank() ? null : arg));
             case "VIDEO" -> responder(virarVideo(user, arg));
+            case "AFILIADO" -> responder(linkAfiliado(user, arg));
             case "DESCARTAR" -> responder(descartar(user, arg));
             case "LINK" -> responder(registrarLink(user, arg));
             default -> responder(status(user));
@@ -56,6 +63,7 @@ class PomboComandos {
         RADAR - 3 produtos novos do Radar
         RADAR cozinha - só do nicho que tiver esse nome
         VIDEO 2 - cria o vídeo do produto 2 e pede a aprovação do tema
+        AFILIADO 2 - gera o seu link de afiliado do produto 2
         DESCARTAR 2 - tira o produto 2 da lista
         STATUS - o que está andando e o que espera você
         LINK https://... - registra o link de afiliado do projeto que espera o link
@@ -65,7 +73,7 @@ class PomboComandos {
     String sugerir(UUID user, String nicho) {
         String busca = nicho == null ? null : "%" + nicho.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
         var itens = db.queryForList("""
-            SELECT p.id,p.nome,p.marketplace,p.preco,p.avaliacao,p.vendas,p.comissao_pct,p.score,n.nome AS nicho
+            SELECT p.id,p.nome,p.marketplace,p.url,p.preco,p.avaliacao,p.vendas,p.comissao_pct,p.comissao_origem,p.score,n.nome AS nicho
             FROM radar_product p LEFT JOIN radar_niche n ON n.id=p.nicho_id
             WHERE NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.user_id=? AND d.product_id=p.id)
               AND NOT EXISTS (SELECT 1 FROM whatsapp_sugestao s WHERE s.user_id=? AND s.product_id=p.id AND s.criado_em>now()-make_interval(days=>?))
@@ -78,9 +86,12 @@ class PomboComandos {
         for (var i : itens) {
             db.update("INSERT INTO whatsapp_sugestao(user_id,lote,numero,product_id) VALUES(?,?,?,?)", user, lote, n, i.get("id"));
             t.append('\n').append(n).append(") ").append(cortar((String) i.get("nome"), 90)).append('\n').append("   ").append(linha(i)).append('\n');
+            String ganho = comissao(i);
+            if (ganho != null) t.append("   ").append(ganho).append('\n');
+            t.append("   ").append(i.get("url")).append('\n');
             n++;
         }
-        t.append("\nResponda VIDEO <número> para criar o vídeo ou DESCARTAR <número>.");
+        t.append("\nResponda AFILIADO <número> para o seu link de afiliado, VIDEO <número> para criar o vídeo ou DESCARTAR <número>.");
         return t.toString();
     }
 
@@ -89,9 +100,38 @@ class PomboComandos {
         if (i.get("marketplace") != null) s.add(String.valueOf(i.get("marketplace")));
         if (i.get("preco") != null) s.add("R$ " + String.format(Locale.US, "%.2f", ((Number) i.get("preco")).doubleValue()).replace('.', ','));
         if (i.get("avaliacao") != null) s.add("nota " + i.get("avaliacao"));
-        if (i.get("comissao_pct") != null) s.add("comissão " + i.get("comissao_pct") + "%");
         if (i.get("nicho") != null) s.add(String.valueOf(i.get("nicho")));
         return s.toString();
+    }
+
+    /** "💰 comissão R$ 3,44 (3%)", ou "💰 comissão ≈ R$ 7,73 (8%, estimada)" quando vem da tabela da Amazon. Null sem dado. */
+    static String comissao(Map<String, Object> i) {
+        if (i.get("comissao_pct") == null) return null;
+        double pct = ((Number) i.get("comissao_pct")).doubleValue();
+        boolean est = "TABELA".equals(i.get("comissao_origem"));
+        String p = (pct == Math.rint(pct) ? String.valueOf((long) pct) : String.valueOf(pct).replace('.', ',')) + "%";
+        if (i.get("preco") == null) return "💰 comissão " + p + (est ? " (estimada)" : "");
+        double v = ((Number) i.get("preco")).doubleValue() * pct / 100;
+        return "💰 comissão " + (est ? "≈ " : "") + "R$ " + String.format(Locale.US, "%.2f", v).replace('.', ',') + " (" + p + (est ? ", estimada" : "") + ")";
+    }
+
+    /** AFILIADO n: gera o link de afiliado do operador para o produto n da última lista e marca o produto como aprovado. */
+    String linkAfiliado(UUID user, String arg) {
+        var item = doLote(user, arg);
+        if (item == null) return "Não achei esse número na última lista (ou ela passou de 48 h). Mande RADAR para ver sugestões novas.";
+        UUID produto = (UUID) item.get("product_id");
+        String url = db.queryForObject("SELECT url FROM radar_product WHERE id=?", String.class, produto);
+        Map<String, Object> r;
+        try { r = radar.gerarLink(user, url); }
+        catch (org.springframework.web.server.ResponseStatusException e) {
+            String m = e.getReason() == null ? "não consegui gerar o link agora" : e.getReason().replace("SEM_CREDENCIAL: ", "");
+            return "Sem link de afiliado: " + m + ".\nLink normal: " + url;
+        }
+        db.update("""
+            INSERT INTO radar_decision(user_id,product_id,status) VALUES(?,?,'APROVADO')
+            ON CONFLICT (user_id,product_id) DO UPDATE SET status=CASE WHEN radar_decision.status='VIROU_VIDEO' THEN radar_decision.status ELSE 'APROVADO' END,
+              decidido_em=now()""", user, produto);
+        return "Seu link de afiliado: " + cortar((String) item.get("nome"), 70) + "\n" + r.get("url");
     }
 
     private Map<String, Object> doLote(UUID user, String arg) {
@@ -150,7 +190,8 @@ class PomboComandos {
         var cand = db.queryForList("SELECT id FROM product_candidate WHERE project_id=? AND superseded_approval_id IS NULL", UUID.class, id);
         if (cand.size() != 1) return "Não achei o produto aprovado desse projeto. Use o painel.";
         try {
-            produtos.link(id, new ProductController.Link(url.trim(), cand.getFirst(), ((Number) p.get("version")).intValue()));
+            var link = new ProductController.Link(url.trim(), cand.getFirst(), ((Number) p.get("version")).intValue());
+            savepoint.executeWithoutResult(st -> produtos.link(id, link));
         } catch (org.springframework.web.server.ResponseStatusException e) {
             return "Link recusado: " + (e.getReason() == null ? "confira o endereço (precisa ser https)" : e.getReason());
         }

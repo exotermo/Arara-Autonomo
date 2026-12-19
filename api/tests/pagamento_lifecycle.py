@@ -176,7 +176,9 @@ def corpo():
     # catálogo público
     st, pl, _ = http('/api/v1/public/planos'); assert st == 200 and pl['pagamentoDisponivel'], pl
     p = {x['code']: x for x in pl['items']}
-    assert list(p) == ['iniciante', 'criador', 'avulso'], 'planos antigos fora da vitrine e o de teste escondido: %s' % list(p)
+    assert list(p) == ['iniciante', 'radar-afiliado', 'criador', 'avulso'], 'planos antigos fora da vitrine e o de teste escondido: %s' % list(p)
+    ra = p['radar-afiliado']   # marco 112: Radar + link de afiliado, sem vídeo
+    assert ra['precoCentavos'] == 1990 and sorted(ra['frentes'] if isinstance(ra['frentes'], list) else ra['frentes'].split(',')) == ['LINK', 'RADAR'] and ra['creditos'] == 0, ra
     assert (p['iniciante']['precoCentavos'], p['criador']['precoCentavos'], p['avulso']['precoCentavos']) == (3990, 7990, 2490), p
     assert (p['iniciante']['creditos'], p['criador']['creditos'], p['avulso']['creditos']) == (10, 25, 1) and p['avulso']['validadeDias'] == 90, p
     assert p['criador']['frentes'] == 'VIDEO3D,LINK,RADAR' and p['criador']['unidade'] == 'MES' and p['criador']['destaque'] is True and len(p['criador']['inclui']) >= 3, p

@@ -1,7 +1,10 @@
 """Funil do Lumi: só títulos entram (nunca preço, vendas ou ranking). Saída: nome genérico do produto, nicho e nota de
 adequação a vídeo 3D (1 a 5). Resposta fora do esquema é descartada e o produto segue só com as regras (sem nota).
 """
+import hashlib
 import json
+import os
+from pathlib import Path
 
 from ..tendencias.filtro_compras import normalizar
 from ..tendencias.lumi import fetch_local
@@ -42,17 +45,58 @@ def validar(dados, n):
     return saida
 
 
+# Cache e orçamento (marco 112): na coleta agendada o mesmo título volta todo dia; o Lumi (CPU) leva segundos por lote.
+# ARARA_LUMI_CACHE = arquivo JSON {hash do título: resultado}; ARARA_LUMI_ORCAMENTO = máximo de títulos novos por processo
+# (o resto segue só com as regras e entra nas próximas execuções). Sem as variáveis, comportamento antigo.
+_CACHE = {'arquivo': None, 'dados': None, 'gastos': 0}
+
+
+def _cache():
+    arq = os.environ.get('ARARA_LUMI_CACHE')
+    if not arq: return None
+    if _CACHE['arquivo'] != arq:
+        try: dados = json.loads(Path(arq).read_text(encoding='utf-8'))
+        except (OSError, ValueError): dados = {}
+        _CACHE.update(arquivo=arq, dados=dados if isinstance(dados, dict) else {})
+    return _CACHE['dados']
+
+
+def _gravar_cache():
+    if _CACHE['arquivo'] and _CACHE['dados'] is not None:
+        p = Path(_CACHE['arquivo']); p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix('.tmp'); tmp.write_text(json.dumps(_CACHE['dados'], ensure_ascii=False), encoding='utf-8'); tmp.replace(p)
+
+
+def _chave(t):
+    return hashlib.sha256(normalizar(t[:250]).encode()).hexdigest()[:24]
+
+
 def classificar(titulos, fetch=None):
-    """Lista de títulos → lista (mesmo tamanho) de {produto, nicho, nota_video} ou None onde o Lumi falhou."""
+    """Lista de títulos → lista (mesmo tamanho) de {produto, nicho, nota_video} ou None onde o Lumi falhou (ou ficou para depois)."""
     fetch = fetch or fetch_local
-    resultado = []
-    for i in range(0, len(titulos), LOTE):
-        lote = titulos[i:i + LOTE]
+    cache = _cache()
+    orcamento = int(os.environ.get('ARARA_LUMI_ORCAMENTO', '0') or 0)
+    resultado = [None] * len(titulos)
+    faltam = []
+    for i, t in enumerate(titulos):
+        hit = cache.get(_chave(t)) if cache is not None else None
+        if hit: resultado[i] = hit
+        else: faltam.append(i)
+    if orcamento > 0:
+        livre = max(0, orcamento - _CACHE['gastos'])
+        faltam = faltam[:livre]
+    for k in range(0, len(faltam), LOTE):
+        idx = faltam[k:k + LOTE]
+        lote = [titulos[i] for i in idx]
+        _CACHE['gastos'] += len(lote)
         try:
             texto = fetch(_pedido(lote))['choices'][0]['message']['content']
-            resultado += validar(json.loads(texto), len(lote))
+            for i, r in zip(idx, validar(json.loads(texto), len(lote))):
+                resultado[i] = r
+                if cache is not None: cache[_chave(titulos[i])] = r
         except (KeyError, IndexError, TypeError, ValueError):
-            resultado += [None] * len(lote)
+            pass
+    if cache is not None and faltam: _gravar_cache()
     return resultado
 
 
