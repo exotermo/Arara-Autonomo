@@ -178,7 +178,7 @@ export function Comprar() {
               )
             })}
           </div>
-          <p className="ck-regras">{(escolhido?.creditos ?? 0) > 0 && <>Cada vídeo gasta <strong>1 crédito</strong>. A <strong>cena sob medida</strong> (o Claude cria do zero) gasta <strong>2</strong>. A <strong>1ª correção</strong> de cada vídeo é grátis. As seguintes gastam 1 crédito. Créditos não usados não passam para o mês seguinte. </>}Planos mensais têm renovação por Pix, sem cobrança automática.</p>
+          <p className="ck-regras">{(escolhido?.creditos ?? 0) > 0 && <>Cada vídeo gasta <strong>1 crédito</strong>. A <strong>cena sob medida</strong> (o Claude cria do zero) gasta <strong>2</strong>. A <strong>1ª correção</strong> de cada vídeo é grátis. As seguintes gastam 1 crédito. Créditos não usados não passam para o mês seguinte. </>}O pagamento é feito por Pix avulso. Não há renovação nem cobrança automática.</p>
           <div className="ck-campos">
             <label>Seu e-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="email" placeholder="voce@email.com" /></label>
             <label>Seu WhatsApp<input type="tel" required inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascararCelular(e.target.value))} autoComplete="tel-national" placeholder="(11) 91234-5678" aria-invalid={telefone.length > 0 && !telOk} /></label>

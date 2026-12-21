@@ -51,8 +51,12 @@ export function Termos() {
         <h2>Prazo e ajustes</h2>
         <p>O vídeo é entregue em até 24 horas depois que você aprova o roteiro. Duas rodadas de ajuste estão incluídas.</p>
         <h2>Reembolso</h2>
-        <p>Reembolso total, pelo mesmo meio de pagamento, se o vídeo não for entregue em até 24 horas após a aprovação do roteiro, se reprovar na verificação automática de qualidade ou se divergir do roteiro aprovado. Nesses casos o acesso comprado deixa de valer no ato do reembolso.</p>
-        <p>Para pedir o reembolso, fale com o suporte{contatos && <> pelo {contatos}</>} e informe o número do pedido (<strong className="codigo-pedido">ARA-XXXX-XXXX</strong>), que está no comprovante.</p>
+        <p><strong>Até 7 dias depois da compra</strong>, você pode desistir e receber todo o valor de volta, sem explicar o motivo, mesmo que já tenha usado o plano.</p>
+        <p><strong>Depois de 7 dias</strong>, você recebe o valor integral de volta se o vídeo não for entregue em até 24 horas após a aprovação do roteiro, se reprovar na verificação automática de qualidade ou se divergir do roteiro aprovado.</p>
+        <p>A devolução é feita pelo mesmo meio de pagamento. O acesso comprado deixa de valer no ato do reembolso.</p>
+        <p>O pagamento é feito por Pix avulso. Não há renovação nem cobrança automática.</p>
+        <p><strong>Como pedir o reembolso</strong></p>
+        <p>Fale com o suporte{contatos && <> pelo {contatos}</>} e informe o número do pedido (<strong className="codigo-pedido">ARA-XXXX-XXXX</strong>), que está no comprovante. Respondemos em até 1 dia útil.</p>
         <h2>Vagas</h2>
         <p>Atendemos um número limitado de pedidos por dia. Se as vagas acabarem, nada é cobrado: guardamos o seu e-mail para o dia seguinte.</p>
         <h2>Seus dados</h2>
