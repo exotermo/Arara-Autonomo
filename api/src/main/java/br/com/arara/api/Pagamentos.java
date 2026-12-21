@@ -245,7 +245,7 @@ class Pagamentos {
 
     /** Com recibo, o comprovante vai no fim do e-mail (pagamento recém-confirmado); o reenvio do convite pelo administrador vai sem. */
     String enviarAcesso(UUID pedido, String email, String plano, boolean temConta, String recibo) {
-        String rodape = recibo == null ? "" : "\n\n— Comprovante —\n" + recibo;
+        String rodape = recibo == null ? "" : "\n\n— Comprovante —\n" + recibo + "\n\n" + regraReembolso().replace("*", "") + contatos().replace("*", "");
         if (temConta) {
             String painel = urlPublica.isEmpty() ? "o painel do Arara" : urlPublica;
             db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo) VALUES(?,?,?,?)", pedido, email, "Seu plano do Arara está ativo",
@@ -270,10 +270,16 @@ class Pagamentos {
         String recibo = comprovar(pedido);   // idempotente: o reenvio leva o mesmo comprovante
         avisarWhatsapp(pedido, "Obrigado pela sua compra! 💜",
             "Que bom ter você no Arara. Guarde esta mensagem.\n\n" + recibo
-            + "\n\n*Reembolso*\nDevolvemos o valor todo, pelo mesmo meio de pagamento, se o vídeo não for entregue em até 24 horas depois de você aprovar o roteiro, "
-            + "se reprovar na verificação de qualidade ou se divergir do roteiro aprovado. Para pedir, fale com a gente e informe o número do pedido que está acima."
+            + "\n\n" + regraReembolso()
             + (urlPublica.isEmpty() ? "" : "\nTermos completos: " + urlPublica + "/#/termos")
             + contatos());
+    }
+
+    /** Regra aprovada em 21/12/2026: 7 dias de arrependimento (CDC, art. 49) e, depois, só por falha nossa. */
+    private static String regraReembolso() {
+        return "*Reembolso*\nAté 7 dias depois da compra, você pode desistir e receber o valor todo de volta, sem explicar o motivo, mesmo que já tenha usado o plano. "
+            + "Depois desse prazo, devolvemos o valor todo se o vídeo não for entregue em até 24 horas depois de você aprovar o roteiro, se reprovar na verificação de qualidade "
+            + "ou se divergir do roteiro aprovado. Para pedir, fale com a gente e informe o número do pedido. Respondemos em até 1 dia útil.";
     }
 
     private String contatos() {
