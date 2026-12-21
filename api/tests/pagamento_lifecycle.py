@@ -303,6 +303,7 @@ def corpo():
     st, rf, _ = http(f'/api/v1/dashboard/admin/orders/{oid}/refund', {}, cookie=admin); assert st == 200 and rf['status'] == 'REEMBOLSADO', (st, rf)
     assert estado['recebidos'][-1][0] == f'/v1/payments/{pid}/refunds'
     assert http('/api/v1/me', cookie=cliente)[1]['frentes'] == [] and sql(f"select creditos_restantes from entitlement where order_id='{oid}'") == '0', 'reembolso fecha o acesso na hora'
+    assert esperar(lambda: any('reembolso confirmado' in m['text'] and ped['codigo'] in m['text'] for m in pombo['msgs'])), 'o comprador é avisado do reembolso'
     assert http(f'/api/v1/dashboard/admin/orders/{oid}/refund', {}, cookie=admin)[0] == 409, 'reembolso só uma vez'
     assert http(f"/api/v1/public/recibos/{ped['codigo']}")[1]['status'] == 'REEMBOLSADO', 'o recibo mostra o reembolso'
     assert http(f'/api/v1/dashboard/admin/orders/{uuid.uuid4()}/refund', {}, cookie=admin)[0] == 404

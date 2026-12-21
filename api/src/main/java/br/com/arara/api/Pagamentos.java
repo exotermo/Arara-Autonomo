@@ -176,6 +176,10 @@ class Pagamentos {
         db.update("UPDATE entitlement SET expira_em=now(),creditos_restantes=0 WHERE order_id=? AND expira_em>now()", pedido);
         db.update("UPDATE user_invite SET used_at=now() WHERE order_id=? AND used_at IS NULL", pedido);
         db.update("UPDATE email_outbox SET status='FALHOU',link=NULL,corpo='[cancelado]' WHERE order_id=? AND status='PENDENTE'", pedido);
+        var o = db.queryForMap("SELECT codigo,valor_centavos FROM purchase_order WHERE id=?", pedido);   // depois do cancelamento, para este aviso ficar na fila
+        avisarWhatsapp(pedido, "Arara: reembolso confirmado",
+            "Devolvemos R$ " + MercadoPago.reais(((Number) o.get("valor_centavos")).longValue()).replace('.', ',') + " do pedido " + o.get("codigo")
+            + ", pelo mesmo meio de pagamento. O acesso deste pedido foi encerrado." + contatos());
     }
 
     /** Pedido pago: libera o plano (créditos e validade do plano) e avisa por e-mail (convite se ainda não há conta com esse e-mail). Só roda uma vez por pedido. */
@@ -264,15 +268,19 @@ class Pagamentos {
     /** Vai antes do link: agradecimento, comprovante, como pedir reembolso (a regra publicada em #/termos) e os contatos. */
     private void agradecer(UUID pedido) {
         String recibo = comprovar(pedido);   // idempotente: o reenvio leva o mesmo comprovante
-        var contatos = new StringBuilder();
-        if (!suporteWhatsapp.isEmpty()) contatos.append("\nWhatsApp: ").append(suporteWhatsapp);
-        if (!suporteEmail.isEmpty()) contatos.append("\nE-mail: ").append(suporteEmail);
         avisarWhatsapp(pedido, "Obrigado pela sua compra! 💜",
             "Que bom ter você no Arara. Guarde esta mensagem.\n\n" + recibo
             + "\n\n*Reembolso*\nDevolvemos o valor todo, pelo mesmo meio de pagamento, se o vídeo não for entregue em até 24 horas depois de você aprovar o roteiro, "
             + "se reprovar na verificação de qualidade ou se divergir do roteiro aprovado. Para pedir, fale com a gente e informe o número do pedido que está acima."
             + (urlPublica.isEmpty() ? "" : "\nTermos completos: " + urlPublica + "/#/termos")
-            + (contatos.isEmpty() ? "" : "\n\n*Fale com a gente*" + contatos));
+            + contatos());
+    }
+
+    private String contatos() {
+        var c = new StringBuilder();
+        if (!suporteWhatsapp.isEmpty()) c.append("\nWhatsApp: ").append(suporteWhatsapp);
+        if (!suporteEmail.isEmpty()) c.append("\nE-mail: ").append(suporteEmail);
+        return c.isEmpty() ? "" : "\n\n*Fale com a gente*" + c;
     }
 
     /** Só para quem deixou o número e aceitou receber por WhatsApp. O texto é apagado do banco depois do envio. */
