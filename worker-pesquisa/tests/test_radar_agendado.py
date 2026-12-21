@@ -144,6 +144,17 @@ class TempoDaColeta(unittest.TestCase):
             self.assertEqual(feitos, ['a', 'b', 'c', 'a'])
             self.assertEqual(rodizio_amazon(arq, ['a', 'b', 'c'], lambda d: False), [])
 
+    def test_comando_amazon_profundo_percorre_o_rodizio(self):
+        from arara_pesquisa.radar import __main__ as cli
+        feitos = []
+        class ApiNula:
+            def desempenho(self): return {}
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {'ARARA_AMAZON_RODIZIO': os.path.join(d, 'r.json')}), \
+             mock.patch.object(cli, 'ApiRadar', ApiNula), mock.patch.object(cli.marketplaces, 'abrir_navegador', lambda: (None, lambda: None)), \
+             mock.patch.object(cli, 'rodar_amazon_profundo', lambda api, dep, obter, classificar=None: feitos.append(dep)):
+            cli.main(['rodar', '--fonte', 'amazon_br', '--profundo'])
+        self.assertEqual(sorted(feitos), sorted(cli.marketplaces.DEPARTAMENTOS))
+
 
 if __name__ == '__main__':
     unittest.main()

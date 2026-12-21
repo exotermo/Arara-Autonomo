@@ -5,6 +5,7 @@
   PYTHONPATH=worker-pesquisa python3 -m arara_pesquisa.radar rodar --fonte youtube --nicho cozinha   # exige YOUTUBE_API_KEY
 """
 import argparse
+from pathlib import Path
 import json
 import os
 import re
@@ -267,7 +268,6 @@ def main(argv=None):
         pipeline.DESEMPENHO.update(api.desempenho())   # marco 110: vídeos já publicados no nicho entram na nota
         if a.cmd == 'semear': print(semear(api), 'nichos')
         elif a.cmd == 'importar-ml':
-            from pathlib import Path
             lumi = funil.classificar if a.lumi else None
             if a.pasta:
                 pasta = Path(a.pasta).expanduser()
