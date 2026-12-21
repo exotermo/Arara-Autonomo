@@ -22,8 +22,8 @@ export function mascararCelular(v: string): string {
 export const celularValido = (v: string) => /^[1-9]\d9\d{8}$/.test(v.replace(/\D/g, '').replace(/^55(?=\d{11})/, ''))
 
 export const dataHora = (iso?: string | null) => iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
-const zapLink = (n: string) => `https://wa.me/${n.replace(/\D/g, '')}`
-const zapBonito = (n: string) => { const d = n.replace(/\D/g, '').replace(/^55/, ''); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : n }
+export const zapLink = (n: string) => `https://wa.me/${n.replace(/\D/g, '')}`
+export const zapBonito = (n: string) => { const d = n.replace(/\D/g, '').replace(/^55/, ''); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : n }
 
 export function Cadeado({ tamanho = 16 }: { tamanho?: number }) {
   return (

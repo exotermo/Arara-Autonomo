@@ -449,6 +449,13 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 .chip input { margin-right: .35rem; }
 
 .comprar { max-width: 640px; margin: 2rem auto; display: grid; gap: 1rem; }
+.termos { overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr); }
+.termos a { text-decoration: underline; text-underline-offset: .15em; }
+.termos .codigo-pedido { white-space: nowrap; }
+.termos .bloco > p + p { margin-top: .7rem; }
+.termos-planos { padding: 0; list-style: none; }
+.termos-planos > li { border: 1px solid var(--linha); border-radius: var(--raio-p); padding: 1rem; }
+.termos-planos h3 { margin: 0 0 .3rem; }
 .planos { display: grid; gap: .6rem; }
 .plano { display: grid; gap: .2rem; padding: .8rem 1rem; border: 1px solid var(--borda, #ddd); border-radius: 10px; cursor: pointer; }
 .plano.ativo { border-color: var(--azul, #3b4cca); box-shadow: 0 0 0 2px var(--azul, #3b4cca) inset; }
