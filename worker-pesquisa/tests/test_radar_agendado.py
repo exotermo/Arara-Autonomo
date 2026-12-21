@@ -103,6 +103,20 @@ class CacheLumi(unittest.TestCase):
         funil._CACHE.update(arquivo=None, dados=None, gastos=0)
 
 
+class TempoDoLumi(unittest.TestCase):
+    def test_para_de_chamar_o_lumi_depois_do_limite(self):
+        chamadas, relogio = [], [100.0]
+        def fetch(pedido):
+            ts = json.loads(pedido['messages'][1]['content'])['titulos']; chamadas.append(len(ts)); relogio[0] += 50
+            return {'choices': [{'message': {'content': json.dumps({'itens': [{'id': t['id'], 'produto': 'coisa', 'nicho': None, 'nota_video': 3} for t in ts]})}}]}
+        with mock.patch.dict(os.environ, {'ARARA_LUMI_LIMITE_S': '60', 'ARARA_LUMI_CACHE': '', 'ARARA_LUMI_ORCAMENTO': '0'}), \
+             mock.patch.object(funil.time, 'monotonic', lambda: relogio[0]):
+            funil._CACHE.update(arquivo=None, dados=None, gastos=0, inicio=None)
+            r = funil.classificar([f't{i}' for i in range(35)], fetch=fetch)
+            funil._CACHE.update(inicio=None)
+        self.assertEqual((len(chamadas), sum(x is not None for x in r), len(r)), (2, 20, 35))
+
+
 class TempoDaColeta(unittest.TestCase):
     def test_amazon_por_ultimo_e_sugerir_sempre_roda(self):
         ordem = agendado.comandos(['amazon_br', 'google_trends'], {}, False)

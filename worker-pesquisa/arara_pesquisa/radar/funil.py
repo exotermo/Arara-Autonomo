@@ -4,6 +4,7 @@ adequação a vídeo 3D (1 a 5). Resposta fora do esquema é descartada e o prod
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 
 from ..tendencias.filtro_compras import normalizar
@@ -48,7 +49,7 @@ def validar(dados, n):
 # Cache e orçamento (marco 112): na coleta agendada o mesmo título volta todo dia; o Lumi (CPU) leva segundos por lote.
 # ARARA_LUMI_CACHE = arquivo JSON {hash do título: resultado}; ARARA_LUMI_ORCAMENTO = máximo de títulos novos por processo
 # (o resto segue só com as regras e entra nas próximas execuções). Sem as variáveis, comportamento antigo.
-_CACHE = {'arquivo': None, 'dados': None, 'gastos': 0}
+_CACHE = {'arquivo': None, 'dados': None, 'gastos': 0, 'inicio': None}
 
 
 def _cache():
@@ -88,6 +89,11 @@ def classificar(titulos, fetch=None):
     for k in range(0, len(faltam), LOTE):
         idx = faltam[k:k + LOTE]
         lote = [titulos[i] for i in idx]
+        # Teto de tempo por processo: a CPU varia muito (de 1 a 18 s por título); o que passar fica só com as regras.
+        limite = int(os.environ.get('ARARA_LUMI_LIMITE_S', '0') or 0)
+        if limite:
+            if _CACHE['inicio'] is None: _CACHE['inicio'] = time.monotonic()
+            if time.monotonic() - _CACHE['inicio'] >= limite: break
         _CACHE['gastos'] += len(lote)
         try:
             texto = fetch(_pedido(lote))['choices'][0]['message']['content']

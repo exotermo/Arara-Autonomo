@@ -30,10 +30,10 @@ RODIZIO = CACHE.with_name('amazon_rodizio.json')
 ORDEM = ('shopee_feed', 'shopee_api', 'mercado_livre_api', 'google_trends', 'youtube', 'amazon_br')
 RESERVA_SUGERIR_S = 300
 AJUSTES = {
-    # o feed grava só depois de classificar: menos títulos novos por vez para terminar em ~35 min
-    'shopee_feed': {'ARARA_LUMI_ORCAMENTO': '400'},
+    # o feed grava só depois de classificar: o Lumi tem no máximo 20 min nele
+    'shopee_feed': {'ARARA_LUMI_LIMITE_S': '1200'},
     # a Amazon não começa departamento novo depois de 75 min; o resto fica para a próxima coleta (rodízio)
-    'amazon_br': {'ARARA_AMAZON_LIMITE_S': '4500', 'ARARA_AMAZON_RODIZIO': str(RODIZIO)},
+    'amazon_br': {'ARARA_LUMI_LIMITE_S': '2400', 'ARARA_AMAZON_LIMITE_S': '4500', 'ARARA_AMAZON_RODIZIO': str(RODIZIO)},
 }
 
 
