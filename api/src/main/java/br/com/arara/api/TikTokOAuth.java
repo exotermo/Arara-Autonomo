@@ -12,13 +12,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * TikTok Login Kit v2 (app web, cliente confidencial): postar (video.upload = rascunho na caixa do app, video.publish =
- * postagem direta, liberada de verdade só depois da auditoria) e ler as métricas dos vídeos (video.list).
+ * TikTok Login Kit v2 (app web, cliente confidencial): postar (video.upload = rascunho na caixa do app, a postagem direta, video.publish,
+ * não é pedida) e ler as métricas dos vídeos (video.list).
  * O TikTok gira o refresh token: o novo volta em Token.novoSegredo e o controller grava.
  */
 @Component
 class TikTokOAuth implements ProvedorOAuth {
-    static final List<String> ESCOPOS = List.of("user.info.basic", "video.upload", "video.publish", "video.list");
+    static final List<String> ESCOPOS = List.of("user.info.basic", "video.upload", "video.list");
     private static final Logger log = LoggerFactory.getLogger(TikTokOAuth.class);
     private final String chave, segredo, authUrl, tokenUrl, revokeUrl, userUrl;
     private final boolean auditado;

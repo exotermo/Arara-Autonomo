@@ -57,9 +57,9 @@ ARARA_GOOGLE_CLIENT_SECRET=GOCSPX-...
    - plataforma **Web**, com o site `https://arara.xandehome.api.br`.
 3. Em **Products**, adicione os três:
    - **Login Kit**: em Redirect URI, a URI do TikTok da tabela acima;
-   - **Content Posting API**: ative **Direct Post** (e Upload);
+   - **Content Posting API**: ative só **Upload** (deixe **Direct Post** desligado);
    - **Display API**, que dá as métricas dos vídeos (`video.list`).
-4. Em **Scopes**, marque `user.info.basic`, `video.upload`, `video.publish` e `video.list`.
+4. Em **Scopes**, marque `user.info.basic`, `video.upload` e `video.list`.
 5. Em **Sandbox**, adicione as contas TikTok de teste (as suas e as dos clientes do beta).
 6. Copie o **Client key** e o **Client secret** para o `.env`:
 
@@ -68,7 +68,7 @@ ARARA_TIKTOK_CLIENT_KEY=...
 ARARA_TIKTOK_CLIENT_SECRET=...
 ```
 
-**Limite até a auditoria:** enquanto o TikTok não auditar o app, os vídeos sobem **como privados** ou vão para a caixa de rascunhos do app do TikTok, e o cliente toca em publicar. Para pedir a auditoria, use **Submit for review** com um vídeo de demonstração do fluxo. Quando ela sair, ligue `ARARA_TIKTOK_AUDITADO=true`.
+**Como publica:** o vídeo aprovado vai para a caixa de entrada do app do TikTok e o cliente toca em publicar. A postagem direta (`video.publish`) ficou de fora: a auditoria dela exige escolher privacidade, comentários e duetos em cada post, e o painel ainda não faz isso. Para o envio do app, use **Submit for review** com um vídeo de demonstração do fluxo.
 
 ## 3. Meta for Developers (Instagram e Facebook)
 

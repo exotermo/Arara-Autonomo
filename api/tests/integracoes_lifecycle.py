@@ -190,7 +190,7 @@ def outros(ana, bia, uid):
     st, h = get(f"/api/v1/public/integracoes/tiktok/retorno?code=ttgood&state={q['state'][0]}"); assert h['Location'] == PUBLIC + '/#/integracoes?conectado=tiktok', h['Location']
     assert get(f"/api/v1/public/integracoes/google/retorno?code=good&state={q['state'][0]}")[1]['Location'].endswith('erro=expirado&provedor=google'), 'state de um provedor não serve no outro'
     t = {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=ana)[1]['items']}['TIKTOK']
-    assert t['conectado'] and t['conta'] == 'Loja TT' and t['faltando'] == ['postar direto'], t
+    assert t['conectado'] and t['conta'] == 'Loja TT' and t['faltando'] == [], t
     st, tk, _ = http(f'/api/v1/integracoes/{uid}/tiktok/token', bearer=True); assert st == 200 and tk['accessToken'] == 'tt-acc' and tk['open_id'] == 'oid-1' and 'tt-ref' not in json.dumps(tk), tk
     assert http(f'/api/v1/integracoes/{uid}/tiktok/token', bearer=True)[0] == 200, 'o refresh girado (tt-ref-2) foi guardado'
     st, d, _ = http('/api/v1/me/integracoes/tiktok', cookie=ana, method='DELETE'); assert d['desconectado'] and d['revogadoNoProvedor'] and estado['tt_revogados'] == ['tt-acc'], (d, estado)
