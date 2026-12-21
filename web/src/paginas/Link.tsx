@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { api, type DetalheProjeto, type ResumoProjeto } from '../api'
+import { api, type Arquivo, type DetalheProjeto, type ResumoProjeto } from '../api'
+import { EnvioTikTok, usePainelTikTok } from '../componentes/EnvioTikTok'
 import { Miniatura } from '../componentes/Projetos'
 import { Esqueleto, Vazio } from '../componentes/Basicos'
 import { Icone } from '../componentes/Icones'
@@ -83,6 +84,15 @@ function Detalhe({ id, usuario }: { id: string; usuario: string }) {
   </>
 }
 
+function AcoesArquivo({ arquivo }: { arquivo: Arquivo }) {
+  const tiktok = usePainelTikTok()
+  return <>
+    <a className="botao primario" href={`/api/v1/dashboard/files/${arquivo.id}/download`} download>Baixar vídeo final</a>
+    {tiktok.aviso}
+    <EnvioTikTok arquivo={arquivo} tiktok={tiktok} />
+  </>
+}
+
 function Preparar({ p, usuario }: { p: DetalheProjeto; usuario: string }) {
   const { dados, erro } = useSondagem(api.arquivos, 30000, [])
   const arquivo = arquivoFinal(p, dados?.items ?? [])
@@ -123,7 +133,7 @@ function Preparar({ p, usuario }: { p: DetalheProjeto; usuario: string }) {
           ? <video controls playsInline preload="metadata" src={api.previa(p.packageId)} onError={() => falhou(true)} />
           : <p className="nota">Prévia indisponível.</p>}
         {erro ? <p className="erro" role="alert">Não foi possível consultar os arquivos.</p>
-          : arquivo ? <a className="botao primario" href={`/api/v1/dashboard/files/${arquivo.id}/download`} download>Baixar vídeo final</a>
+          : arquivo ? <AcoesArquivo key={arquivo.id} arquivo={arquivo} />
           : <p className="nota">{dados ? 'Arquivo final indisponível para esta versão.' : 'Buscando arquivo final…'}</p>}
       </div>
       <div className="bloco texto-postagem">
@@ -150,7 +160,7 @@ function Redes() {
   const canais = dados?.items.filter(c => c.tipo === 'oauth') ?? []
   return <section className="bloco redes-postagem">
     <h2>Redes sociais</h2>
-    <p>A postagem automática está em desenvolvimento. Por enquanto, baixe o vídeo e cole a legenda na rede escolhida.</p>
+    <p>No TikTok, revise o vídeo na caixa de entrada do app e cole a legenda antes de publicar. Para as outras redes, baixe o vídeo e copie a legenda.</p>
     {erro && <p role="alert" className="erro">Não foi possível consultar as conexões.</p>}
     {canais.map(c => <div key={c.provider}>
       <strong>{c.provider === 'GOOGLE' ? 'YouTube' : c.nome ?? c.provider}</strong>

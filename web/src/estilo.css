@@ -555,6 +555,11 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 }
 
 /* Biblioteca · TikTok */
+.envio-tiktok { display: grid; gap: .4rem; overflow-wrap: anywhere; }
+.envio-tiktok > .botao { justify-content: center; min-height: 44px; }
+.arquivo-acoes { align-items: flex-start; }
+.arquivo-acoes .envio-tiktok { width: min(13rem, 100%); }
+@media (min-width: 761px) { .arquivo-acoes .envio-tiktok > .botao { min-height: auto; } }
 .confirmar-tiktok { padding: 0; border: 0; border-radius: 20px; color: var(--tinta); margin: auto; overflow-wrap: anywhere; }
 .confirmar-tiktok::backdrop { background: rgb(0 0 0 / 45%); }
 .video-tiktok { overflow-wrap: anywhere; }
