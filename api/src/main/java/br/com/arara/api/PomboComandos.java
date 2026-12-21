@@ -58,6 +58,12 @@ class PomboComandos {
         return true;
     }
 
+    /** Aviso ao operador quando a busca do Radar termina: os 3 melhores, numerados (AFILIADO n vale para esta lista). */
+    void avisarColeta() {
+        UUID user = operador();
+        if (user != null) responder("Busca do Radar terminada.\n\n" + sugerir(user, null));
+    }
+
     static final String AJUDA = """
         Comandos:
         RADAR - 3 produtos novos do Radar

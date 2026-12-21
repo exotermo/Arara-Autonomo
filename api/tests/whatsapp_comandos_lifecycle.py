@@ -131,6 +131,14 @@ def cenario():
     n = len(MENSAGENS); dizer('AFILIADO 1'); r = json.dumps(resposta('Seu link de afiliado', n), ensure_ascii=False)
     assert 'https://www.amazon.com.br/dp/B0ABCDEF12?tag=operador-20' in r, r
     assert sql("select d.status from radar_decision d join radar_product p on p.id=d.product_id where p.nome='Pote hermético'") == 'APROVADO'
+    # fim da busca do Radar: o operador recebe o aviso com os melhores; coleta que falhou não avisa
+    sql(f"insert into radar_product(nicho_id,nome,marketplace,url,score,preco) values ('{nid}','Suporte de esponja','SHOPEE','https://shopee.com.br/p9',98,15)")
+    for status, avisa in (('FALHOU', False), ('PARCIAL', True)):
+        sql("update radar_agenda set pedir_agora=true")
+        assert A.http('/api/v1/radar/agenda/vez', {'dono': 'h:1'}, bearer=True)[1]['rodar'] is True
+        n = len(MENSAGENS); assert A.http('/api/v1/radar/agenda/fim', {'status': status, 'dono': 'h:1'}, bearer=True)[0] == 200
+        if avisa: assert 'Suporte de esponja' in json.dumps(resposta('Busca do Radar terminada', n), ensure_ascii=False)
+        else: time.sleep(2); assert not any('Busca do Radar' in m for m in MENSAGENS[n:])
     # resumo diário: 1 por dia, mesmo se pedir de novo
     n = len(MENSAGENS)
     for _ in range(120):

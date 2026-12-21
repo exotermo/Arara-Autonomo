@@ -33,7 +33,9 @@ class RadarAgendaController {
     record Vez(@NotBlank @Size(max = 80) String dono) {}
     record Progresso(@NotBlank @Size(max = 80) String dono, @NotNull JsonNode progresso) {}
 
-    RadarAgendaController(JdbcTemplate db, ObjectMapper json) { this.db = db; this.json = json; }
+    private final PomboComandos pombo;
+
+    RadarAgendaController(JdbcTemplate db, ObjectMapper json, PomboComandos pombo) { this.db = db; this.json = json; this.pombo = pombo; }
 
     private static void admin(Principal p) { if (!p.isAdmin()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Só administrador mexe na agenda do Radar"); }
     private static void servico(Principal p) { if (!p.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN); }
@@ -87,6 +89,11 @@ class RadarAgendaController {
         if (db.update("UPDATE radar_agenda SET rodando_desde=NULL,dono=NULL,progresso=NULL,ultima_fim=now(),ultima_status=?,ultima_resumo=?::jsonb WHERE id=1 AND dono=?",
                 f.status(), resumo, f.dono()) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Esta coleta não tem o lease (venceu ou é de outro)");
+        if ("OK".equals(f.status()) || "PARCIAL".equals(f.status())) {
+            // o aviso é só informativo: se falhar, a coleta continua encerrada
+            try { pombo.avisarColeta(); }
+            catch (Exception e) { org.slf4j.LoggerFactory.getLogger(getClass()).warn("aviso de fim da coleta não enviado: {}", e.getClass().getSimpleName()); }
+        }
         return Map.of("ok", true);
     }
 
