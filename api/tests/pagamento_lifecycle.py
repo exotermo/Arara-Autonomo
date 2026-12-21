@@ -258,6 +258,10 @@ def corpo():
     assert vp['verificacao'] in msg['texto'] and ped['codigo'] in msg['texto'] and 'processado pelo Mercado Pago' in msg['texto'], msg['texto']
     codigo = re.search(r'https://exemplo\.test/#/convite/([A-Za-z0-9_-]+)', msg['texto']).group(1)
     assert esperar(lambda: sql(f"select string_agg(status||coalesce(link,'-')||corpo, ',') from email_outbox where order_id='{oid}'") == ','.join(['ENVIADO-[enviado]'] * 3)), 'texto e link apagados depois do envio'
+    zaps = [m['text'] for m in pombo['msgs'] if m['to'] == '5511912345678']
+    obrigado = next(i for i, x in enumerate(zaps) if 'Obrigado pela sua compra' in x)
+    assert all(s in zaps[obrigado] for s in ('Operação no Mercado Pago', '*Reembolso*', 'suporte@exemplo.test', '98888-7777', '#/termos')), zaps[obrigado]
+    assert obrigado < next(i for i, x in enumerate(zaps) if '#/convite/' in x), 'o agradecimento chega antes do link'
     assert any(m['to'] == '5511912345678' and f'#/convite/{codigo}' in m['text'] for m in pombo['msgs']), 'o convite também vai pelo WhatsApp de quem deixou o número'
     assert sql(f"select count(*) from user_invite where code_hash<>'{codigo}' and order_id='{oid}'") == '1' and sql(f"select expires_at>now()+interval '6 days' from user_invite where order_id='{oid}'") == 't'
     # o comprador cria a conta pelo convite e já entra com o que comprou (sem frentes fixas: só o plano)

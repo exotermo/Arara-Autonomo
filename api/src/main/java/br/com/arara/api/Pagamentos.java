@@ -20,11 +20,13 @@ class Pagamentos {
     private final int vagasDia;
     private final String urlPublica;
     private final TransactionTemplate tx;
-    private final String vendedor;
+    private final String vendedor, suporteEmail, suporteWhatsapp;
     Pagamentos(JdbcTemplate db, MercadoPago mp, PlatformTransactionManager tm, @Value("${ARARA_VAGAS_DIA:5}") int vagasDia, @Value("${ARARA_PUBLIC_URL:}") String urlPublica,
-               @Value("${ARARA_VENDEDOR_NOME:}") String vendedor) {
+               @Value("${ARARA_VENDEDOR_NOME:}") String vendedor,
+               @Value("${ARARA_SUPORTE_EMAIL:}") String suporteEmail, @Value("${ARARA_SUPORTE_WHATSAPP:}") String suporteWhatsapp) {
         this.db = db; this.mp = mp; this.tx = new TransactionTemplate(tm); this.vagasDia = Math.max(0, vagasDia); this.urlPublica = urlPublica.replaceAll("/+$", "");
         this.vendedor = vendedor.strip();
+        this.suporteEmail = suporteEmail.strip(); this.suporteWhatsapp = suporteWhatsapp.strip();
     }
 
     private static final java.security.SecureRandom RNG = new java.security.SecureRandom();
@@ -188,11 +190,6 @@ class Pagamentos {
             FROM purchase_order o JOIN plan p ON p.code=o.plan_code WHERE o.id=? ON CONFLICT (order_id) DO NOTHING""", UUID.randomUUID(), pedido);
         boolean temConta = Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM app_user WHERE lower(email)=? AND disabled_at IS NULL)", Boolean.class, email));
         String recibo = comprovar(pedido);
-        var w = db.queryForMap("SELECT telefone,aceite_whatsapp_em IS NOT NULL AS aceite FROM purchase_order WHERE id=?", pedido);
-        if (w.get("telefone") != null && Boolean.TRUE.equals(w.get("aceite")))
-            db.update("INSERT INTO email_outbox(order_id,canal,para,assunto,corpo) VALUES(?,'WHATSAPP',?,?,?)", pedido, w.get("telefone"),
-                "Arara: pagamento confirmado",
-                recibo + "\n\nO acesso vai na próxima mensagem e no e-mail " + mascararEmail(email) + ". Dúvidas: fale com o suporte pelo site.");
         enviarAcesso(pedido, email, (String) o.get("nome"), temConta, recibo);
     }
 
@@ -249,6 +246,7 @@ class Pagamentos {
             String painel = urlPublica.isEmpty() ? "o painel do Arara" : urlPublica;
             db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo) VALUES(?,?,?,?)", pedido, email, "Seu plano do Arara está ativo",
                 "Pagamento confirmado. O plano \"" + plano + "\" já está na sua conta" + validade(pedido) + ". Entre em " + painel + "." + rodape);
+            agradecer(pedido);
             avisarWhatsapp(pedido, "Arara: seu plano está ativo", "O plano \"" + plano + "\" já está na sua conta. Entre em " + painel + ".");
             return null;
         }
@@ -258,8 +256,23 @@ class Pagamentos {
         db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo,link) VALUES(?,?,?,?,?)", pedido, email, "Crie sua conta no Arara",
             "Pagamento confirmado: " + plano + ".\n\nCrie sua conta pelo link abaixo (vale 7 dias e só funciona uma vez). Você vai escolher uma senha e cadastrar a verificação em duas etapas:\n\n" + link
             + "\n\nSe não foi você, ignore esta mensagem." + rodape, link);
+        agradecer(pedido);
         avisarWhatsapp(pedido, "Arara: crie sua conta", "Seu acesso ao plano " + plano + " está aqui (vale 7 dias e só funciona uma vez; não repasse):\n\n" + link);
         return link;
+    }
+
+    /** Vai antes do link: agradecimento, comprovante, como pedir reembolso (a regra publicada em #/termos) e os contatos. */
+    private void agradecer(UUID pedido) {
+        String recibo = comprovar(pedido);   // idempotente: o reenvio leva o mesmo comprovante
+        var contatos = new StringBuilder();
+        if (!suporteWhatsapp.isEmpty()) contatos.append("\nWhatsApp: ").append(suporteWhatsapp);
+        if (!suporteEmail.isEmpty()) contatos.append("\nE-mail: ").append(suporteEmail);
+        avisarWhatsapp(pedido, "Obrigado pela sua compra! 💜",
+            "Que bom ter você no Arara. Guarde esta mensagem.\n\n" + recibo
+            + "\n\n*Reembolso*\nDevolvemos o valor todo, pelo mesmo meio de pagamento, se o vídeo não for entregue em até 24 horas depois de você aprovar o roteiro, "
+            + "se reprovar na verificação de qualidade ou se divergir do roteiro aprovado. Para pedir, fale com a gente e informe o número do pedido que está acima."
+            + (urlPublica.isEmpty() ? "" : "\nTermos completos: " + urlPublica + "/#/termos")
+            + (contatos.isEmpty() ? "" : "\n\n*Fale com a gente*" + contatos));
     }
 
     /** Só para quem deixou o número e aceitou receber por WhatsApp. O texto é apagado do banco depois do envio. */
