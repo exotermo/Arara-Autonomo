@@ -53,6 +53,7 @@ class Fake(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         n = int(self.headers.get('Content-Length', 0)); dados = self.rfile.read(n)
+        if self.path == '/tt-upload': estado['tt_upload'] = (len(dados), self.headers.get('Content-Range')); return self.resp(201, {})
         if self.path == '/sessao-drive': estado['drive'].append(('bytes', len(dados))); return self.resp(200, {'id': 'arq1', 'webViewLink': 'https://drive.google.com/file/d/arq1/view'})
         self.resp(404, {})
 
@@ -80,6 +81,16 @@ class Fake(BaseHTTPRequestHandler):
             b = b''; self.send_response(200); self.send_header('Location', G + '/sessao-drive'); self.send_header('Content-Length', '0'); self.end_headers(); return
         if self.path == '/kiwify/v1/oauth/token':
             return self.resp(200, {'access_token': 'kw-acc'}) if f.get('client_id') == 'kw-id' and f.get('client_secret') == 'kw-seg' else self.resp(401, {})
+        if self.path.startswith('/tt/v2/post/publish/') or self.path.startswith('/tt/v2/video/list/'):
+            if self.headers.get('Authorization') != 'Bearer tt-acc': return self.resp(401, {'error': {'code': 'access_token_invalid'}})
+            corpo = json.loads(bruto); ok = {'code': 'ok'}
+            if self.path == '/tt/v2/post/publish/inbox/video/init/':
+                if estado.get('tt_cheio'): return self.resp(403, {'error': {'code': 'spam_risk_too_many_pending_share'}})
+                estado['tt_init'] = corpo['source_info']
+                return self.resp(200, {'data': {'publish_id': 'v_inbox~1', 'upload_url': G + '/tt-upload'}, 'error': ok})
+            if self.path == '/tt/v2/post/publish/status/fetch/': return self.resp(200, {'data': {'status': 'SEND_TO_USER_INBOX'}, 'error': ok})
+            return self.resp(200, {'data': {'videos': [{'id': '7', 'title': '', 'video_description': 'meu video', 'duration': 30, 'share_url': 'https://www.tiktok.com/@a/video/7',
+                                                        'cover_image_url': 'javascript:x', 'view_count': 10, 'like_count': 2, 'comment_count': 1, 'share_count': 0, 'create_time': 1797000000}]}, 'error': ok})
         if self.path == '/tt/v2/oauth/revoke/': estado['tt_revogados'].append(f.get('token')); return self.resp(200, {})
         if self.path == '/tt/v2/oauth/token/':
             if f.get('client_key') != 'tt-chave' or f.get('client_secret') != 'tt-segredo': return self.resp(401, {'error': 'invalid_client'})
@@ -193,6 +204,24 @@ def outros(ana, bia, uid):
     assert t['conectado'] and t['conta'] == 'Loja TT' and t['faltando'] == [], t
     st, tk, _ = http(f'/api/v1/integracoes/{uid}/tiktok/token', bearer=True); assert st == 200 and tk['accessToken'] == 'tt-acc' and tk['open_id'] == 'oid-1' and 'tt-ref' not in json.dumps(tk), tk
     assert http(f'/api/v1/integracoes/{uid}/tiktok/token', bearer=True)[0] == 200, 'o refresh girado (tt-ref-2) foi guardado'
+    # --- TikTok no painel: envia um vídeo do próprio cliente para a caixa de entrada e lista os vídeos dele
+    conteudo = b'video-de-teste' * 100
+    projeto, aid, pkg, arquivo = (str(uuid.uuid4()) for _ in range(4))
+    sql(f"insert into content_project(id,topic,status,owner_id) values('{projeto}','Video da Ana','VIDEO_APPROVED','{uid}')")
+    sql(f"insert into approval_request(id,project_id,project_version,status,expires_at) values('{aid}','{projeto}',1,'APPROVED',now()+interval '1 day')")
+    sql(f"""insert into production_package(id,project_id,version,approval_id,package) values('{pkg}','{projeto}',1,'{aid}','{{}}')""")
+    sql(f"insert into user_file(id,user_id,project_id,package_id,tipo,bytes,sha256,caminho) values('{arquivo}','{uid}','{projeto}','{pkg}','VIDEO_FINAL',{len(conteudo)},'{'a' * 64}','{uid}/{pkg}/tt.mp4')")
+    pasta = Path(A.EXTRA_ENV['ARARA_FILES_DIR']) / uid / pkg; pasta.mkdir(parents=True, exist_ok=True); (pasta / 'tt.mp4').write_bytes(conteudo)
+    st, d, _ = http('/api/v1/dashboard/tiktok', cookie=ana); assert st == 200 and d['conectado'] and d['conta'] == 'Loja TT' and d['envios'] == [], d
+    st, d, _ = http('/api/v1/dashboard/tiktok/enviar', {'fileId': arquivo}, cookie=ana); assert st == 200 and d['estado'] == 'NA_CAIXA' and 'caixa de entrada' in d['mensagem'], (st, d)
+    n = len(conteudo); assert estado['tt_upload'] == (n, f'bytes 0-{n - 1}/{n}') and estado['tt_init']['video_size'] == n, estado
+    assert http('/api/v1/dashboard/tiktok/enviar', {'fileId': arquivo}, cookie=bia)[0] in (403, 404), 'vídeo de outra pessoa'
+    estado['tt_cheio'] = True
+    st, d, _ = http('/api/v1/dashboard/tiktok/enviar', {'fileId': arquivo}, cookie=ana); assert st == 429 and '5 em 24 horas' in json.dumps(d, ensure_ascii=False), (st, d)
+    envios = http('/api/v1/dashboard/tiktok', cookie=ana)[1]['envios']; assert [e['estado'] for e in envios] == ['FALHOU', 'NA_CAIXA'] and envios[1]['projeto'] == 'Video da Ana', envios
+    st, d, _ = http('/api/v1/dashboard/tiktok/videos', cookie=ana); v = d['items'][0]
+    assert st == 200 and v['titulo'] == 'meu video' and v['views'] == 10 and v['capa'] is None and v['url'].startswith('https://'), d
+    sql(f"update user_file set excluido_em=now() where id='{arquivo}'")   # não entra na entrega do Drive, testada depois
     st, d, _ = http('/api/v1/me/integracoes/tiktok', cookie=ana, method='DELETE'); assert d['desconectado'] and d['revogadoNoProvedor'] and estado['tt_revogados'] == ['tt-acc'], (d, estado)
     # --- Meta: escolhe a Página que tem Instagram; o cliente pode trocar
     st, d, _ = http('/api/v1/me/integracoes/meta/iniciar', {}, cookie=ana); q = urllib.parse.parse_qs(urllib.parse.urlparse(d['url']).query)

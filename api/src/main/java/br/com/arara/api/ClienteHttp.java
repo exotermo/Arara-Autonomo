@@ -57,6 +57,22 @@ final class ClienteHttp {
 
     static Resposta delete(String url, Map<String, String> cab, String quem) { return enviar(base(url, cab).DELETE(), quem); }
 
+    /** Sobe um MP4 inteiro em um bloco só (upload_url do TikTok). Devolve o status HTTP. */
+    static int putVideo(String url, java.nio.file.Path arquivo, String quem) {
+        try {
+            exigirHttps(url);
+            long n = java.nio.file.Files.size(arquivo);
+            var req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(40)).header("Content-Type", "video/mp4")
+                .header("Content-Range", "bytes 0-" + (n - 1) + "/" + n).PUT(HttpRequest.BodyPublishers.ofFile(arquivo)).build();
+            return HTTP.send(req, HttpResponse.BodyHandlers.discarding()).statusCode();
+        } catch (IOException | IllegalArgumentException e) {
+            throw falha(quem);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw falha(quem);
+        }
+    }
+
     static Map<String, String> bearer(String token) { return Map.of("Authorization", "Bearer " + token); }
 
     private static HttpRequest.Builder base(String url, Map<String, String> cab) {
