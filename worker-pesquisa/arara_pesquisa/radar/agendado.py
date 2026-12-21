@@ -25,6 +25,16 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[3]
 CACHE = Path.home() / '.local/share/arara/radar/lumi_cache.json'
 LUMI_URL = 'http://127.0.0.1:8088'
+RODIZIO = CACHE.with_name('amazon_rodizio.json')
+# Fontes rápidas primeiro, a Amazon (a mais lenta) por último; "sugerir" tem tempo reservado e roda sempre.
+ORDEM = ('shopee_feed', 'shopee_api', 'mercado_livre_api', 'google_trends', 'youtube', 'amazon_br')
+RESERVA_SUGERIR_S = 300
+AJUSTES = {
+    # o feed grava só depois de classificar: menos títulos novos por vez para terminar em ~35 min
+    'shopee_feed': {'ARARA_LUMI_ORCAMENTO': '400'},
+    # a Amazon não começa departamento novo depois de 75 min; o resto fica para a próxima coleta (rodízio)
+    'amazon_br': {'ARARA_AMAZON_LIMITE_S': '4500', 'ARARA_AMAZON_RODIZIO': str(RODIZIO)},
+}
 
 
 def comandos(fontes, amb, lumi):
@@ -39,7 +49,7 @@ def comandos(fontes, amb, lumi):
         'youtube': ['rodar', '--fonte', 'youtube'] if amb.get('YOUTUBE_API_KEY') else None,
     }
     saida = [('semear', ['semear'])]
-    saida += [(f, mapa[f]) for f in fontes if f in mapa]
+    saida += [(f, mapa[f]) for f in ORDEM if f in fontes]
     saida.append(('sugerir', ['sugerir']))
     return saida
 
@@ -111,12 +121,14 @@ def executar(ordem, python, rodar=subprocess.run, limite_s=2 * 3600, extra=None,
         if argv is None:
             resumo[rotulo] = {'status': 'PULADA', 'motivo': 'sem credencial no .env'}; continue
         resta = limite_s - (time.time() - t0)
+        if rotulo == 'sugerir': resta = max(resta, RESERVA_SUGERIR_S)
+        else: resta -= RESERVA_SUGERIR_S
         if resta < 60:
             resumo[rotulo] = {'status': 'SEM_TEMPO'}; continue
         ini = time.time()
         try:
             r = rodar([python, '-m', 'arara_pesquisa.radar', *argv], cwd=RAIZ, timeout=resta,
-                      env={'ARARA_LUMI_CACHE': str(CACHE), 'ARARA_LUMI_ORCAMENTO': '800', **os.environ, **(extra or {}),
+                      env={'ARARA_LUMI_CACHE': str(CACHE), 'ARARA_LUMI_ORCAMENTO': '800', **os.environ, **AJUSTES.get(rotulo, {}), **(extra or {}),
                            'PYTHONPATH': str(RAIZ / 'worker-pesquisa')})
             resumo[rotulo] = {'status': 'OK' if r.returncode == 0 else 'ERRO', 's': round(time.time() - ini)}
         except subprocess.TimeoutExpired:

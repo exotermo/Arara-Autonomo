@@ -20,6 +20,7 @@ import java.util.*;
  */
 @RestController
 class RadarAgendaController {
+    private static final List<String> ORDEM = List.of("shopee_feed", "shopee_api", "mercado_livre_api", "google_trends", "youtube", "amazon_br");
     static final List<String> FONTES = List.of("amazon_br", "shopee_feed", "shopee_api", "mercado_livre_api", "google_trends", "youtube");
     static final ZoneId SP = ZoneId.of("America/Sao_Paulo");
     static final Duration LEASE = Duration.ofHours(3);
@@ -117,7 +118,8 @@ class RadarAgendaController {
         var r = new LinkedHashMap<String, Object>();
         r.put("ativo", a.get("ativo"));
         r.put("horarios", horarios(a));
-        r.put("fontes", lista(a.get("fontes")));
+        // na ordem em que o serviço roda (rápidas primeiro, Amazon por último), para a lista de etapas do painel
+        r.put("fontes", lista(a.get("fontes")).stream().sorted(java.util.Comparator.comparingInt(ORDEM::indexOf)).toList());
         r.put("fontesDisponiveis", FONTES);
         r.put("lumi", a.get("lumi"));
         r.put("pedirAgora", a.get("pedir_agora"));

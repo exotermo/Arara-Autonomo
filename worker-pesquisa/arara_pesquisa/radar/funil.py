@@ -94,9 +94,9 @@ def classificar(titulos, fetch=None):
             for i, r in zip(idx, validar(json.loads(texto), len(lote))):
                 resultado[i] = r
                 if cache is not None: cache[_chave(titulos[i])] = r
+            if cache is not None: _gravar_cache()   # a cada lote: se o processo for interrompido, o que o Lumi já fez fica
         except (KeyError, IndexError, TypeError, ValueError):
             pass
-    if cache is not None and faltam: _gravar_cache()
     return resultado
 
 

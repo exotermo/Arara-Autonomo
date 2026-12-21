@@ -167,7 +167,7 @@ def agenda_e_link(admin, comum, prod):
     assert http('/api/v1/dashboard/admin/radar/agenda', {'ativo': True, 'horarios': ['25:00'], 'fontes': ['amazon_br'], 'lumi': True}, cookie=admin, method='PUT')[0] == 400
     assert http('/api/v1/dashboard/admin/radar/agenda', {'ativo': True, 'horarios': ['04:30'], 'fontes': ['tiktok'], 'lumi': True}, cookie=admin, method='PUT')[0] == 400
     st, ag, _ = http('/api/v1/dashboard/admin/radar/agenda', {'ativo': True, 'horarios': ['23:59', '00:00'], 'fontes': ['amazon_br', 'shopee_feed'], 'lumi': False}, cookie=admin, method='PUT')
-    assert st == 200 and ag['horarios'] == ['00:00', '23:59'] and ag['fontes'] == ['amazon_br', 'shopee_feed'], ag
+    assert st == 200 and ag['horarios'] == ['00:00', '23:59'] and ag['fontes'] == ['shopee_feed', 'amazon_br'], ag
     assert http('/api/v1/radar/agenda/vez', {'dono': 'x'}, cookie=admin)[0] == 403
     st, v, _ = http('/api/v1/radar/agenda/vez', {'dono': 'host:1'}, bearer=True)
     assert st == 200 and v['rodar'] is True and v['fontes'] == ['amazon_br', 'shopee_feed'] and v['lumi'] is False, v   # 00:00 de hoje já passou

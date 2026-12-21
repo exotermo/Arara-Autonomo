@@ -90,3 +90,4 @@ Os seletores do bookmarklet (`a.poly-component__title`, `aria-label` de preço) 
   - onde vale: no painel (`?todas=true` ignora), na lista `RADAR` do WhatsApp e no resumo das 20h;
   - a coleta continua uma só, na agenda do admin; a API aberta não aplica o filtro;
   - com comissão mínima, o produto sem comissão conhecida fica de fora.
+- **Tempo da coleta (21/12):** as fontes rápidas rodam primeiro e a Amazon por último; a Amazon não começa departamento novo depois de 75 min e a coleta seguinte começa pelos que ficaram de fora (`amazon_rodizio.json`). "Sugerir" tem 5 min reservados e roda sempre. O cache do Lumi é gravado a cada lote.

@@ -5,6 +5,7 @@
   PYTHONPATH=worker-pesquisa python3 -m arara_pesquisa.radar rodar --fonte youtube --nicho cozinha   # exige YOUTUBE_API_KEY
 """
 import argparse
+import json
 import os
 import re
 import sys
@@ -95,6 +96,22 @@ def rodar_amazon_profundo(api, departamento, obter, classificar=None, subcategor
             api.produto(corpo); gravados += 1
     api.fechar_run(run, 'OK', gravados)
     return {'run': run, 'lidos': len(brutos), 'gravados': gravados, 'subcategorias': min(len(subs), subcategorias)}
+
+
+def rodizio_amazon(arquivo, departamentos, fazer, limite_s=0, agora=time.time):
+    """Percorre os departamentos começando pelos feitos há mais tempo e para de começar novos depois de limite_s
+    (0 = sem limite). O que ficar de fora entra primeiro na próxima coleta. fazer(dep) devolve False para parar tudo."""
+    try: feitos = json.loads(arquivo.read_text(encoding='utf-8')) if arquivo else {}
+    except (OSError, ValueError): feitos = {}
+    inicio, rodados = agora(), []
+    for dep in sorted(departamentos, key=lambda d: feitos.get(d, 0)):
+        if limite_s and agora() - inicio >= limite_s: break
+        if fazer(dep) is False: break
+        rodados.append(dep); feitos[dep] = agora()
+        if arquivo:
+            arquivo.parent.mkdir(parents=True, exist_ok=True)
+            arquivo.write_text(json.dumps(feitos), encoding='utf-8')
+    return rodados
 
 
 SONDAS = {'shopee_br': 'https://shopee.com.br/', 'mercado_livre_br': 'https://www.mercadolivre.com.br/mais-vendidos'}
@@ -272,9 +289,15 @@ def main(argv=None):
         elif a.fonte == pipeline.FONTE_AMAZON and a.profundo:
             obter, fechar = marketplaces.abrir_navegador()
             try:
-                for dep in ([a.departamento] if a.departamento else list(marketplaces.DEPARTAMENTOS)):
+                def fazer(dep):
                     try: print(dep, rodar_amazon_profundo(api, dep, obter, classificar=funil.classificar if a.lumi else None), flush=True)
-                    except marketplaces.Bloqueado as e: print(dep, 'BLOQUEADO, parando a Amazon:', e); break
+                    except marketplaces.Bloqueado as e: print(dep, 'BLOQUEADO, parando a Amazon:', e); return False
+                if a.departamento: fazer(a.departamento)
+                else:
+                    arq = os.environ.get('ARARA_AMAZON_RODIZIO')
+                    feitos = rodizio_amazon(Path(arq) if arq else None, list(marketplaces.DEPARTAMENTOS), fazer,
+                                            int(os.environ.get('ARARA_AMAZON_LIMITE_S', '0') or 0))
+                    print('amazon:', len(feitos), 'de', len(marketplaces.DEPARTAMENTOS), 'departamentos nesta coleta', flush=True)
             finally: fechar()
         elif a.fonte == pipeline.FONTE_AMAZON:
             obter, fechar = marketplaces.abrir_navegador()

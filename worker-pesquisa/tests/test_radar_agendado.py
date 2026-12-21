@@ -40,8 +40,8 @@ class Agendado(unittest.TestCase):
         self.assertEqual(fim[0], '/api/v1/radar/agenda/fim')
         r = fim[1]['resumo']
         prog = [c[1]['progresso'] for c in api.chamadas if c[0].endswith('/progresso')]
-        self.assertEqual([x['etapa'] for x in prog], ['semear', 'amazon_br', 'google_trends', 'shopee_api', 'sugerir', None])
-        self.assertEqual((prog[2]['indice'], prog[2]['total']), (3, 5)); self.assertEqual(prog[2]['passos']['amazon_br']['status'], 'OK')
+        self.assertEqual([x['etapa'] for x in prog], ['semear', 'shopee_api', 'google_trends', 'amazon_br', 'sugerir', None])
+        self.assertEqual((prog[2]['indice'], prog[2]['total']), (3, 5)); self.assertEqual(prog[2]['passos']['shopee_api']['status'], 'PULADA')
         self.assertEqual((r['amazon_br']['status'], r['google_trends']['status'], r['shopee_api']['status'], r['lumi']['status']), ('OK', 'ERRO', 'PULADA', 'OK'))
 
     def test_fora_da_vez_nao_roda(self):
@@ -101,6 +101,34 @@ class CacheLumi(unittest.TestCase):
             r = funil.classificar([f'produto {i}' for i in range(15)], fetch=fetch)
             self.assertEqual(sum(chamadas), 3, 'só os 3 que faltavam'); self.assertTrue(all(r))
         funil._CACHE.update(arquivo=None, dados=None, gastos=0)
+
+
+class TempoDaColeta(unittest.TestCase):
+    def test_amazon_por_ultimo_e_sugerir_sempre_roda(self):
+        ordem = agendado.comandos(['amazon_br', 'google_trends'], {}, False)
+        self.assertEqual([r for r, _ in ordem], ['semear', 'google_trends', 'amazon_br', 'sugerir'])
+        vistos = {}
+        def rodar(argv, timeout, env, **kw):
+            vistos[argv[3]] = (argv, timeout, env)
+            return subprocess.CompletedProcess(argv, 0)
+        r = agendado.executar(ordem, 'py', rodar=rodar, limite_s=200)   # menos que a reserva do "sugerir"
+        self.assertEqual(r['google_trends']['status'], 'SEM_TEMPO')
+        self.assertEqual(r['sugerir']['status'], 'OK')
+        vistos.clear(); agendado.executar(ordem, 'py', rodar=rodar)
+        _, timeout, env = vistos['rodar']
+        self.assertLessEqual(timeout, 2 * 3600 - 300); self.assertEqual(env['ARARA_AMAZON_LIMITE_S'], '4500')
+
+    def test_rodizio_comeca_pelo_que_faltou(self):
+        from pathlib import Path
+        from arara_pesquisa.radar.__main__ import rodizio_amazon
+        with tempfile.TemporaryDirectory() as d:
+            arq, relogio, feitos = Path(d) / 'r.json', [1000.0], []
+            def fazer(dep):
+                feitos.append(dep); relogio[0] += 40
+            for _ in range(2):
+                rodizio_amazon(arq, ['a', 'b', 'c'], fazer, limite_s=60, agora=lambda: relogio[0])
+            self.assertEqual(feitos, ['a', 'b', 'c', 'a'])
+            self.assertEqual(rodizio_amazon(arq, ['a', 'b', 'c'], lambda d: False), [])
 
 
 if __name__ == '__main__':
