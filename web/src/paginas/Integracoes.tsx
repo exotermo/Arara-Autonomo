@@ -138,6 +138,7 @@ function Provedor({ item, atualizar }: { item: ItemIntegracao; atualizar: (i: It
       <span role="status" className="canal-estado" data-ativo={estado === 'Conectado'} data-falta={falta}>{estado}</span>
     </div>
     {descricao && <p>{descricao}</p>}
+    {item.provider === 'TIKTOK' && item.conectado && <a href="#/arquivos/tiktok">Meus vídeos no TikTok</a>}
     {item.limite && <p className="nota">{item.limite}</p>}
     {item.tipo === 'credencial' && <>
       <div className="capacidades">

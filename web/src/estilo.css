@@ -553,3 +553,17 @@ input[type=email]:focus, input[type=password]:focus, input[inputmode]:focus { ou
 @media (prefers-reduced-motion: reduce) {
   .botao:active:not(:disabled), a.cartao:hover, .cartao-frente:hover { transform: none; }
 }
+
+/* Biblioteca · TikTok */
+.confirmar-tiktok { padding: 0; border: 0; border-radius: 20px; color: var(--tinta); margin: auto; overflow-wrap: anywhere; }
+.confirmar-tiktok::backdrop { background: rgb(0 0 0 / 45%); }
+.video-tiktok { overflow-wrap: anywhere; }
+.video-tiktok img { width: 6rem; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 12px; }
+.video-tiktok h2 { margin: .25rem 0; font-size: 1.1rem; }
+.video-tiktok dl { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: .75rem 0; }
+.video-tiktok dd { margin: 0; font-weight: 700; }
+@media (max-width: 760px) {
+  .arquivo-acoes .botao { min-height: 44px; }
+  .video-tiktok { display: grid; grid-template-columns: 4rem minmax(0, 1fr); align-items: start; }
+  .video-tiktok img { width: 100%; }
+}

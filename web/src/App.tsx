@@ -13,6 +13,7 @@ import { Acervo } from './paginas/Acervo'
 import { Presets } from './paginas/Presets'
 import { Integracoes } from './paginas/Integracoes'
 import { Conta } from './paginas/Conta'
+import { VideosTikTok } from './paginas/VideosTikTok'
 import { Arquivos } from './paginas/Arquivos'
 import { Login } from './paginas/Login'
 import { Convite } from './paginas/Convite'
@@ -34,7 +35,7 @@ const NAV: { href: string; rotulo: string; icone: NomeIcone; ativa: (r: Rota) =>
   { href: '#/link', rotulo: 'Links e postagens', icone: 'link', frente: 'link', grupo: 'Frentes', contrato: 'LINK', ativa: (r) => r.pagina === 'link' },
   { href: '#/radar', rotulo: 'Radar de produtos', icone: 'radar', frente: 'radar', grupo: 'Frentes', contrato: 'RADAR', ativa: (r) => r.pagina === 'radar' },
   { href: '#/presets', rotulo: 'Presets', icone: 'presets', grupo: 'Biblioteca', ativa: (r) => ['presets', 'preset', 'acervo'].includes(r.pagina) },
-  { href: '#/arquivos', rotulo: 'Arquivos', icone: 'pasta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'arquivos' },
+  { href: '#/arquivos', rotulo: 'Arquivos', icone: 'pasta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'arquivos' || r.pagina === 'tiktok' },
   { href: '#/integracoes', rotulo: 'Integrações', icone: 'conta', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'integracoes' },
   { href: '#/configuracoes', rotulo: 'Configurações', icone: 'engrenagem', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'configuracoes' },
   { href: '#/conta', rotulo: 'Minha conta', icone: 'usuario', grupo: 'Biblioteca', ativa: (r) => r.pagina === 'conta' },
@@ -120,6 +121,7 @@ export function App() {
         {rota.pagina === 'presets' && <Presets />}
         {rota.pagina === 'preset' && <EditorPreset key={rota.id} id={rota.id} />}
         {rota.pagina === 'arquivos' && <Arquivos />}
+        {rota.pagina === 'tiktok' && <VideosTikTok />}
         {rota.pagina === 'integracoes' && <Integracoes />}
         {rota.pagina === 'configuracoes' && <Configuracoes />}
         {(rota.pagina === 'conta' || rota.pagina === 'entrar') && <Conta usuario={sessao.usuario} aoSair={sair} />}

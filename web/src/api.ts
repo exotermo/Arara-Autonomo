@@ -125,6 +125,16 @@ export interface Uso {
   armazenamento: { usadosBytes: number; arquivos: number; cotaBytes: number }
 }
 export interface Arquivo { id: string; tipo: string; bytes: number; sha256: string; criadoEm: string; projectId: string; packageId: string; topic: string; titulo: string | null; emPublicacao: boolean }
+export type EstadoEnvio = 'ENVIANDO' | 'PROCESSANDO' | 'NA_CAIXA' | 'PUBLICADO' | 'FALHOU'
+export interface EnvioTikTok {
+  id: string; fileId: string; estado: EstadoEnvio; erro: string | null; criadoEm: string; projeto: string
+}
+export type PainelTikTok = { envios: EnvioTikTok[] } & ({ conectado: true; conta: string } | { conectado: false })
+export interface VideoTikTok {
+  id: string; titulo: string; duracao: number; capa: string | null; url: string | null; publicadoEm: string
+  views: number; curtidas: number; comentarios: number; compartilhamentos: number
+}
+
 export interface Arquivos { items: Arquivo[]; usadosBytes: number; cotaBytes: number | null }
 
 export interface RadarNicho { id: string; slug: string; nome: string; origem: 'SEED' | 'MANUAL' | 'SUGERIDO'; ativo: boolean; score: number | null; motivos: string[]; produtos?: number; seguindo?: boolean }
@@ -339,6 +349,9 @@ export const api = {
     pedir<ReciboPublico>(`/api/v1/public/recibos/${encodeURIComponent(codigo)}${verificacao ? `?v=${encodeURIComponent(verificacao)}` : ''}`),
   statusPedido: (token: string) => pedir<PedidoPublico>(`/api/v1/public/pedidos/${encodeURIComponent(token)}`),
   uso: (mes?: string) => pedir<Uso>(`/api/v1/me/uso${mes ? `?mes=${mes}` : ''}`),
+  tiktok: () => pedir<PainelTikTok>('/api/v1/dashboard/tiktok'),
+  enviarTikTok: (fileId: string) => pedir<{ id: string; estado: EstadoEnvio; mensagem: string }>('/api/v1/dashboard/tiktok/enviar', { fileId }),
+  videosTikTok: () => pedir<{ items: VideoTikTok[] }>('/api/v1/dashboard/tiktok/videos'),
   arquivos: () => pedir<Arquivos>('/api/v1/dashboard/files'),
   excluirArquivo: (id: string) => pedir<{ id: string; bytesLiberados: number }>(`/api/v1/dashboard/files/${id}?confirmar=true`, undefined, 'DELETE'),
   linkRadar: (id: string) => pedir<{ url: string; conversor: string; original: string }>(

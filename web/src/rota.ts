@@ -9,11 +9,12 @@ import { useEffect, useState } from 'react'
 //   #/radar       frente 3: produtos em alta
 //   #/presets     biblioteca de presets · #/integracoes redes sociais · #/conta perfil e segurança
 //   #/entrar      login com 2FA · #/convite/<código> primeiro acesso · #/comprar compra de plano (pública)
-export type Pagina = 'acervo' | 'preset' | 'recibo' | 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'configuracoes' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo' | 'previa' | 'editor'
+export type Pagina = 'acervo' | 'preset' | 'recibo' | 'inicio' | 'estudio' | 'novo' | 'projeto' | 'link' | 'radar' | 'presets' | 'integracoes' | 'arquivos' | 'tiktok' | 'configuracoes' | 'conta' | 'entrar' | 'convite' | 'comprar' | 'termos' | 'demo' | 'previa' | 'editor'
 export type Rota = { pagina: 'preset'; id: string } | { pagina: 'recibo'; codigo: string } | { pagina: Exclude<Pagina, 'preset' | 'projeto' | 'convite' | 'previa' | 'editor' | 'recibo'> } | { pagina: 'projeto'; id: string } | { pagina: 'editor'; id: string } | { pagina: 'convite'; codigo: string } | { pagina: 'previa'; token?: string }
 export type Frente = 'roteiro' | 'link' | 'radar' | 'neutra'
 
 const SIMPLES: Record<string, Exclude<Pagina, 'preset' | 'projeto' | 'convite' | 'previa' | 'editor' | 'recibo'>> = {
+  '#/arquivos/tiktok': 'tiktok',
   '#/configuracoes': 'configuracoes',
   '#/estudio': 'estudio', '#/novo': 'novo', '#/link': 'link', '#/radar': 'radar', '#/presets': 'presets', '#/integracoes': 'integracoes', '#/arquivos': 'arquivos', '#/conta': 'conta', '#/entrar': 'entrar', '#/comprar': 'comprar', '#/termos': 'termos', '#/demo': 'demo',
 }
