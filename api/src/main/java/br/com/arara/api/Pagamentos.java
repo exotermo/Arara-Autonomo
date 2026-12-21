@@ -192,7 +192,7 @@ class Pagamentos {
         if (w.get("telefone") != null && Boolean.TRUE.equals(w.get("aceite")))
             db.update("INSERT INTO email_outbox(order_id,canal,para,assunto,corpo) VALUES(?,'WHATSAPP',?,?,?)", pedido, w.get("telefone"),
                 "Arara: pagamento confirmado",
-                recibo + "\n\nO acesso foi enviado para " + mascararEmail(email) + " (confira também o spam). Dúvidas: fale com o suporte pelo site.");
+                recibo + "\n\nO acesso vai na próxima mensagem e no e-mail " + mascararEmail(email) + ". Dúvidas: fale com o suporte pelo site.");
         enviarAcesso(pedido, email, (String) o.get("nome"), temConta, recibo);
     }
 
@@ -249,6 +249,7 @@ class Pagamentos {
             String painel = urlPublica.isEmpty() ? "o painel do Arara" : urlPublica;
             db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo) VALUES(?,?,?,?)", pedido, email, "Seu plano do Arara está ativo",
                 "Pagamento confirmado. O plano \"" + plano + "\" já está na sua conta" + validade(pedido) + ". Entre em " + painel + "." + rodape);
+            avisarWhatsapp(pedido, "Arara: seu plano está ativo", "O plano \"" + plano + "\" já está na sua conta. Entre em " + painel + ".");
             return null;
         }
         String codigo = Sessoes.novoToken();
@@ -257,6 +258,15 @@ class Pagamentos {
         db.update("INSERT INTO email_outbox(order_id,para,assunto,corpo,link) VALUES(?,?,?,?,?)", pedido, email, "Crie sua conta no Arara",
             "Pagamento confirmado: " + plano + ".\n\nCrie sua conta pelo link abaixo (vale 7 dias e só funciona uma vez). Você vai escolher uma senha e cadastrar a verificação em duas etapas:\n\n" + link
             + "\n\nSe não foi você, ignore esta mensagem." + rodape, link);
+        avisarWhatsapp(pedido, "Arara: crie sua conta", "Seu acesso ao plano " + plano + " está aqui (vale 7 dias e só funciona uma vez; não repasse):\n\n" + link);
         return link;
+    }
+
+    /** Só para quem deixou o número e aceitou receber por WhatsApp. O texto é apagado do banco depois do envio. */
+    private void avisarWhatsapp(UUID pedido, String assunto, String texto) {
+        db.update("""
+            INSERT INTO email_outbox(order_id,canal,para,assunto,corpo)
+            SELECT id,'WHATSAPP',telefone,?,? FROM purchase_order WHERE id=? AND telefone IS NOT NULL AND aceite_whatsapp_em IS NOT NULL""",
+            assunto, texto, pedido);
     }
 }

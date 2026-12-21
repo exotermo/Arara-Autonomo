@@ -257,7 +257,8 @@ def corpo():
     msg = emails[0]; assert msg['to'] == 'cliente@exemplo.com' and msg['assunto'] == 'Crie sua conta no Arara', msg
     assert vp['verificacao'] in msg['texto'] and ped['codigo'] in msg['texto'] and 'processado pelo Mercado Pago' in msg['texto'], msg['texto']
     codigo = re.search(r'https://exemplo\.test/#/convite/([A-Za-z0-9_-]+)', msg['texto']).group(1)
-    assert esperar(lambda: sql(f"select string_agg(status||coalesce(link,'-')||corpo, ',') from email_outbox where order_id='{oid}'") == 'ENVIADO-[enviado],ENVIADO-[enviado]'), 'texto e link apagados depois do envio'
+    assert esperar(lambda: sql(f"select string_agg(status||coalesce(link,'-')||corpo, ',') from email_outbox where order_id='{oid}'") == ','.join(['ENVIADO-[enviado]'] * 3)), 'texto e link apagados depois do envio'
+    assert any(m['to'] == '5511912345678' and f'#/convite/{codigo}' in m['text'] for m in pombo['msgs']), 'o convite também vai pelo WhatsApp de quem deixou o número'
     assert sql(f"select count(*) from user_invite where code_hash<>'{codigo}' and order_id='{oid}'") == '1' and sql(f"select expires_at>now()+interval '6 days' from user_invite where order_id='{oid}'") == 't'
     # o comprador cria a conta pelo convite e já entra com o que comprou (sem frentes fixas: só o plano)
     st, c, _ = http(f'/api/v1/auth/convite/{codigo}/senha', {'nome': 'Cliente', 'senha': A.SENHA}); assert st == 200, (st, c)
