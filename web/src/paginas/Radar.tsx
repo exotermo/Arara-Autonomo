@@ -7,6 +7,7 @@ import { useSondagem } from '../rota'
 import './radar.css'
 
 const PainelPreferencias = lazy(() => import('./PreferenciasRadar'))
+const IdeiasRadar = lazy(() => import('./IdeiasRadar'))
 const AgendaRadar = lazy(() => import('./AgendaRadar'))
 const BRL = (n: number | null) => n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const MARKET: Record<string, string> = { ...lojasRadar, OUTRO: 'Outro' }
@@ -137,7 +138,10 @@ function RadarContratado({ usuario }: { usuario: Usuario }) {
         {coletas && coletas.length === 0 && <p className="nota">Nenhuma busca concluída ainda.</p>}
       </div>
 
-      {usuario.role === 'ADMIN' && <Suspense fallback={<p className="nota">Carregando agenda…</p>}><AgendaRadar aoTerminar={() => setRodada(r => r + 1)} /></Suspense>}
+      {usuario.role === 'ADMIN' && <Suspense fallback={<p className="nota">Carregando configurações do Radar…</p>}>
+        <AgendaRadar aoTerminar={() => setRodada(r => r + 1)} />
+        <IdeiasRadar rodada={rodada} />
+      </Suspense>}
 
       {preferencias && temFiltroAtivo(preferencias) && <div className="prefs-faixa">
         <div>

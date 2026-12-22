@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProgressoRadar, RadarAgenda } from './api'
 import {
-  alternarLoja, comissaoRadar, intervaloAgenda, padraoRadar, resumoPreferencias, statusAgenda,
+  alternarLoja, comissaoRadar, configIdeias, validarIdeias, intervaloAgenda, padraoRadar, resumoPreferencias, statusAgenda,
   temFiltroAtivo, validarHorarios, validarPreferencias, duracaoEtapa, etapasColeta, tempoDecorrido, textoEtapa, totalAtualizados,
 } from './radar'
 import { unidadePlano } from './paginas/Comprar'
@@ -123,5 +123,23 @@ describe('progresso da coleta', () => {
   it('coleta antiga exibe o tempo sem inventar etapas', () => {
     expect(etapasColeta(['amazon_br'], null)).toEqual([])
     expect(tempoDecorrido('2026-12-19T04:00:00Z', Date.parse('2026-12-19T04:12:11Z'))).toBe('há 12 min')
+  })
+})
+
+describe('ideias de vídeo do Radar', () => {
+  const config = { ativo: false, maxPorRodada: 1, modelo: 'sonnet', tom: 'Leve', orientacoes: '' } as const
+  it('envia apenas configurações editáveis', () => {
+    const resposta = { ...config, comIdeia: 10, semIdeia: 5, atualizadoEm: null, modelosDisponiveis: ['sonnet'] }
+    expect(configIdeias(resposta)).toEqual(config)
+  })
+  it.each([0, -1, 1.5, 31, NaN])('recusa quantidade inválida %s', maxPorRodada => {
+    expect(validarIdeias({ ...config, maxPorRodada })).toMatch(/1 a 30/)
+  })
+  it('aceita os limites inclusive e recusa textos maiores', () => {
+    expect(validarIdeias(config)).toBeUndefined()
+    const maximo = { ...config, maxPorRodada: 30, tom: 'a'.repeat(200), orientacoes: 'b'.repeat(1000) }
+    expect(validarIdeias(maximo)).toBeUndefined()
+    expect(validarIdeias({ ...maximo, tom: maximo.tom + '!' })).toMatch(/200/)
+    expect(validarIdeias({ ...maximo, orientacoes: maximo.orientacoes + '!' })).toMatch(/1000/)
   })
 })

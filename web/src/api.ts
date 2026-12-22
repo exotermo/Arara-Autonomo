@@ -159,6 +159,21 @@ export interface PreferenciasRadar extends FiltrosRadar {
   atualizadoEm: string | null
   lojasDisponiveis: LojaRadar[]
 }
+export type ModeloIdeias = 'haiku' | 'sonnet' | 'opus'
+export interface ConfigIdeiasRadar {
+  ativo: boolean
+  maxPorRodada: number
+  modelo: ModeloIdeias
+  tom: string
+  orientacoes: string
+}
+export interface IdeiasRadar extends ConfigIdeiasRadar {
+  modelosDisponiveis: ModeloIdeias[]
+  comIdeia: number
+  semIdeia: number
+  atualizadoEm: string | null
+}
+
 export interface ConfigAgendaRadar {
   ativo: boolean
   horarios: string[]
@@ -361,6 +376,9 @@ export const api = {
     `/api/v1/dashboard/radar/products/${encodeURIComponent(id)}/link`, {}),
   piloto: () => pedir<Piloto | null>('/api/v1/dashboard/piloto'),
   salvarPiloto: (config: ConfigPiloto) => pedir<void>('/api/v1/dashboard/piloto', config, 'PUT'),
+  ideiasRadar: () => pedir<IdeiasRadar>('/api/v1/dashboard/admin/radar/ideias'),
+  salvarIdeiasRadar: (config: ConfigIdeiasRadar) => pedir<void>('/api/v1/dashboard/admin/radar/ideias', config, 'PUT'),
+  refazerIdeiasSemana: () => pedir<IdeiasRadar & { apagadas: number }>('/api/v1/dashboard/admin/radar/ideias/refazer', { todos: false }),
   agendaRadar: () => pedir<RadarAgenda>('/api/v1/dashboard/admin/radar/agenda'),
   salvarAgendaRadar: (config: ConfigAgendaRadar) => pedir<RadarAgenda>('/api/v1/dashboard/admin/radar/agenda', config, 'PUT'),
   rodarRadarAgora: () => pedir<RadarAgenda>('/api/v1/dashboard/admin/radar/rodar-agora', {}),

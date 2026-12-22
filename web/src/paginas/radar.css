@@ -116,3 +116,17 @@
   .piloto { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
   .piloto-opcoes { max-width: none; }
 }
+
+.ideias-radar fieldset { margin-top: 0; }
+.ideias-radar label { font-weight: 650; }
+.ideias-radar :is(.agenda-chave, .botao) { min-height: 44px; }
+.ideias-campo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; }
+.ideias-campo :is(input, textarea) { grid-column: 1 / -1; }
+.ideias-radar :is(input:not([type=checkbox]), select, textarea) {
+  min-height: 44px; min-width: 0; width: 100%; font: inherit; font-size: 1rem; color: var(--tinta);
+  border: 1px solid var(--linha-forte); border-radius: var(--raio-p); background: var(--cartao); padding: .6rem;
+}
+.ideias-radar textarea { resize: vertical; }
+@media (max-width: 680px) {
+  .ideias-radar .botao { width: 100%; justify-content: center; }
+}

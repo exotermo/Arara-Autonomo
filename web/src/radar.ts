@@ -1,4 +1,4 @@
-import type { FiltrosRadar, LojaRadar, ProgressoRadar, RadarAgenda, RadarNicho, RadarProduto } from './api'
+import type { ConfigIdeiasRadar, FiltrosRadar, LojaRadar, ProgressoRadar, RadarAgenda, RadarNicho, RadarProduto } from './api'
 
 export const fontesRadar: Record<string, string> = {
   amazon_br: 'Amazon (mais vendidos, novidades, em alta)',
@@ -122,4 +122,18 @@ export function duracaoEtapa(segundos: number) {
 export function tempoDecorrido(inicio: string, agora = Date.now()) {
   const minutos = Math.floor((agora - Date.parse(inicio)) / 60000)
   return minutos > 0 ? 'há ' + minutos + ' min' : 'há menos de 1 min'
+}
+
+export const limitesIdeias = { produtos: 30, tom: 200, orientacoes: 1000 }
+
+export function configIdeias({ ativo, maxPorRodada, modelo, tom, orientacoes }: ConfigIdeiasRadar) {
+  return { ativo, maxPorRodada, modelo, tom, orientacoes }
+}
+
+export function validarIdeias({ maxPorRodada, tom, orientacoes }: ConfigIdeiasRadar) {
+  if (!Number.isInteger(maxPorRodada) || maxPorRodada < 1 || maxPorRodada > limitesIdeias.produtos) {
+    return 'Informe um número inteiro de 1 a 30 produtos por busca.'
+  }
+  if (tom.length > limitesIdeias.tom) return 'O tom do vídeo deve ter até 200 caracteres.'
+  if (orientacoes.length > limitesIdeias.orientacoes) return 'As orientações devem ter até 1000 caracteres.'
 }
