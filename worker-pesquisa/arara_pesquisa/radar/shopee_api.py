@@ -68,9 +68,20 @@ def normalizar(no, posicao):
             'imagem': imagem}
 
 
-def buscar(app_id, segredo, palavra, pagina=1, limite=50, ordem=ORDEM_MAIS_VENDIDOS, post=_post_real, agora=None):
+TENTATIVAS, ESPERA_S = 6, 2.0
+
+
+def _erro_transitorio(resposta):
+    """O erro 10000 ("System Error") da Shopee aparece de forma intermitente, até na mesma consulta que já funcionou."""
+    return any(isinstance(e, dict) and (e.get('extensions') or {}).get('code') == 10000 for e in (resposta.get('errors') or []))
+
+
+def buscar(app_id, segredo, palavra, pagina=1, limite=50, ordem=ORDEM_MAIS_VENDIDOS, post=_post_real, agora=None, esperar=time.sleep):
     corpo = montar_corpo(palavra, pagina, limite, ordem)
-    resposta = post(corpo, assinar(app_id, segredo, corpo, agora))
+    for tentativa in range(TENTATIVAS):
+        resposta = post(corpo, assinar(app_id, segredo, corpo, agora))   # nova assinatura (novo timestamp) a cada tentativa
+        if not (resposta.get('errors') and _erro_transitorio(resposta)) or tentativa + 1 == TENTATIVAS: break
+        esperar(ESPERA_S * (tentativa + 1))
     if resposta.get('errors'):
         msg = '; '.join(str(e.get('message', 'erro'))[:120] for e in resposta['errors'][:3] if isinstance(e, dict)) or 'erro'
         raise ErroShopee(f'A API da Shopee recusou a consulta: {msg}'.replace(app_id, '***').replace(segredo, '***'))

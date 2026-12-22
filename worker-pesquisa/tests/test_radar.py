@@ -233,6 +233,15 @@ class ShopeeApi(unittest.TestCase):
         with self.assertRaises(shopee_api.ErroShopee) as e: shopee_api.buscar('app1', 'segredo-xyz', 'x', post=post)
         self.assertNotIn('segredo-xyz', str(e.exception)); self.assertNotIn('app1', str(e.exception))
 
+    def test_buscar_repete_o_erro_10000_intermitente(self):
+        respostas = [{'errors': [{'message': 'error [10000]: System Error', 'extensions': {'code': 10000}}]}] * 2 + [{'data': {'productOfferV2': {'nodes': [self.NO]}}}]
+        esperas = []
+        post = lambda c, h: respostas.pop(0)
+        self.assertEqual(len(shopee_api.buscar('a', 's', 'x', post=post, esperar=esperas.append)), 1)
+        self.assertEqual(esperas, [2.0, 4.0])
+        persistente = lambda c, h: {'errors': [{'message': 'error [10000]: System Error', 'extensions': {'code': 10000}}]}
+        with self.assertRaises(shopee_api.ErroShopee): shopee_api.buscar('a', 's', 'x', post=persistente, esperar=lambda s: None)
+
     def test_rodar_grava_com_comissao_e_vendas_reais(self):
         api = Falsa()
         r = rodar_shopee_api(api, 'organizacao-casa', ['organizador'], lambda t, pg: shopee_api.buscar('a', 's', t, pg, post=lambda c, h: {'data': {'productOfferV2': {'nodes': [self.NO]}}}), paginas=1, dormir=lambda s: None)
