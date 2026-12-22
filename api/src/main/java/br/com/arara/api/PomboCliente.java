@@ -74,6 +74,24 @@ class PomboCliente {
         return UUID.fromString(mapper.readTree(r.body()).path("id").asText());
     }
 
+    /** Edita uma mensagem já enviada (janela de 15 min no Pombo). Devolve o status HTTP: 200 editou, 409 ainda na fila ou janela fechada, 404 sumiu. */
+    int editar(UUID mensagem, String texto) throws Exception {
+        var r = http.send(req("/api/v1/messages/" + mensagem, 10).header("Authorization", "Bearer " + token()).header("Content-Type", "application/json")
+            .method("PATCH", HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(Map.of("text", texto)))).build(), HttpResponse.BodyHandlers.ofString());
+        if (r.statusCode() == 401) esquecerToken();
+        lastEditCode = r.statusCode() == 409 ? erro(r.body()) : "";
+        return r.statusCode();
+    }
+    /** Motivo do último 409 do editar (not_sent_yet = ainda na fila; edit_window_closed = janela fechada). */
+    volatile String lastEditCode = "";
+
+    /** Apaga para todos uma mensagem enviada (até 48 h). Devolve o status HTTP. */
+    int apagar(UUID mensagem) throws Exception {
+        var r = http.send(req("/api/v1/messages/" + mensagem, 10).header("Authorization", "Bearer " + token()).DELETE().build(), HttpResponse.BodyHandlers.ofString());
+        if (r.statusCode() == 401) esquecerToken();
+        return r.statusCode();
+    }
+
     /**
      * Cadastra e libera o destinatário de uma notificação (escopo contacts:notify no Pombo). Idempotente: contato já conhecido
      * volta 200 e é liberado de novo sem efeito. Sem isso o Pombo recusa o envio a quem nunca falou com o número (contact_not_allowed).

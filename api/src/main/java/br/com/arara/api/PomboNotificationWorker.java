@@ -26,14 +26,15 @@ class PomboNotificationWorker {
     private final JdbcTemplate db; private final ObjectMapper mapper; private final String base,clientId,clientSecret,channel,phone;
     private final CloudflareAccess cloudflare;
     private final PomboCliente pombo;
+    private final PainelWhatsapp painel;
     private final HttpClient http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    PomboNotificationWorker(JdbcTemplate db,ObjectMapper mapper,PomboCliente pombo,
+    PomboNotificationWorker(JdbcTemplate db,ObjectMapper mapper,PomboCliente pombo,PainelWhatsapp painel,
         @Value("${POMBO_BASE_URL}") String base,@Value("${POMBO_CLIENT_ID}") String clientId,
         @Value("${POMBO_CLIENT_SECRET}") String clientSecret,@Value("${POMBO_CHANNEL_ID}") String channel,
         @Value("${POMBO_OPERATOR_PHONE}") String phone,
         @Value("${POMBO_CF_ACCESS_CLIENT_ID:}") String cfId,
         @Value("${POMBO_CF_ACCESS_CLIENT_SECRET:}") String cfSecret) {
-        this.db=db;this.mapper=mapper;this.pombo=pombo;this.base=base.replaceAll("/+$","");this.clientId=clientId;this.clientSecret=clientSecret;this.channel=channel;this.phone=phone;
+        this.db=db;this.mapper=mapper;this.pombo=pombo;this.painel=painel;this.base=base.replaceAll("/+$","");this.clientId=clientId;this.clientSecret=clientSecret;this.channel=channel;this.phone=phone;
         URI uri=URI.create(this.base);
         this.cloudflare=new CloudflareAccess(uri,cfId,cfSecret);
         if (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) throw new IllegalArgumentException("URL Pombo inválida");
@@ -148,7 +149,7 @@ class PomboNotificationWorker {
     }
     /** Envia ao WhatsApp do operador pelo Pombo; um anexo (a prévia mp4) vai como vídeo. Devolve o id da mensagem no Pombo. */
     private UUID send(String text,String idempotencyKey,Map<String,Object> attachment) throws Exception {
-        return pombo.enviar(channel,phone,text,null,idempotencyKey,attachment);
+        return painel.publicar(channel,phone,text,idempotencyKey,attachment);
     }
     // Persistir o identificador na mesma atualização que conclui o lease.
     // Repetir a chave idempotente recupera a mesma mensagem após uma falha.
