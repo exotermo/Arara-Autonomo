@@ -195,6 +195,14 @@ def corpo():
     assert http('/api/v1/public/pedidos', pedido, csrf=False)[0] == 403
     assert http('/api/v1/public/pedidos', {**pedido, 'plano': 'nao-existe'})[0] == 404
     assert http('/api/v1/public/pedidos', {**pedido, 'email': 'nao-eh-email'})[0] == 400
+    # extras do checkout: somados ao Pix, só os que existem, sem repetir
+    st, pl, _ = http('/api/v1/public/planos'); assert [e['code'] for e in pl['extras']] == ['roteiros-ab', 'miniaturas', 'legenda-idioma', 'versao-anuncio'], pl.get('extras')
+    assert http('/api/v1/public/pedidos', {**pedido, 'extras': ['nao-existe']})[0] == 400, 'extra desconhecido'
+    st, pe, _ = http('/api/v1/public/pedidos', {**pedido, 'email': 'extras@exemplo.com', 'extras': ['roteiros-ab', 'miniaturas', 'miniaturas']}); assert st == 201, (st, pe)
+    assert pe['valorCentavos'] == 7990 + 745 + 495, pe['valorCentavos']
+    assert estado['recebidos'][-1][1]['transaction_amount'] == 92.3, estado['recebidos'][-1][1]
+    assert sql("select array_to_string(extras,',') from purchase_order where codigo='%s'" % pe['codigo']) == 'roteiros-ab,miniaturas'
+    sql("update purchase_order set status='CANCELADO' where email='extras@exemplo.com'")
     # pedido: Pix criado com o valor, o e-mail e a referência certos
     st, ped, _ = http('/api/v1/public/pedidos', pedido); assert st == 201, (st, ped)
     assert re.fullmatch(r'ARA-[0-9A-Z]{4}-[0-9A-Z]{4}', ped['codigo']) and ped['telefoneMascarado'] == '(11) 9••••-5678' and ped['emailMascarado'] == 'cl•••@exemplo.com', ped

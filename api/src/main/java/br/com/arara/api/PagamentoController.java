@@ -63,6 +63,7 @@ class PagamentoController {
             it.put("inclui", inc == null || inc.isEmpty() ? java.util.List.of() : java.util.List.of(inc.split("\n")));
         }
         r.put("custoPresets", presets.custosDoSistema()); r.put("custoPresetPadrao", 1);
+        r.put("extras", db.queryForList("SELECT code,nome,descricao,preco_centavos AS \"precoCentavos\" FROM extra WHERE ativo ORDER BY ordem"));
         r.putAll(confianca());
         return r;
     }
@@ -95,7 +96,8 @@ class PagamentoController {
 
     record PedidoIn(@NotBlank @Email @Size(max = 200) String email, @NotBlank @Pattern(regexp = "[a-z0-9-]{2,40}") String plano,
                     @AssertTrue(message = "Aceite os termos para continuar") Boolean aceiteTermos,
-                    @NotBlank(message = "Informe o seu WhatsApp") @Size(max = 30) String telefone, Boolean aceiteWhatsapp) {}
+                    @NotBlank(message = "Informe o seu WhatsApp") @Size(max = 30) String telefone, Boolean aceiteWhatsapp,
+                    @Size(max = 8) java.util.List<@Pattern(regexp = "[a-z0-9-]{2,40}") String> extras) {}
 
     @PostMapping("/pedidos") @ResponseStatus(HttpStatus.CREATED)
     Map<String, Object> pedir(@Valid @RequestBody PedidoIn in, HttpServletRequest req) {
@@ -113,13 +115,21 @@ class PagamentoController {
         UUID id = UUID.randomUUID(), idem = UUID.randomUUID();
         String token = Sessoes.novoToken();
         long centavos = ((Number) plano.getFirst().get("preco_centavos")).longValue();
+        // Extras do checkout: cada código vale uma vez e precisa estar ativo; o total do Pix é plano + extras.
+        var extras = in.extras() == null ? java.util.List.<String>of() : in.extras().stream().distinct().toList();
+        var escolhidos = extras.isEmpty() ? java.util.List.<Map<String, Object>>of()
+            : db.queryForList("SELECT code,nome,preco_centavos FROM extra WHERE ativo AND code = ANY(string_to_array(?, ','))", String.join(",", extras));
+        if (escolhidos.size() != extras.size()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Um dos extras escolhidos não está mais disponível");
+        for (var e : escolhidos) centavos += ((Number) e.get("preco_centavos")).longValue();
+        String nomePix = (String) plano.getFirst().get("nome") + (escolhidos.isEmpty() ? "" : " + " + escolhidos.size() + (escolhidos.size() == 1 ? " extra" : " extras"));
         if (!pagamentos.reservar(id, Sessoes.sha256(token), in.plano(), email, telefone, !Boolean.FALSE.equals(in.aceiteWhatsapp()), centavos, idem, Autenticacao.ip(req))) {   // acabaram as vagas de hoje: fica na lista de espera
             var r = new LinkedHashMap<String, Object>(visao(id));
             r.put("token", token); r.put("vagasRestantes", 0);
             return r;
         }
+        if (!extras.isEmpty()) db.update("UPDATE purchase_order SET extras=string_to_array(?, ',') WHERE id=?", String.join(",", extras), id);
         JsonNode pg;
-        try { pg = mp.criarPix(id, idem, centavos, email, (String) plano.getFirst().get("nome"), 30); }
+        try { pg = mp.criarPix(id, idem, centavos, email, nomePix, 30); }
         catch (RuntimeException e) { db.update("UPDATE purchase_order SET status='CANCELADO' WHERE id=?", id); throw e; }
         JsonNode dados = pg.path("point_of_interaction").path("transaction_data");
         String mpId = pg.path("id").asText("");

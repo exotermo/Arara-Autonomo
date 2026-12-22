@@ -222,6 +222,7 @@ class Pagamentos {
         String valor = "R$ " + MercadoPago.reais(((Number) o.get("valor_centavos")).longValue()).replace('.', ',');
         return "Pagamento confirmado ✅"
             + "\nPlano: " + o.get("nome")
+            + extrasLinha(pedido)
             + "\nValor: " + valor
             + "\nData: " + o.get("quando")
             + "\nPedido: " + codigo
@@ -265,8 +266,27 @@ class Pagamentos {
         return link;
     }
 
+    /** "\nExtras: a, b" (com o valor de cada um) ou nada. */
+    private String extrasLinha(UUID pedido) {
+        var l = db.queryForList("SELECT e.nome FROM purchase_order o JOIN extra e ON e.code=ANY(o.extras) WHERE o.id=? ORDER BY e.ordem", String.class, pedido);
+        return l.isEmpty() ? "" : "\nExtras: " + String.join(", ", l);
+    }
+
+    @Value("${POMBO_OPERATOR_PHONE:}") private String telefoneOperador;
+
+    /** Pedido pago com extras: avisa o operador (WhatsApp) do que entregar e para quem. Uma vez por pedido. */
+    private void avisarOperadorDosExtras(UUID pedido) {
+        if (telefoneOperador == null || telefoneOperador.isBlank()) return;
+        var o = db.queryForList("SELECT codigo,email FROM purchase_order WHERE id=? AND cardinality(extras)>0", pedido);
+        if (o.isEmpty() || db.queryForObject("SELECT count(*) FROM email_outbox WHERE order_id=? AND assunto='Arara: extras para entregar'", Integer.class, pedido) > 0) return;
+        String nomes = String.join("\n- ", db.queryForList("SELECT e.nome FROM purchase_order o JOIN extra e ON e.code=ANY(o.extras) WHERE o.id=? ORDER BY e.ordem", String.class, pedido));
+        db.update("INSERT INTO email_outbox(canal,para,assunto,corpo,order_id) VALUES('WHATSAPP',?,?,?,?)", telefoneOperador.replaceAll("\\D", ""), "Arara: extras para entregar",
+            "*🎁 Extras para entregar*\n\nPedido " + o.getFirst().get("codigo") + " (" + o.getFirst().get("email") + ")\n- " + nomes + "\n\nEntregue junto com o vídeo.", pedido);
+    }
+
     /** Vai antes do link: agradecimento, comprovante, como pedir reembolso (a regra publicada em #/termos) e os contatos. */
     private void agradecer(UUID pedido) {
+        try { avisarOperadorDosExtras(pedido); } catch (RuntimeException e) { /* o aviso ao operador não pode impedir o convite do cliente */ }
         String recibo = comprovar(pedido);   // idempotente: o reenvio leva o mesmo comprovante
         avisarWhatsapp(pedido, "Obrigado pela sua compra! 💜",
             "Que bom ter você no Arara. Guarde esta mensagem.\n\n" + recibo

@@ -27,7 +27,7 @@ class PedidosAdminController {
         return Map.of("vagasDia", pagamentos.vagasDia(), "vagasOcupadas", pagamentos.vagasOcupadas(), "emailAtivo", email.ativo(), "previas", db.queryForList("""
             SELECT id,email,produto,status,project_id AS "projetoId",confirmado_em AS "confirmadoEm",created_at AS "criadoEm"
             FROM preview_request ORDER BY created_at DESC LIMIT 100"""), "items", db.queryForList("""
-            SELECT o.id,o.email,p.nome AS plano,o.status,o.valor_centavos AS "valorCentavos",o.created_at AS "criadoEm",o.pago_em AS "pagoEm",
+            SELECT o.id,o.email,p.nome AS plano,o.status,o.valor_centavos AS "valorCentavos",o.created_at AS "criadoEm",o.pago_em AS "pagoEm",array_to_string(o.extras,',') AS extras,
               (SELECT link FROM email_outbox b WHERE b.order_id=o.id AND b.status<>'ENVIADO' AND b.link IS NOT NULL ORDER BY b.id DESC LIMIT 1) AS "convitePendente",
               (SELECT status FROM email_outbox b WHERE b.order_id=o.id ORDER BY b.id DESC LIMIT 1) AS "email"
             FROM purchase_order o JOIN plan p ON p.code=o.plan_code ORDER BY o.created_at DESC LIMIT 200"""));
