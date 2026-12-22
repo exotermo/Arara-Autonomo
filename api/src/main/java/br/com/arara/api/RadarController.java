@@ -23,8 +23,9 @@ class RadarController {
     private final RadarLimpeza limpeza;
     private final Acesso acesso;
     private final Afiliados afiliados;
-    RadarController(JdbcTemplate db, ObjectMapper json, RadarLimpeza limpeza, Acesso acesso, Afiliados afiliados) {
-        this.db = db; this.json = json; this.limpeza = limpeza; this.acesso = acesso; this.afiliados = afiliados;
+    private final IdeiaSobDemanda sobDemanda;
+    RadarController(JdbcTemplate db, ObjectMapper json, RadarLimpeza limpeza, Acesso acesso, Afiliados afiliados, IdeiaSobDemanda sobDemanda) {
+        this.sobDemanda = sobDemanda; this.db = db; this.json = json; this.limpeza = limpeza; this.acesso = acesso; this.afiliados = afiliados;
     }
     private void radar(Principal p) { acesso.exigirFrente(p, "RADAR"); }
 
@@ -144,13 +145,18 @@ class RadarController {
 
     /** Produtos bons ainda sem ideia de vídeo (com foto), os de maior nota primeiro. O worker gera a ideia olhando a foto. */
     @GetMapping("/api/v1/radar/ideias/pendentes")
-    Map<String, Object> ideiasPendentes(@RequestParam(defaultValue = "8") int limite) {
+    Map<String, Object> ideiasPendentes(@RequestParam(defaultValue = "8") int limite, @RequestParam(defaultValue = "false") boolean urgentes) {
         int n = Math.max(1, Math.min(limite, 30));
+        // Primeiro quem alguém pediu (VIDEO n) e depois quem foi sugerido nas últimas 48 h; o resto, por pontuação.
+        // "urgentes" devolve só os dois primeiros grupos (fila rápida do worker).
         return Map.of("items", db.queryForList("""
             SELECT p.id,p.nome,p.marketplace,p.url,p.preco,p.imagem_url AS "imagemUrl",n.nome AS nicho
             FROM radar_product p LEFT JOIN radar_niche n ON n.id=p.nicho_id
-            WHERE p.ideia IS NULL AND p.imagem_url IS NOT NULL AND p.score>0 AND p.ultimo_visto>now()-interval '7 days'
-            ORDER BY p.score DESC,p.id LIMIT ?""", n));
+            WHERE p.ideia IS NULL AND p.imagem_url IS NOT NULL AND (p.ideia_pedida_em IS NOT NULL OR p.score>0 AND p.ultimo_visto>now()-interval '7 days')
+              AND (NOT ? OR p.ideia_pedida_em>now()-interval '10 minutes' OR EXISTS(SELECT 1 FROM whatsapp_sugestao s WHERE s.product_id=p.id AND s.criado_em>now()-interval '48 hours'))
+            ORDER BY (p.ideia_pedida_em>now()-interval '10 minutes') DESC NULLS LAST,
+                     EXISTS(SELECT 1 FROM whatsapp_sugestao s WHERE s.product_id=p.id AND s.criado_em>now()-interval '48 hours') DESC,
+                     p.score DESC,p.id LIMIT ?""", urgentes, n));
     }
 
     record IdeiaIn(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(min = 10, max = 400) String uso,
@@ -160,6 +166,7 @@ class RadarController {
     Map<String, Object> gravarIdeia(@PathVariable UUID id, @Valid @RequestBody IdeiaIn in) {
         int n = db.update("UPDATE radar_product SET uso=?,ideia=?,ideia_em=now() WHERE id=?", in.uso().strip(), in.ideia().strip(), id);
         if (n != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não existe");
+        sobDemanda.liberar(id, in.uso().strip(), in.ideia().strip());
         return Map.of("id", id);
     }
 

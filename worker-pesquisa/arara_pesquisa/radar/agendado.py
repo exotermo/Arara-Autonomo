@@ -17,6 +17,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -162,6 +163,20 @@ def rodada(api, python, dono, subir=subir_lumi, descer=descer_lumi, rodar=subpro
     return st
 
 
+def fila_urgente(cliente, parar, intervalo=20, rodar_ideias=None):
+    """Ideias pedidas na hora (VIDEO n sem ideia pronta) e dos produtos sugeridos nas últimas 48 h: roda em paralelo à
+    coleta, que pode durar horas. Falha nunca derruba o laço."""
+    if rodar_ideias is None:
+        from . import ideias
+        rodar_ideias = ideias.rodar
+    while not parar.is_set():
+        try:
+            rodar_ideias(cliente, limite=3, urgentes=True)
+        except Exception as e:
+            print('ideias urgentes:', type(e).__name__, flush=True)
+        parar.wait(intervalo)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--api', default=os.environ.get('ARARA_API_URL', 'http://127.0.0.1:8085'))
@@ -171,6 +186,12 @@ def main():
     a = ap.parse_args()
     api = Api(a.api, os.environ.get('ARARA_API_TOKEN', ''))
     dono = f'{socket.gethostname()}:{os.getpid()}'
+    if not a.uma_vez:
+        from .cliente import ApiRadar
+        try:
+            threading.Thread(target=fila_urgente, args=(ApiRadar(token=os.environ.get('ARARA_API_TOKEN', ''), base=a.api), threading.Event()), daemon=True).start()
+        except Exception as e:
+            print('ideias urgentes desligadas:', type(e).__name__, flush=True)
     while True:
         try:
             rodada(api, a.python, dono)

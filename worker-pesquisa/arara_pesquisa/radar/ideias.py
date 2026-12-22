@@ -106,12 +106,13 @@ def configuracao(api):
             'tom': c.get('tom'), 'orientacoes': c.get('orientacoes')}
 
 
-def rodar(api, limite=None, gerar_ideia=gerar, baixar=baixar_foto):
+def rodar(api, limite=None, gerar_ideia=gerar, baixar=baixar_foto, urgentes=False):
     """Gera a ideia dos produtos pendentes. Devolve (gravadas, tentadas)."""
     cfg = configuracao(api)
     if not cfg['ativo']:
-        print('ideias: desligado na plataforma'); return 0, 0
-    pendentes = api.ideias_pendentes(limite or cfg['max'])
+        if not urgentes: print('ideias: desligado na plataforma')
+        return 0, 0
+    pendentes = api.ideias_pendentes(limite or cfg['max'], urgentes=True) if urgentes else api.ideias_pendentes(limite or cfg['max'])
     ok = 0
     for p in pendentes:
         with tempfile.TemporaryDirectory(prefix='radar-ideia-') as pasta:
@@ -122,5 +123,5 @@ def rodar(api, limite=None, gerar_ideia=gerar, baixar=baixar_foto):
             if ideia is None:
                 print(f"ideias: sem ideia válida para {p['id']}"); continue
             api.gravar_ideia(p['id'], ideia['uso'], ideia['ideia']); ok += 1
-    print(f'ideias: {ok} de {len(pendentes)} gravadas')
+    if pendentes or not urgentes: print(f'ideias: {ok} de {len(pendentes)} gravadas')
     return ok, len(pendentes)

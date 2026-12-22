@@ -22,10 +22,12 @@ class PomboComandos {
     private final String horaResumo;
     private final ProductController produtos;
     private final RadarController radar;
+    private final IdeiaSobDemanda sobDemanda;
     private final org.springframework.transaction.support.TransactionTemplate savepoint;
 
     PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos, RadarController radar,
-                  org.springframework.transaction.PlatformTransactionManager tx) {
+                  org.springframework.transaction.PlatformTransactionManager tx, IdeiaSobDemanda sobDemanda) {
+        this.sobDemanda = sobDemanda;
         this.db = db; this.json = json; this.produtos = produtos; this.radar = radar; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
         // Comando recusado (link inválido, etapa errada) volta só até o savepoint: o webhook do Pombo segue e responde o motivo.
         this.savepoint = new org.springframework.transaction.support.TransactionTemplate(tx);
@@ -157,20 +159,28 @@ class PomboComandos {
         var ja = db.queryForList("SELECT projeto_id FROM radar_decision WHERE user_id=? AND product_id=? AND projeto_id IS NOT NULL", user, produto);
         if (!ja.isEmpty()) return "Esse produto já virou vídeo. Veja o andamento com STATUS.";
         String nome = ((String) item.get("nome")).strip();
-        if (criarVideo(user, produto, nome) == null) return "Não consegui criar o projeto agora. Tente de novo em instantes.";
-        return "Projeto criado: " + cortar(nome, 70) + "\nVocê vai receber o pedido de aprovação do tema logo em seguida.";
+        UUID projeto = criarVideo(user, produto, nome);
+        if (projeto == null) return "Não consegui criar o projeto agora. Tente de novo em instantes.";
+        boolean espera = !db.queryForList("SELECT 1 FROM content_project WHERE id=? AND status='DRAFT'", projeto).isEmpty();
+        return "Projeto criado: " + cortar(nome, 70) + (espera
+            ? "\nEstou criando a ideia do vídeo olhando a foto do produto. O pedido de aprovação do tema chega em até 4 minutos."
+            : "\nVocê vai receber o pedido de aprovação do tema logo em seguida.");
     }
 
-    /** Cria o projeto (rascunho) do produto e abre a aprovação do tema. Nada é gasto: o crédito só sai quando o preset é escolhido. Null se falhar. */
+    /** Cria o projeto (rascunho) do produto e abre a aprovação do tema. Nada é gasto: o crédito só sai quando o preset é escolhido.
+     *  Sem ideia gerada e com a geração ligada, o projeto espera a ideia (até IdeiaSobDemanda.PRAZO_S) antes de abrir a aprovação. Null se falhar. */
     UUID criarVideo(UUID user, UUID produto, String nome) {
         String produtoNome = cortar(nome, 120);
         var brief = json.createObjectNode();
         String uso = cortar("Mostrar o uso real de " + produtoNome + " no dia a dia, resolvendo o problema que ele resolve", 300);
-        String ideia = "O problema do dia a dia vai ficando caótico até o produto salvar a situação";   // só quando o Radar ainda não gerou a ideia deste produto
+        String ideia = IdeiaSobDemanda.IDEIA_PADRAO;
         var gerada = db.queryForList("SELECT uso,ideia FROM radar_product WHERE id=? AND ideia IS NOT NULL AND uso IS NOT NULL", produto);
+        boolean espera = false;
         if (!gerada.isEmpty()) { uso = cortar((String) gerada.getFirst().get("uso"), 300); ideia = cortar((String) gerada.getFirst().get("ideia"), 300); }
+        else espera = sobDemanda.vale(produto);
         brief.put("produto", produtoNome); brief.put("uso", uso); brief.put("ideia", ideia);
         brief.put("tom", "caotico"); brief.put("formato", "9:16"); brief.put("duracao", 30); brief.put("preset", "padrao");
+        if (espera) brief.put("aguardaIdeia", true);
         UUID id = UUID.randomUUID();
         try {
             String topic = cortar(produtoNome + " — " + ideia, 500);
@@ -181,10 +191,10 @@ class PomboComandos {
         db.update("""
             INSERT INTO radar_decision(user_id,product_id,status,projeto_id) VALUES(?,?,'VIROU_VIDEO',?)
             ON CONFLICT (user_id,product_id) DO UPDATE SET status='VIROU_VIDEO',projeto_id=EXCLUDED.projeto_id,decidido_em=now()""", user, produto, id);
-        ProjectController.abrirAprovacaoTema(db, id);
+        if (espera) db.update("UPDATE radar_product SET ideia_pedida_em=now() WHERE id=?", produto);
+        else ProjectController.abrirAprovacaoTema(db, id);
         return id;
     }
-
 
     String descartar(UUID user, String arg) {
         var item = doLote(user, arg);

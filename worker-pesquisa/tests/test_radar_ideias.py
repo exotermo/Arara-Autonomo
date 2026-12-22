@@ -11,7 +11,10 @@ from arara_pesquisa.radar import ideias
 
 class FakeApi:
     def __init__(self, itens): self.itens, self.gravadas = itens, []
-    def ideias_pendentes(self, limite): return self.itens[:limite]
+    urgentes = None
+    def ideias_pendentes(self, limite, urgentes=False):
+        self.urgentes = urgentes
+        return self.itens[:limite]
     def gravar_ideia(self, i, uso, ideia): self.gravadas.append((i, uso, ideia))
     cfg = None
     def ideias_config(self):
@@ -68,6 +71,22 @@ class Ideias(unittest.TestCase):
         with mock.patch.dict(os.environ, {'RADAR_IDEIAS_MAX': '3'}):
             self.assertEqual(ideias.rodar(api, gerar_ideia=gerar, baixar=baixar), (2, 3))
         self.assertEqual([g[0] for g in api.gravadas], ['p0', 'p2'])
+
+    def test_fila_urgente_pede_so_urgentes_e_nao_fala_quando_vazia(self):
+        api = FakeApi([])
+        self.assertEqual(ideias.rodar(api, limite=3, urgentes=True), (0, 0))
+        self.assertTrue(api.urgentes)
+
+    def test_fila_urgente_do_agendado_sobrevive_a_erro(self):
+        import threading
+        from arara_pesquisa.radar import agendado
+        parar, chamadas = threading.Event(), []
+        def ideias_falhando(api, limite=None, urgentes=False):
+            chamadas.append((limite, urgentes))
+            if len(chamadas) == 1: raise RuntimeError('fora')
+            parar.set()
+        agendado.fila_urgente(object(), parar, intervalo=0, rodar_ideias=ideias_falhando)
+        self.assertEqual(chamadas, [(3, True), (3, True)])
 
     def test_desligado_na_plataforma(self):
         api = FakeApi([{'id': 'p', 'nome': 'x', 'imagemUrl': 'https://x.test/i.jpg'}]); api.cfg = {'ativo': False}

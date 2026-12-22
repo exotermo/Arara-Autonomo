@@ -10,7 +10,7 @@ import radar_lifecycle as R
 A = R.A
 A.PORT = 18095
 A.BASE = f'http://127.0.0.1:{A.PORT}'
-A.EXTRA_ENV = {'ARARA_PILOTO_ATIVO': 'true', 'ARARA_PILOTO_HORA_MIN': '0', 'ARARA_PILOTO_ATRASO_MS': '1000', 'ARARA_PILOTO_POLL_MS': '1500'}
+A.EXTRA_ENV = {'ARARA_PILOTO_ATIVO': 'true', 'ARARA_PILOTO_HORA_MIN': '0', 'ARARA_PILOTO_ATRASO_MS': '1000', 'ARARA_PILOTO_POLL_MS': '1500', 'ARARA_IDEIA_PRAZO_POLL_MS': '1000', 'ARARA_IDEIA_PRAZO_ATRASO_MS': '1000'}
 http, sql = A.http, A.sql
 
 
@@ -68,6 +68,31 @@ def cenario():
     assert IDEIA in q("select p.topic from content_project p join app_user u on u.id=p.owner_id where u.email='cliente@exemplo.com' and p.topic like 'Produto bom%'"), 'usa a ideia gerada'
     assert 'caótico' in q("select p.topic from content_project p join app_user u on u.id=p.owner_id where u.email='cliente@exemplo.com' and p.topic like 'Produto médio%'"), 'sem ideia gerada, cai na genérica'
     assert q("select count(*) from content_project p join app_user u on u.id=p.owner_id where u.email='sem@exemplo.com'") == '0', 'quem não ligou não recebe'
+    # ideia sob demanda: o projeto espera a ideia e a aprovação do tema abre assim que ela chega (ou pelo prazo, com a frase padrão)
+    fraco = q("select id from radar_product where nome='Produto fraco'")
+    sql("update radar_product set imagem_url='https://x.test/f.jpg' where nome='Produto fraco'")
+    dono = q("select id from app_user where email='cliente@exemplo.com'")
+    def espera(criado):
+        pid = str(uuid.uuid4())
+        sql(f"insert into content_project(id,topic,status,script_briefing,brief,origin,owner_id,created_at) values('{pid}','Produto fraco — x','DRAFT','Uso real: uso padrão. Ideia: padrão.','{{\"produto\":\"Produto fraco\",\"uso\":\"uso padrão\",\"ideia\":\"padrão\",\"aguardaIdeia\":true}}','AFILIADO','{dono}',{criado})")
+        return pid
+    novo = espera('now()')
+    sql(f"insert into radar_decision(user_id,product_id,status,projeto_id) values('{dono}','{fraco}','VIROU_VIDEO','{novo}') on conflict (user_id,product_id) do update set projeto_id=excluded.projeto_id")
+    time.sleep(2)
+    assert q(f"select status from content_project where id='{novo}'") == 'DRAFT', 'espera a ideia'
+    urg = http('/api/v1/radar/ideias/pendentes?urgentes=true', bearer=True)[1]['items']
+    assert [i['nome'] for i in urg] == [], 'sem pedido registrado nem sugestão, a fila urgente está vazia'
+    sql(f"update radar_product set ideia_pedida_em=now() where id='{fraco}'")
+    assert [i['nome'] for i in http('/api/v1/radar/ideias/pendentes?urgentes=true', bearer=True)[1]['items']] == ['Produto fraco'], 'pedido entra na fila urgente'
+    assert http(f'/api/v1/radar/products/{fraco}/ideia', {'uso': 'Organiza a bancada da cozinha', 'ideia': 'Ideia nova só para este produto'}, bearer=True, method='PUT')[0] == 200
+    assert q(f"select status from content_project where id='{novo}'") == 'WAITING_TOPIC_APPROVAL', 'ideia chegou, tema abre'
+    assert 'Ideia nova só para este produto' in q(f"select topic from content_project where id='{novo}'") and q(f"select brief ? 'aguardaIdeia' from content_project where id='{novo}'") == 'f'
+    velho = espera("now() - interval '10 minutes'")
+    for _ in range(15):
+        if q(f"select status from content_project where id='{velho}'") != 'DRAFT': break
+        time.sleep(1)
+    assert q(f"select status from content_project where id='{velho}'") == 'WAITING_TOPIC_APPROVAL', 'prazo vencido abre com a frase padrão'
+    assert 'caótico' in q(f"select topic from content_project where id='{velho}'")
     print('piloto OK')
 
 

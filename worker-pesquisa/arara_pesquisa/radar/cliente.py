@@ -74,8 +74,9 @@ class ApiRadar:
             if len(r['items']) < 200: break
         return itens
 
-    def ideias_pendentes(self, limite=8):
-        return (self._chamar('GET', f'/api/v1/radar/ideias/pendentes?limite={int(limite)}') or {}).get('items', [])
+    def ideias_pendentes(self, limite=8, urgentes=False):
+        extra = '&urgentes=true' if urgentes else ''
+        return (self._chamar('GET', f'/api/v1/radar/ideias/pendentes?limite={int(limite)}{extra}') or {}).get('items', [])
 
     def gravar_ideia(self, produto_id, uso, ideia):
         return self._chamar('PUT', f'/api/v1/radar/products/{produto_id}/ideia', {'uso': uso, 'ideia': ideia})
