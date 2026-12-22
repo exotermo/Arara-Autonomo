@@ -25,7 +25,7 @@ class Agendado(unittest.TestCase):
         self.assertEqual(c['amazon_br'], ['rodar', '--fonte', 'amazon_br', '--profundo', '--lumi'])
         self.assertEqual(c['shopee_feed'][-1], '--lumi')
         self.assertIsNone(c['shopee_api']); self.assertIsNone(c['youtube'])
-        self.assertEqual([r for r, _ in agendado.comandos(['amazon_br'], {}, False)], ['semear', 'amazon_br', 'sugerir'])
+        self.assertEqual([r for r, _ in agendado.comandos(['amazon_br'], {}, False)], ['semear', 'amazon_br', 'ideias', 'sugerir'])
 
     def test_rodada_completa_com_falha_isolada(self):
         api = ApiFalsa({'rodar': True, 'fontes': ['amazon_br', 'google_trends', 'shopee_api'], 'lumi': True})
@@ -40,8 +40,8 @@ class Agendado(unittest.TestCase):
         self.assertEqual(fim[0], '/api/v1/radar/agenda/fim')
         r = fim[1]['resumo']
         prog = [c[1]['progresso'] for c in api.chamadas if c[0].endswith('/progresso')]
-        self.assertEqual([x['etapa'] for x in prog], ['semear', 'shopee_api', 'google_trends', 'amazon_br', 'sugerir', None])
-        self.assertEqual((prog[2]['indice'], prog[2]['total']), (3, 5)); self.assertEqual(prog[2]['passos']['shopee_api']['status'], 'PULADA')
+        self.assertEqual([x['etapa'] for x in prog], ['semear', 'shopee_api', 'google_trends', 'amazon_br', 'ideias', 'sugerir', None])
+        self.assertEqual((prog[2]['indice'], prog[2]['total']), (3, 6)); self.assertEqual(prog[2]['passos']['shopee_api']['status'], 'PULADA')
         self.assertEqual((r['amazon_br']['status'], r['google_trends']['status'], r['shopee_api']['status'], r['lumi']['status']), ('OK', 'ERRO', 'PULADA', 'OK'))
 
     def test_fora_da_vez_nao_roda(self):
@@ -120,7 +120,7 @@ class TempoDoLumi(unittest.TestCase):
 class TempoDaColeta(unittest.TestCase):
     def test_amazon_por_ultimo_e_sugerir_sempre_roda(self):
         ordem = agendado.comandos(['amazon_br', 'google_trends'], {}, False)
-        self.assertEqual([r for r, _ in ordem], ['semear', 'google_trends', 'amazon_br', 'sugerir'])
+        self.assertEqual([r for r, _ in ordem], ['semear', 'google_trends', 'amazon_br', 'ideias', 'sugerir'])
         vistos = {}
         def rodar(argv, timeout, env, **kw):
             vistos[argv[3]] = (argv, timeout, env)

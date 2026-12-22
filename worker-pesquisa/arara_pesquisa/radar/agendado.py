@@ -50,6 +50,7 @@ def comandos(fontes, amb, lumi):
     }
     saida = [('semear', ['semear'])]
     saida += [(f, mapa[f]) for f in ORDEM if f in fontes]
+    saida.append(('ideias', ['ideias']))
     saida.append(('sugerir', ['sugerir']))
     return saida
 
@@ -139,7 +140,7 @@ def executar(ordem, python, rodar=subprocess.run, limite_s=2 * 3600, extra=None,
 
 
 def status_geral(resumo):
-    fontes = {k: v for k, v in resumo.items() if k not in ('semear', 'sugerir', 'lumi') and v['status'] != 'PULADA'}
+    fontes = {k: v for k, v in resumo.items() if k not in ('semear', 'sugerir', 'lumi', 'ideias') and v['status'] != 'PULADA'}
     if not fontes: return 'FALHOU'
     ok = sum(v['status'] == 'OK' for v in fontes.values())
     return 'OK' if ok == len(fontes) else 'FALHOU' if ok == 0 else 'PARCIAL'

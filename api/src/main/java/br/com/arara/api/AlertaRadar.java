@@ -56,7 +56,7 @@ class AlertaRadar {
         int quantos = pref.isEmpty() ? 3 : pref.getFirst();
         if (quantos == 0) return false;
         var achados = db.queryForList("""
-            SELECT p.id,p.nome,p.marketplace,p.url,p.preco,p.avaliacao,p.comissao_pct,p.comissao_origem
+            SELECT p.id,p.nome,p.marketplace,p.url,p.preco,p.avaliacao,p.comissao_pct,p.comissao_origem,p.ideia
             FROM radar_product p LEFT JOIN radar_niche n ON n.id=p.nicho_id
             WHERE p.primeiro_visto>now()-interval '30 hours' AND p.score>0
               AND NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.user_id=? AND d.product_id=p.id)
@@ -83,6 +83,7 @@ class AlertaRadar {
             t.append(linha).append('\n');
             String c = PomboComandos.comissao(a);
             if (c != null) t.append(c).append('\n');
+            if (a.get("ideia") != null) t.append("💡 ").append(a.get("ideia")).append('\n');
             t.append(a.get("url")).append('\n');
         }
         t.append("\n🔗 Para gerar o seu link de afiliado, abra o Radar no painel");

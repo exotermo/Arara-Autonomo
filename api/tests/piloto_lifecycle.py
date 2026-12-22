@@ -2,7 +2,7 @@
 
 Na raiz do repositório: python3 api/tests/piloto_lifecycle.py   (Docker, Java 21 e porta 18095 livre)
 """
-import sys, time
+import sys, time, uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -20,6 +20,17 @@ def cenario():
         st, _, _ = http('/api/v1/radar/products', {'nicho': 'casa', 'nome': nome, 'marketplace': 'SHOPEE', 'url': f'https://shopee.com.br/p-{i}',
                                                    'preco': 30 + i, 'avaliacao': 4.5, 'vendas': 100, 'comissaoPct': 8, 'score': score}, bearer=True, method='PUT')
         assert st == 200
+    # ideia do produto (gerada no host olhando a foto): só o serviço lista e grava; o piloto usa a ideia do produto
+    assert http('/api/v1/radar/ideias/pendentes')[0] == 401
+    st, pend, _ = http('/api/v1/radar/ideias/pendentes?limite=5', bearer=True); assert st == 200 and pend['items'] == [], 'sem foto não entra na fila'
+    bom = sql("select id from radar_product where nome='Produto bom'").strip()
+    sql(f"update radar_product set imagem_url='https://exemplo.com/foto.jpg' where id='{bom}'")
+    st, pend, _ = http('/api/v1/radar/ideias/pendentes?limite=5', bearer=True); assert [i['nome'] for i in pend['items']] == ['Produto bom'], pend
+    assert http(f'/api/v1/radar/products/{bom}/ideia', {'uso': 'curto', 'ideia': 'curto'}, bearer=True, method='PUT')[0] == 400
+    assert http(f'/api/v1/radar/products/{uuid.uuid4()}/ideia', {'uso': 'Serve para organizar o dia a dia', 'ideia': 'Ideia específica qualquer'}, bearer=True, method='PUT')[0] == 404
+    IDEIA = 'A caneca esfria três vezes na reunião até a térmica salvar o café'
+    assert http(f'/api/v1/radar/products/{bom}/ideia', {'uso': 'Mantém a bebida quente por horas', 'ideia': IDEIA}, bearer=True, method='PUT')[0] == 200
+    assert http('/api/v1/radar/ideias/pendentes', bearer=True)[1]['items'] == [], 'com ideia sai da fila'
     cliente = R.sessao('cliente@exemplo.com', 'USER')
     sem = R.sessao('sem@exemplo.com', 'USER')
     sql("update app_user set frentes='{RADAR,VIDEO3D}' where email='cliente@exemplo.com'")
@@ -40,6 +51,8 @@ def cenario():
     assert q("select count(*) from content_project p join app_user u on u.id=p.owner_id where u.email='cliente@exemplo.com' and p.origin='AFILIADO'") == '2', 'dois vídeos por dia, uma vez só'
     assert q("select count(*) from content_project p join app_user u on u.id=p.owner_id where u.email='cliente@exemplo.com' and p.status='WAITING_TOPIC_APPROVAL'") == '2', 'tema espera aprovação'
     assert q("select string_agg(p.nome,',' order by p.score desc) from radar_decision d join radar_product p on p.id=d.product_id join app_user u on u.id=d.user_id where u.email='cliente@exemplo.com' and d.status='VIROU_VIDEO'") == 'Produto bom,Produto médio', 'pega os melhores'
+    assert IDEIA in q("select p.topic from content_project p join app_user u on u.id=p.owner_id where u.email='cliente@exemplo.com' and p.topic like 'Produto bom%'"), 'usa a ideia gerada'
+    assert 'caótico' in q("select p.topic from content_project p join app_user u on u.id=p.owner_id where u.email='cliente@exemplo.com' and p.topic like 'Produto médio%'"), 'sem ideia gerada, cai na genérica'
     assert q("select count(*) from content_project p join app_user u on u.id=p.owner_id where u.email='sem@exemplo.com'") == '0', 'quem não ligou não recebe'
     print('piloto OK')
 

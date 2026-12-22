@@ -256,6 +256,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog='arara_pesquisa.radar')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('semear', help='cria os nichos semente')
+    sub.add_parser('ideias', help='gera a ideia de vídeo dos melhores produtos olhando a foto (Claude)')
     sub.add_parser('sugerir', help='sugere nichos específicos a partir dos produtos coletados')
     r = sub.add_parser('rodar'); r.add_argument('--fonte', required=True, choices=[coletores.FONTE_TRENDS, coletores.FONTE_YOUTUBE, pipeline.FONTE_AMAZON, *SONDAS]); r.add_argument('--nicho', choices=sorted(NICHOS)); r.add_argument('--lumi', action='store_true', help='usa o Lumi local (LUMI_API_TOKEN) para nicho e nota de vídeo'); r.add_argument('--profundo', action='store_true', help='Amazon: todos os departamentos, 2 páginas, novidades, em alta e subcategorias'); r.add_argument('--departamento', choices=sorted(marketplaces.DEPARTAMENTOS)); r.add_argument('--feed', action='store_true', help='Shopee: importa o Feed de produto do portal de afiliados (SHOPEE_FEED_URLS no ambiente)'); r.add_argument('--api', action='store_true', help='Shopee: API oficial de afiliados (SHOPEE_APP_ID e SHOPEE_APP_SECRET no ambiente)'); r.add_argument('--assistido', action='store_true', help='Shopee/Mercado Livre: usa o perfil em que você já entrou (janela visível)')
     im = sub.add_parser('importar-ml', help='importa páginas salvas da Central de afiliados do Mercado Livre'); im.add_argument('arquivos', nargs='*'); im.add_argument('--pasta', help='importa os arara-ml-*.json novos desta pasta e marca como .importado'); im.add_argument('--observar', action='store_true', help='com --pasta: fica vigiando a pasta (Ctrl+C para parar)'); im.add_argument('--lumi', action='store_true')
@@ -282,6 +283,9 @@ def main(argv=None):
                 if not a.arquivos: p.error('informe arquivos ou --pasta')
                 textos = [Path(f).expanduser().read_text(encoding='utf-8', errors='replace') for f in a.arquivos]
                 print('mercado_livre_br', rodar_importar_ml(api, textos, classificar=lumi))
+        elif a.cmd == 'ideias':
+            from . import ideias
+            ideias.rodar(api)
         elif a.cmd == 'sugerir':
             lista = sugestao.sugerir(api.produtos())
             for n in lista: api.nicho(n['slug'], n['nome'], 'SUGERIDO', ativo=False, score=n['score'], motivos=n['motivos'], produtos_ids=n.get('ids'))

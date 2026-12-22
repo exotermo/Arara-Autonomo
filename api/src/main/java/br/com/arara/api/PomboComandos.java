@@ -166,7 +166,9 @@ class PomboComandos {
         String produtoNome = cortar(nome, 120);
         var brief = json.createObjectNode();
         String uso = cortar("Mostrar o uso real de " + produtoNome + " no dia a dia, resolvendo o problema que ele resolve", 300);
-        String ideia = "O problema do dia a dia vai ficando caótico até o produto salvar a situação";
+        String ideia = "O problema do dia a dia vai ficando caótico até o produto salvar a situação";   // só quando o Radar ainda não gerou a ideia deste produto
+        var gerada = db.queryForList("SELECT uso,ideia FROM radar_product WHERE id=? AND ideia IS NOT NULL AND uso IS NOT NULL", produto);
+        if (!gerada.isEmpty()) { uso = cortar((String) gerada.getFirst().get("uso"), 300); ideia = cortar((String) gerada.getFirst().get("ideia"), 300); }
         brief.put("produto", produtoNome); brief.put("uso", uso); brief.put("ideia", ideia);
         brief.put("tom", "caotico"); brief.put("formato", "9:16"); brief.put("duracao", 30); brief.put("preset", "padrao");
         UUID id = UUID.randomUUID();
