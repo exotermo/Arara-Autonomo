@@ -5,19 +5,32 @@ import { Esqueleto } from './Basicos'
 
 export function PilotoRadar({ frentes }: { frentes: Frente[] }) {
   return <section className="bloco piloto" aria-labelledby="titulo-piloto">
-    <div className="piloto-texto">
-      <h2 id="titulo-piloto">Piloto do Radar</h2>
-      <p>Todo dia eu preparo o vídeo dos melhores achados do Radar. Você aprova o tema e publica. Nada sai sem você.</p>
-    </div>
+    <h2 id="titulo-piloto">Piloto do Radar</h2>
     {podeUsarPiloto(frentes) ? <Controles /> : <Bloqueado />}
   </section>
 }
 
-function Bloqueado() {
-  return <div className="piloto-opcoes">
-    <p>Para ativar o piloto, você precisa de Radar e vídeo 3D.</p>
-    <a className="botao" href="#/comprar">Ver plano Criador</a>
+function Explicacao() {
+  return <div className="piloto-texto">
+    <p><strong>O que o piloto faz:</strong> todo dia, depois da busca do Radar, prepara o vídeo dos melhores achados e pede a aprovação do tema.</p>
+    <p><strong>O que o piloto não faz, sem exceção:</strong></p>
+    <ul>
+      <li><strong>Não gasta nenhum crédito.</strong> Os rascunhos não custam nada. O crédito só é descontado quando você aprova o tema e escolhe o estilo do vídeo, e só nesse momento começa a produção.</li>
+      <li><strong>Não publica nada em nenhuma rede.</strong> Nem TikTok, nem Instagram, nem YouTube. Só você decide se posta e quando.</li>
+      <li><strong>Não aprova nada por você.</strong> Todo vídeo preparado fica parado na aprovação do tema. Sem a sua aprovação, ele não vira vídeo, não gasta crédito e não vai a lugar nenhum.</li>
+      <li><strong>Não age sem você ligar.</strong> A chave começa desligada. Só roda depois que você a liga.</li>
+    </ul>
   </div>
+}
+
+function Bloqueado() {
+  return <>
+    <div className="piloto-opcoes">
+      <p>Para ativar o piloto, você precisa de Radar e vídeo 3D.</p>
+      <a className="botao" href="#/comprar">Ver plano Criador</a>
+    </div>
+    <Explicacao />
+  </>
 }
 
 function Controles() {
@@ -62,18 +75,17 @@ function Controles() {
   }
 
   return <>
-    <div className="piloto-opcoes">
-      <label className="agenda-chave">
-        <input type="checkbox" role="switch" aria-label="Piloto do Radar" checked={piloto.ativo}
-          disabled={salvando} onChange={e => salvar({ ativo: e.target.checked })} />
-        {piloto.ativo ? 'Ligado' : 'Desligado'}
-      </label>
-      <div className="piloto-limite" role="group" aria-label="Vídeos por dia">
-        <span>Vídeos por dia</span>
-        <div>
-          {([1, 2, 3] as const).map(n => <button key={n} disabled={salvando}
-            aria-pressed={piloto.videosPorDia === n} onClick={() => salvar({ videosPorDia: n })}>{n}</button>)}
-        </div>
+    <label className="agenda-chave">
+      <input type="checkbox" role="switch" aria-label="Piloto do Radar" checked={piloto.ativo}
+        disabled={salvando} onChange={e => salvar({ ativo: e.target.checked })} />
+      {piloto.ativo ? 'Ligado' : 'Desligado'}
+    </label>
+    <Explicacao />
+    <div className="piloto-limite" role="group" aria-label="Vídeos por dia">
+      <span>Vídeos por dia</span>
+      <div>
+        {([1, 2, 3] as const).map(n => <button key={n} disabled={salvando}
+          aria-pressed={piloto.videosPorDia === n} onClick={() => salvar({ videosPorDia: n })}>{n}</button>)}
       </div>
     </div>
     <div className="piloto-estado">
