@@ -157,6 +157,12 @@ class PomboComandos {
         var ja = db.queryForList("SELECT projeto_id FROM radar_decision WHERE user_id=? AND product_id=? AND projeto_id IS NOT NULL", user, produto);
         if (!ja.isEmpty()) return "Esse produto já virou vídeo. Veja o andamento com STATUS.";
         String nome = ((String) item.get("nome")).strip();
+        if (criarVideo(user, produto, nome) == null) return "Não consegui criar o projeto agora. Tente de novo em instantes.";
+        return "Projeto criado: " + cortar(nome, 70) + "\nVocê vai receber o pedido de aprovação do tema logo em seguida.";
+    }
+
+    /** Cria o projeto (rascunho) do produto e abre a aprovação do tema. Nada é gasto: o crédito só sai quando o preset é escolhido. Null se falhar. */
+    UUID criarVideo(UUID user, UUID produto, String nome) {
         String produtoNome = cortar(nome, 120);
         var brief = json.createObjectNode();
         String uso = cortar("Mostrar o uso real de " + produtoNome + " no dia a dia, resolvendo o problema que ele resolve", 300);
@@ -168,14 +174,15 @@ class PomboComandos {
             String topic = cortar(produtoNome + " — " + ideia, 500);
             String briefing = cortar("Uso real: " + uso + ". Ideia: " + ideia + ". Tom: caotico.", 600);
             db.update("INSERT INTO content_project(id,topic,status,script_briefing,brief,origin,owner_id) VALUES(?,?,'DRAFT',?,?::jsonb,'AFILIADO',?)", id, topic, briefing, json.writeValueAsString(brief), user);
-        } catch (Exception e) { return "Não consegui criar o projeto agora. Tente de novo em instantes."; }
+        } catch (Exception e) { return null; }
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PROJECT_CREATED')", id);
         db.update("""
             INSERT INTO radar_decision(user_id,product_id,status,projeto_id) VALUES(?,?,'VIROU_VIDEO',?)
             ON CONFLICT (user_id,product_id) DO UPDATE SET status='VIROU_VIDEO',projeto_id=EXCLUDED.projeto_id,decidido_em=now()""", user, produto, id);
         ProjectController.abrirAprovacaoTema(db, id);
-        return "Projeto criado: " + cortar(nome, 70) + "\nVocê vai receber o pedido de aprovação do tema logo em seguida.";
+        return id;
     }
+
 
     String descartar(UUID user, String arg) {
         var item = doLote(user, arg);
