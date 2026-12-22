@@ -90,7 +90,7 @@ class PomboNotificationWorker {
                     FROM edit_correcao c JOIN production_package k ON k.id=c.package_id WHERE c.approval_id=?::uuid""",approvalId));
                 case "PRODUCT" -> "Produto: "+item.get("name")+"\nPreço: "+item.get("price_text")+"\nDisponibilidade: "+item.get("availability_text")+"\nProduto: "+item.get("product_url")+"\nFonte: "+item.get("source_url");
                 case "LINK" -> "Link afiliado informado: "+item.get("affiliate_url")+"\nProduto: "+item.get("name")+"\nConfira o destino e a atribuição manualmente.";
-                default -> "Tema: "+item.get("topic");
+                default -> temaTexto((String)item.get("topic"));
             };
             if ("TOPIC".equals(item.get("kind"))) {
                 var evidences=db.queryForList("SELECT jsonb_array_length(evidence) AS n, evidence->0->>'url' AS url1, evidence->1->>'url' AS url2, analysis->>'decision' AS decision, analysis->>'justification' AS justification, analysis->>'cautions' AS cautions FROM research_submission WHERE project_id=(SELECT project_id FROM approval_request WHERE id=?::uuid)",approvalId);
@@ -112,7 +112,7 @@ class PomboNotificationWorker {
             if (detail.length()>limit) detail=detail.substring(0,limit)+"…";
             var expires=((java.sql.Timestamp)item.get("expires_at")).toInstant().atZone(java.time.ZoneId.of("America/Sao_Paulo"));
             String deadline=java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm z",java.util.Locale.forLanguageTag("pt-BR")).format(expires);
-            String text=detail+"\nResponda APROVAR "+approvalId+" ou REJEITAR "+approvalId+". Prazo: "+deadline+".";
+            String text=titulo((String)item.get("kind"))+"\n\n"+detail.strip()+"\n\n✅ Para aprovar, responda:\nAPROVAR "+approvalId+"\n\n❌ Para recusar, responda:\nREJEITAR "+approvalId+"\n\n⏰ Prazo: "+deadline;
             complete(id,attempt,send(text,"arara-approval-"+approvalId,attachment));
         } catch (Exception e) {
             // O motivo vai ao log (classe e mensagem, nunca o corpo da mensagem). Espera crescente (30 s, 2 min, 4,5 min, 8 min e
@@ -123,6 +123,28 @@ class PomboNotificationWorker {
             db.update("UPDATE job SET status=CASE WHEN attempts>=? THEN 'FAILED' ELSE 'READY' END,available_at=now()+?*interval '1 second',lease_until=NULL WHERE id=? AND status='LEASED' AND attempts=?",MAX_TENTATIVAS,esperaSegundos(attempt),id,attempt);
             if (attempt>=MAX_TENTATIVAS) log.error("Notificação Pombo desistiu após {} tentativas (job {}): o aviso não chegou ao WhatsApp",attempt,id);
         }
+    }
+    /** Cabeçalho do aviso no WhatsApp, para o operador saber de relance o que está aprovando. */
+    static String titulo(String kind) {
+        return "*"+switch(kind==null?"":kind) {
+            case "TOPIC" -> "📝 Aprovar tema";
+            case "PRODUCT" -> "🛒 Aprovar produto";
+            case "LINK" -> "🔗 Aprovar link de afiliado";
+            case "SCRIPT" -> "🎬 Aprovar roteiro";
+            case "VIDEO" -> "🎞️ Aprovar vídeo";
+            case "PUBLICATION" -> "📤 Aprovar publicação";
+            case "CORRECAO_3D" -> "🛠️ Aprovar correção";
+            default -> "Aprovação pendente";
+        }+"*";
+    }
+    /** "Produto — ideia" vira duas linhas rotuladas; sem o travessão, vai inteiro. */
+    static String temaTexto(String topic) {
+        if (topic==null) return "";
+        int i=topic.indexOf(" — ");
+        if (i<0) return "*Tema:* "+topic;
+        String prod=topic.substring(0,i).strip();
+        if (prod.length()>90) prod=prod.substring(0,89)+"…";
+        return "*Produto:* "+prod+"\n*Ideia:* "+topic.substring(i+3).strip();
     }
     /** Envia ao WhatsApp do operador pelo Pombo; um anexo (a prévia mp4) vai como vídeo. Devolve o id da mensagem no Pombo. */
     private UUID send(String text,String idempotencyKey,Map<String,Object> attachment) throws Exception {

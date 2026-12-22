@@ -88,15 +88,17 @@ class Piloto {
         var nomes = new java.util.ArrayList<String>();
         for (var i : itens) {
             String nome = ((String) i.get("nome")).strip();
-            if (comandos.criarVideo(user, (UUID) i.get("id"), nome) != null) nomes.add(nome.length() > 70 ? nome.substring(0, 69) + "…" : nome);
+            if (comandos.criarVideo(user, (UUID) i.get("id"), nome) != null) nomes.add(nome.length() > 60 ? nome.substring(0, 59) + "…" : nome);
         }
         if (nomes.isEmpty()) return 0;
         var tel = db.queryForList("""
             SELECT telefone FROM purchase_order WHERE lower(email)=lower(?) AND telefone IS NOT NULL AND aceite_whatsapp_em IS NOT NULL
             ORDER BY created_at DESC LIMIT 1""", String.class, email);
         if (!tel.isEmpty()) {
-            String t = "Arara: preparei " + nomes.size() + " vídeo(s) do Radar para hoje:\n- " + String.join("\n- ", nomes)
-                + "\n\nO tema de cada um espera a sua aprovação no painel. Nada é publicado sem você.";
+            var lista = new StringBuilder();
+            for (int k = 0; k < nomes.size(); k++) lista.append(k + 1).append(". ").append(nomes.get(k)).append('\n');
+            String t = "*🤖 Piloto do Radar*\n\nPreparei " + nomes.size() + (nomes.size() == 1 ? " vídeo" : " vídeos") + " para hoje:\n\n" + lista
+                + "\n✅ O tema de cada um espera a sua aprovação. Vou mandar uma mensagem por vídeo.\n🔒 Nada é publicado sem você e nenhum crédito foi gasto.";
             db.update("INSERT INTO email_outbox(canal,para,assunto,corpo) VALUES('WHATSAPP',?,?,?)", tel.getFirst(), "Arara: vídeos do Radar prontos para aprovar", t);
         }
         return nomes.size();
