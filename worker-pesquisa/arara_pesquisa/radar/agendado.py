@@ -38,13 +38,13 @@ AJUSTES = {
 }
 
 
-def comandos(fontes, amb, lumi):
+def comandos(fontes, amb, lumi, shopee_plataforma=False):
     """[(rotulo, argv)] na ordem da coleta; fontes sem credencial no ambiente viram ('rotulo', None) = pulada."""
     L = ['--lumi'] if lumi else []
     mapa = {
         'amazon_br': ['rodar', '--fonte', 'amazon_br', '--profundo', *L],
         'shopee_feed': ['rodar', '--fonte', 'shopee_br', '--feed', *L] if amb.get('SHOPEE_FEED_URLS') else None,
-        'shopee_api': ['rodar', '--fonte', 'shopee_br', '--api', *L] if amb.get('SHOPEE_APP_ID') and amb.get('SHOPEE_APP_SECRET') else None,
+        'shopee_api': ['rodar', '--fonte', 'shopee_br', '--api', *L] if (amb.get('SHOPEE_APP_ID') and amb.get('SHOPEE_APP_SECRET')) or shopee_plataforma else None,
         'mercado_livre_api': ['rodar', '--fonte', 'mercado_livre_br', '--api', *L] if amb.get('ML_CLIENT_ID') and amb.get('ML_CLIENT_SECRET') else None,
         'google_trends': ['rodar', '--fonte', 'google_trends'],
         'youtube': ['rodar', '--fonte', 'youtube'] if amb.get('YOUTUBE_API_KEY') else None,
@@ -60,6 +60,11 @@ class Api:
     def __init__(self, base, token):
         if len(token) < 32: raise SystemExit('ARARA_API_TOKEN ausente ou curto')
         self.base, self.token = base.rstrip('/'), token
+
+    def get(self, caminho):
+        req = urllib.request.Request(self.base + caminho, headers={'Authorization': 'Bearer ' + self.token})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read() or b'{}')
 
     def post(self, caminho, corpo):
         req = urllib.request.Request(self.base + caminho, data=json.dumps(corpo).encode(), method='POST',
@@ -147,13 +152,21 @@ def status_geral(resumo):
     return 'OK' if ok == len(fontes) else 'FALHOU' if ok == 0 else 'PARCIAL'
 
 
+def shopee_na_plataforma(api):
+    """A credencial da Shopee cadastrada em Integrações → Afiliados vale para a coleta (só a presença; o segredo fica na API)."""
+    try:
+        return bool(api.get('/api/v1/radar/credenciais/shopee?presenca=true').get('existe'))
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
 def rodada(api, python, dono, subir=subir_lumi, descer=descer_lumi, rodar=subprocess.run):
     v = api.post('/api/v1/radar/agenda/vez', {'dono': dono})
     if not v.get('rodar'): return None
     lumi = subir() if v.get('lumi') else None
     try:
         avisar = lambda pr: api.post('/api/v1/radar/agenda/progresso', {'dono': dono, 'progresso': {**pr, 'lumi': lumi is not None}})
-        resumo = executar(comandos(v.get('fontes', []), os.environ, lumi is not None), python, rodar=rodar, avisar=avisar)
+        resumo = executar(comandos(v.get('fontes', []), os.environ, lumi is not None, shopee_na_plataforma(api)), python, rodar=rodar, avisar=avisar)
     finally:
         descer(lumi)
     resumo['lumi'] = {'status': 'OK' if lumi is not None else ('DESLIGADO' if not v.get('lumi') else 'NAO_SUBIU')}

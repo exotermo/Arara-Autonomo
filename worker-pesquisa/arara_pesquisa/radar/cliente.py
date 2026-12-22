@@ -81,5 +81,13 @@ class ApiRadar:
     def gravar_ideia(self, produto_id, uso, ideia):
         return self._chamar('PUT', f'/api/v1/radar/products/{produto_id}/ideia', {'uso': uso, 'ideia': ideia})
 
+    def credencial_shopee(self, presenca=False):
+        """AppID e segredo da Shopee cadastrados na plataforma (Integrações → Afiliados); None se não houver. Nunca impresso."""
+        try:
+            return self._chamar('GET', '/api/v1/radar/credenciais/shopee' + ('?presenca=true' if presenca else ''))
+        except ErroApi as e:
+            if '404' in str(e): return None
+            raise
+
     def ideias_config(self):
         return self._chamar('GET', '/api/v1/radar/ideias/config')

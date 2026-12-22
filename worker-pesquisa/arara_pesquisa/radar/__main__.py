@@ -326,7 +326,10 @@ def main(argv=None):
         elif a.fonte == 'shopee_br' and a.api:
             app, segredo = os.environ.get('SHOPEE_APP_ID', ''), os.environ.get('SHOPEE_APP_SECRET', '')
             if not app or not segredo:
-                print('Faltam SHOPEE_APP_ID e SHOPEE_APP_SECRET no .env (portal de afiliados da Shopee, área de API).', file=sys.stderr); return 1
+                cred = api.credencial_shopee() or {}   # Integrações → Afiliados da plataforma
+                app, segredo = cred.get('appId', ''), cred.get('secret', '')
+            if not app or not segredo:
+                print('Falta a credencial da Shopee: cadastre em Integrações → Afiliados (ou SHOPEE_APP_ID e SHOPEE_APP_SECRET no .env).', file=sys.stderr); return 1
             for slug in ([a.nicho] if a.nicho else list(NICHOS)):
                 r = rodar_shopee_api(api, slug, NICHOS[slug][1][:3], lambda t, pg: shopee_api.buscar(app, segredo, t, pg), classificar=funil.classificar if a.lumi else None)
                 print(slug, r, flush=True)

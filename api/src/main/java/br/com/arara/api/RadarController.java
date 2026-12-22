@@ -144,6 +144,19 @@ class RadarController {
     }
 
     /** Produtos bons ainda sem ideia de vídeo (com foto), os de maior nota primeiro. O worker gera a ideia olhando a foto. */
+    /**
+     * A coleta pela API da Shopee (host) usa a credencial que o operador cadastrou em Integrações → Afiliados, em vez do .env.
+     * Só o serviço lê; `presenca=true` responde sem entregar o segredo. O valor nunca é registrado em log.
+     */
+    @GetMapping("/api/v1/radar/credenciais/shopee")
+    Map<String, Object> credencialShopee(@RequestAttribute(Principal.ATRIBUTO) Principal who, @RequestParam(defaultValue = "false") boolean presenca) {
+        if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        var op = db.queryForList("SELECT id FROM app_user WHERE role='ADMIN' AND disabled_at IS NULL ORDER BY created_at LIMIT 1", UUID.class);
+        var campos = op.isEmpty() ? null : afiliados.campos(op.getFirst(), "SHOPEE");
+        if (campos == null || campos.get("appId") == null || campos.get("secret") == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sem credencial da Shopee cadastrada");
+        return presenca ? Map.of("existe", true) : Map.of("appId", campos.get("appId"), "secret", campos.get("secret"));
+    }
+
     @GetMapping("/api/v1/radar/ideias/pendentes")
     Map<String, Object> ideiasPendentes(@RequestParam(defaultValue = "8") int limite, @RequestParam(defaultValue = "false") boolean urgentes) {
         int n = Math.max(1, Math.min(limite, 30));

@@ -14,6 +14,11 @@ class ApiFalsa:
     def __init__(self, vez):
         self.vez, self.chamadas = vez, []
 
+    shopee = False
+
+    def get(self, caminho):
+        return {'existe': True} if self.shopee and 'credenciais/shopee' in caminho else {}
+
     def post(self, caminho, corpo):
         self.chamadas.append((caminho, corpo))
         return self.vez if caminho.endswith('/vez') else {'ok': True}
@@ -25,6 +30,12 @@ class Agendado(unittest.TestCase):
         self.assertEqual(c['amazon_br'], ['rodar', '--fonte', 'amazon_br', '--profundo', '--lumi'])
         self.assertEqual(c['shopee_feed'][-1], '--lumi')
         self.assertIsNone(c['shopee_api']); self.assertIsNone(c['youtube'])
+
+    def test_shopee_api_liga_com_a_credencial_da_plataforma(self):
+        c = dict(agendado.comandos(['shopee_api'], {}, lumi=False, shopee_plataforma=True))
+        self.assertEqual(c['shopee_api'], ['rodar', '--fonte', 'shopee_br', '--api'])
+        api = ApiFalsa({}); self.assertFalse(agendado.shopee_na_plataforma(api))
+        api.shopee = True; self.assertTrue(agendado.shopee_na_plataforma(api))
         self.assertEqual([r for r, _ in agendado.comandos(['amazon_br'], {}, False)], ['semear', 'amazon_br', 'ideias', 'sugerir'])
 
     def test_rodada_completa_com_falha_isolada(self):

@@ -41,6 +41,8 @@ def cenario():
     assert http(URL, novo, cookie=admin, method='PUT')[1]['modelo'] == 'haiku'
     assert http('/api/v1/radar/ideias/config', bearer=True)[1] == {'ativo': True, 'maxPorRodada': 5, 'modelo': 'haiku', 'tom': 'sério e direto', 'orientacoes': 'Evite humor com crianças'}
     assert http('/api/v1/radar/ideias/config', cookie=admin)[0] == 403, 'a leitura do worker é só do serviço'
+    assert http('/api/v1/radar/credenciais/shopee')[0] == 401 and http('/api/v1/radar/credenciais/shopee', cookie=admin)[0] == 403, 'só o serviço lê a credencial da Shopee'
+    assert http('/api/v1/radar/credenciais/shopee?presenca=true', bearer=True)[0] == 404, 'sem credencial cadastrada'
     comum = R.sessao('comum@exemplo.com', 'USER')
     assert http(URL, cookie=comum)[0] == 403 and http(URL, novo, cookie=comum, method='PUT')[0] == 403
     st, r, _ = http(URL + '/refazer', {}, cookie=admin); assert st == 200 and r['apagadas'] == 1 and r['semIdeia'] == 1, r
