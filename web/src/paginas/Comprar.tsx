@@ -1,6 +1,7 @@
 import { Esqueleto } from '../componentes/Basicos'
 import { useEffect, useState } from 'react'
-import { api, type Confianca, type PedidoPublico, type PlanoPublico } from '../api'
+import { api, type Confianca, type ExtraPublico, type PedidoPublico, type PlanoPublico } from '../api'
+import { extrasDoPlano, limiteExtras, totalPedido } from '../comprar'
 import './comprar.css'
 
 export const BRL = (centavos: number) => (centavos / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -104,6 +105,8 @@ const restanteZerou = (p: PedidoPublico | null) => !!p?.expiraEm && new Date(p.e
 /** Compra pública: escolhe o plano, paga o Pix e acompanha a confirmação. Não exige conta; o convite vem depois do pagamento. */
 export function Comprar() {
   const [planos, setPlanos] = useState<PlanoPublico[] | null>(null)
+  const [extras, setExtras] = useState<ExtraPublico[]>([])
+  const [codigos, selecionar] = useState<string[]>([])
   const [confianca, setConfianca] = useState<Confianca | null>(null)
   const [disponivel, setDisponivel] = useState(true)
   const [vagas, setVagas] = useState<{ restantes: number; dia: number } | null>(null)
@@ -119,6 +122,7 @@ export function Comprar() {
 
   useEffect(() => {
     api.planosPublicos().then((r) => {
+      setExtras(r.extras ?? [])
       setPlanos(r.items); setDisponivel(r.pagamentoDisponivel); setVagas({ restantes: r.vagasRestantes, dia: r.vagasDia }); setPlano((p) => p || (r.items.find((x) => x.destaque) ?? r.items[0])?.code || '')
       setConfianca({ vendedor: r.vendedor, suporteEmail: r.suporteEmail, suporteWhatsapp: r.suporteWhatsapp, processador: r.processador, emailAtivo: r.emailAtivo, whatsappAtivo: r.whatsappAtivo })
     }).catch((e: Error) => setErro(e.message))
@@ -136,19 +140,22 @@ export function Comprar() {
 
   const restante = useContagem(pedido?.status === 'PENDENTE' ? pedido.expiraEm : null)
   const escolhido = planos?.find((p) => p.code === plano)
+  const opcoes = extrasDoPlano(plano, extras)
+  const selecionados = opcoes.filter(extra => codigos.includes(extra.code))
+  const total = totalPedido(escolhido?.precoCentavos ?? 0, selecionados)
   const telOk = celularValido(telefone)
 
   const gerar = (e: React.FormEvent) => {
     e.preventDefault()
     if (!telOk) { setErro('Informe o seu WhatsApp com DDD, por exemplo (11) 91234-5678.'); return }
     setOcupado(true); setErro(null)
-    api.criarPedido(email.trim(), plano, aceite, telefone, querZap)
+    api.criarPedido(email.trim(), plano, aceite, telefone, querZap, selecionados.map(extra => extra.code))
       .then((r) => { if (r.token) sessionStorage.setItem(CHAVE, r.token); setPedido(r) })
       .catch((x: Error & { status?: number }) => setErro(x.status === 429 ? 'Muitos pedidos seguidos. Espere alguns minutos e tente de novo.' : x.message))
       .finally(() => setOcupado(false))
   }
   const copiar = () => pedido?.copiaECola && navigator.clipboard.writeText(pedido.copiaECola).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2500) })
-  const novo = () => { sessionStorage.removeItem(CHAVE); setPedido(null); setAceite(false) }
+  const novo = () => { sessionStorage.removeItem(CHAVE); setPedido(null); setAceite(false); selecionar([]) }
   const c = pedido ?? confianca
 
   return (
@@ -166,7 +173,8 @@ export function Comprar() {
               const unidade = unidadePlano(p)
               return (
                 <label key={p.code} className={`ck-plano ${plano === p.code ? 'ativo' : ''} ${p.destaque ? 'destaque' : ''}`}>
-                  <input type="radio" name="plano" value={p.code} checked={plano === p.code} onChange={() => setPlano(p.code)} />
+                  <input type="radio" name="plano" value={p.code} checked={plano === p.code} disabled={ocupado}
+                    onChange={() => { setPlano(p.code); if (!extrasDoPlano(p.code, extras).length) selecionar([]) }} />
                   {p.destaque && <span className="ck-plano-selo">Mais escolhido</span>}
                   <strong className="ck-plano-nome">{p.nome}</strong>
                   <span className="ck-plano-preco">{BRL(p.precoCentavos)}<small>{p.unidade === 'MES' ? '/mês' : (p.creditos ?? 0) > 0 ? ' por vídeo' : ''}</small></span>
@@ -179,6 +187,22 @@ export function Comprar() {
             })}
           </div>
           <p className="ck-regras">{(escolhido?.creditos ?? 0) > 0 && <>Cada vídeo gasta <strong>1 crédito</strong>. A <strong>cena sob medida</strong> (o Claude cria do zero) gasta <strong>2</strong>. A <strong>1ª correção</strong> de cada vídeo é grátis. As seguintes gastam 1 crédito. Créditos não usados não passam para o mês seguinte. </>}O pagamento é feito por Pix avulso. Não há renovação nem cobrança automática.</p>
+          {opcoes.length > 0 && <section className="ck-extras" aria-labelledby="titulo-extras">
+            <h2 id="titulo-extras">Turbine o seu vídeo (opcional)</h2>
+            <p className="nota">Entregamos os extras junto com o seu vídeo. Reembolso em até 7 dias vale para tudo.</p>
+            <div className="ck-opcoes">
+              {opcoes.map(extra => {
+                const marcado = codigos.includes(extra.code)
+                return <label className="ck-extra" key={extra.code}>
+                  <input type="checkbox" checked={marcado} disabled={ocupado || (!marcado && codigos.length >= limiteExtras)}
+                    onChange={() => selecionar(marcado ? codigos.filter(c => c !== extra.code) : [...codigos, extra.code])} />
+                  <span><strong>{extra.nome}</strong><small>{extra.descricao}</small></span>
+                  <b>{BRL(extra.precoCentavos)}</b>
+                </label>
+              })}
+            </div>
+            {opcoes.length > limiteExtras && <p className="nota">Escolha até {limiteExtras} extras.</p>}
+          </section>}
           <div className="ck-campos">
             <label>Seu e-mail<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} autoComplete="email" placeholder="voce@email.com" /></label>
             <label>Seu WhatsApp<input type="tel" required inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascararCelular(e.target.value))} autoComplete="tel-national" placeholder="(11) 91234-5678" aria-invalid={telefone.length > 0 && !telOk} /></label>
@@ -188,9 +212,16 @@ export function Comprar() {
           <label className="aceite"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /><span>Li e aceito os <a href="#/termos" target="_blank" rel="noopener">termos, a política de privacidade e a política de reembolso</a>.</span></label>
           {!disponivel && <p className="erro" role="alert">O pagamento ainda não está disponível. Volte em breve.</p>}
           {erro && <p className="erro" role="alert">{erro}</p>}
-          <button className="botao primario ck-pagar" type="submit" disabled={ocupado || !disponivel || !aceite || !plano}>
-            <Cadeado /> {ocupado ? 'Gerando o Pix…' : vagas?.restantes === 0 ? 'Entrar na lista de espera' : escolhido ? `Gerar Pix de ${BRL(escolhido.precoCentavos)}` : 'Gerar Pix'}
-          </button>
+          {escolhido && <section className="ck-pedido" aria-label="Resumo do pedido">
+            <ul>
+              <li><span>Plano {escolhido.nome}</span><span>{BRL(escolhido.precoCentavos)}</span></li>
+              {selecionados.map(extra => <li key={extra.code}><span>+ {extra.nome}</span><span>{BRL(extra.precoCentavos)}</span></li>)}
+            </ul>
+            <strong aria-live="polite">Total {BRL(total)}</strong>
+            <button className="botao primario ck-pagar" type="submit" disabled={ocupado || !disponivel || !aceite}>
+              <Cadeado /> {ocupado ? 'Gerando o Pix…' : vagas?.restantes === 0 ? 'Entrar na lista de espera' : `Pagar ${BRL(total)} no Pix`}
+            </button>
+          </section>}
           <Vendedor c={c} />
           <Avisos />
         </form>
@@ -243,7 +274,7 @@ export function Comprar() {
           <div className="ck-ok"><span aria-hidden="true">✓</span><h1>Pagamento confirmado</h1></div>
           <dl className="ck-dados">
             <dt>Plano</dt><dd>{pedido.plano}</dd>
-            <dt>Valor</dt><dd>{BRL(pedido.valorCentavos)}</dd>
+            <dt>Total</dt><dd>{BRL(pedido.valorCentavos)}</dd>
             <dt>Data</dt><dd>{dataHora(pedido.pagoEm)}</dd>
             <dt>Pedido</dt><dd className="mono">{pedido.codigo}</dd>
             <dt>Operação no Mercado Pago</dt><dd className="mono">{pedido.operacaoMercadoPago}</dd>

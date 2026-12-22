@@ -13,7 +13,7 @@ const descricoes: Record<string, string> = {
   META: 'Use uma Página do Facebook e a conta profissional do Instagram ligada a ela.',
 }
 
-export function Integracoes() {
+export function Integracoes({ radar }: { radar: boolean }) {
   const [dados, definir] = useState<IntegracoesConta>()
   const [erro, falhar] = useState('')
   const [rodada, repetir] = useState(0)
@@ -73,7 +73,7 @@ export function Integracoes() {
         </div>
         {conversores.length > 0 && <Conversor key={JSON.stringify(conversores.map(i => [i.slug, i.conta]))} />}
         <h2>Avisos</h2>
-        <Preferencias inicial={dados.avisos} drive={permiteDrive(dados.items)} />
+        <Preferencias radar={radar} inicial={dados.avisos} drive={permiteDrive(dados.items)} />
       </>}
       <Automacao />
       <article className="cartao api-presets">
@@ -259,7 +259,7 @@ function Conversor() {
   </form>
 }
 
-function Preferencias({ inicial, drive }: { inicial: Avisos; drive: boolean }) {
+function Preferencias({ inicial, drive, radar }: { inicial: Avisos; drive: boolean; radar: boolean }) {
   const [avisos, definir] = useState(inicial)
   const [ocupado, ocupar] = useState(false)
   const [erro, falhar] = useState('')
@@ -300,6 +300,11 @@ function Preferencias({ inicial, drive }: { inicial: Avisos; drive: boolean }) {
         {interruptor('driveEntrega', 'Entregar o vídeo aprovado na pasta Arara do Google Drive')}
         {!drive && <p className="nota">Conecte o Google com a permissão do Drive</p>}
       </article>
+      {radar && <article className="cartao canal">
+        <h3>Radar</h3>
+        {interruptor('alertaRadar', 'Alerta diário do Radar (WhatsApp)')}
+        <p className="nota">Todo dia de manhã, os melhores achados novos com comissão e link.</p>
+      </article>}
     </div>
     {erro && <p className="erro" role="alert">{erro}</p>}
   </>

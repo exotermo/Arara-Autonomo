@@ -31,7 +31,7 @@ export function Recibo({ codigo }: { codigo: string }) {
           <dl className="ck-dados">
             <dt>Pedido</dt><dd className="mono">{r.codigo}</dd>
             <dt>Plano</dt><dd>{r.plano}</dd>
-            <dt>Valor</dt><dd>{BRL(r.valorCentavos)}</dd>
+            <dt>Total</dt><dd>{BRL(r.valorCentavos)}</dd>
             <dt>Pago em</dt><dd>{dataHora(r.pagoEm)}</dd>
             {r.reembolsadoEm && <><dt>Reembolsado em</dt><dd>{dataHora(r.reembolsadoEm)}</dd></>}
             {r.operacaoFinal && <><dt>Operação no Mercado Pago</dt><dd className="mono">final {r.operacaoFinal}</dd></>}

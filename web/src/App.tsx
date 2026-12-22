@@ -122,7 +122,7 @@ export function App() {
         {rota.pagina === 'preset' && <EditorPreset key={rota.id} id={rota.id} />}
         {rota.pagina === 'arquivos' && <Arquivos />}
         {rota.pagina === 'tiktok' && <VideosTikTok />}
-        {rota.pagina === 'integracoes' && <Integracoes />}
+        {rota.pagina === 'integracoes' && <Integracoes radar={sessao.usuario.frentes.includes('RADAR')} />}
         {rota.pagina === 'configuracoes' && <Configuracoes />}
         {(rota.pagina === 'conta' || rota.pagina === 'entrar') && <Conta usuario={sessao.usuario} aoSair={sair} />}
       </main>

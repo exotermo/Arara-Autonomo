@@ -43,6 +43,7 @@ it('usa a sessão e envia apenas os campos solicitados em cada operação', asyn
   await api.integracaoPaginaMeta('pg2')
   await api.afiliadoConverter('https://example.org')
   await api.salvarAvisos({ hora: 23 })
+  await api.salvarAvisos({ alertaRadar: false })
   const base = '/api/v1/me/integracoes'
   expect(fetch.mock.calls.map(([url, init]) => {
     expect(init.credentials).toBe('same-origin')
@@ -57,5 +58,6 @@ it('usa a sessão e envia apenas os campos solicitados em cada operação', asyn
     ['/meta/pagina', 'PUT', { paginaId: 'pg2' }],
     ['/afiliados/converter', 'POST', { url: 'https://example.org' }],
     ['/avisos', 'PUT', { hora: 23 }],
+    ['/avisos', 'PUT', { alertaRadar: false }],
   ])
 })
