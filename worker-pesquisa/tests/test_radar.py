@@ -254,6 +254,14 @@ class ShopeeApi(unittest.TestCase):
         def quebra(t, pg): raise shopee_api.ErroShopee('HTTP 401')
         rodar_shopee_api(api, 'cozinha', ['panela'], quebra, dormir=lambda s: None); self.assertEqual(api.fim[0], 'ERRO')
 
+    def test_pagina_que_falha_nao_derruba_o_nicho(self):
+        api = Falsa()
+        def buscar(t, pg):
+            if pg == 1: raise shopee_api.ErroShopee('error [10000]')
+            return [shopee_api.normalizar(self.NO, 1)]
+        r = rodar_shopee_api(api, 'cozinha', ['panela'], buscar, paginas=2, dormir=lambda s: None)
+        self.assertEqual(r['gravados'], 1); self.assertEqual(api.fim[0], 'OK')
+
 
 class MercadoLivreApi(unittest.TestCase):
     def cliente(self):

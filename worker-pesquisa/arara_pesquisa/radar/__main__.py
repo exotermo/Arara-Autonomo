@@ -145,15 +145,17 @@ def rodar_assistido(api, fonte, nicho_padrao, urls, obter, limite=60, classifica
 def rodar_shopee_api(api, nicho, termos, buscar, classificar=None, paginas=2, pausa=2, dormir=time.sleep):
     """Shopee pela API oficial de afiliados: mais vendidos por termo do nicho, com vendas e comissão reais no score."""
     run = api.abrir_run('shopee_br', nicho)
-    achados = {}
-    try:
-        for termo in termos:
-            for pg in range(1, paginas + 1):
+    achados, falhas, ultimo = {}, 0, None
+    for termo in termos:
+        for pg in range(1, paginas + 1):
+            try:
                 for p in buscar(termo, pg):
                     achados.setdefault(p['url'], p)
-                dormir(pausa)
-    except shopee_api.ErroShopee as e:
-        api.fechar_run(run, 'ERRO', 0, str(e)); return {'run': run, 'erro': str(e)}
+            except shopee_api.ErroShopee as e:   # uma página que falhou não derruba o nicho: segue com o que veio
+                falhas += 1; ultimo = str(e)
+            dormir(pausa)
+    if not achados and falhas:
+        api.fechar_run(run, 'ERRO', 0, ultimo); return {'run': run, 'erro': ultimo}
     brutos = funil.sem_duplicados(list(achados.values()))
     lumi = classificar([b['nome'] for b in brutos]) if classificar else [None] * len(brutos)
     pares = [pipeline.montar_produto(b, nicho, marketplace='SHOPEE', fonte='shopee_br', lumi=l) for b, l in zip(brutos, lumi)]
@@ -330,10 +332,12 @@ def main(argv=None):
                 app, segredo = cred.get('appId', ''), cred.get('secret', '')
             if not app or not segredo:
                 print('Falta a credencial da Shopee: cadastre em Integrações → Afiliados (ou SHOPEE_APP_ID e SHOPEE_APP_SECRET no .env).', file=sys.stderr); return 1
+            seguidas = 0
             for slug in ([a.nicho] if a.nicho else list(NICHOS)):
                 r = rodar_shopee_api(api, slug, NICHOS[slug][1][:3], lambda t, pg: shopee_api.buscar(app, segredo, t, pg), classificar=funil.classificar if a.lumi else None)
                 print(slug, r, flush=True)
-                if 'erro' in r: break
+                seguidas = seguidas + 1 if 'erro' in r else 0
+                if seguidas >= 3: break   # três nichos seguidos sem nada: a API está fora, não insiste
         elif a.fonte in SONDAS and a.assistido:
             obter, fechar = marketplaces.abrir_navegador(perfil=a.fonte, js_cards=marketplaces.JS_ANCHORS)
             try:
