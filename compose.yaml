@@ -41,6 +41,7 @@ services:
       ARARA_META_APP_SECRET: ${ARARA_META_APP_SECRET:-}
       ARARA_META_REVISADO: ${ARARA_META_REVISADO:-false}
       ARARA_RESUMO_ATIVO: ${ARARA_RESUMO_ATIVO:-false}
+      ARARA_PILOTO_ATIVO: ${ARARA_PILOTO_ATIVO:-false}
       ARARA_MP_ACCESS_TOKEN: ${ARARA_MP_ACCESS_TOKEN:-}
       ARARA_MP_WEBHOOK_SECRET: ${ARARA_MP_WEBHOOK_SECRET:-}
       # Checkout: quem vende e o suporte aparecem na página do Pix e no recibo; o e-mail ao cliente pode sair pelo canal EMAIL do Pombo.
