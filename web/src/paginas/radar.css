@@ -91,3 +91,24 @@
 .coleta-contadores span { white-space: nowrap; }
 .coleta-contadores b { color: var(--verde); }
 .coleta-conclusao { font-weight: 700; }
+
+.piloto { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem 2rem; overflow-wrap: anywhere; }
+.piloto h2 { font-size: 1.2rem; letter-spacing: -.01em; text-transform: none; color: var(--tinta); margin: 0 0 .4rem; }
+.piloto > .grade { grid-template-columns: minmax(0, 1fr); width: 18rem; max-width: 100%; }
+.piloto-texto { max-width: 56ch; }
+.piloto-opcoes { display: grid; gap: .35rem; justify-items: start; max-width: 21rem; }
+.piloto .agenda-chave, .piloto-limite { display: flex; align-items: center; gap: .6rem; font-weight: 700; }
+.piloto .agenda-chave { min-height: 44px; cursor: pointer; }
+.piloto .botao { min-height: 44px; }
+.piloto-limite { flex-wrap: wrap; font-size: .9rem; }
+.piloto-limite > div { display: flex; border: 1px solid var(--linha-forte); border-radius: var(--raio-p); }
+.piloto-limite button { min-width: 44px; min-height: 44px; font: inherit; border: none; background: transparent; color: var(--tinta); cursor: pointer; border-radius: var(--raio-p); }
+.piloto-limite button[aria-pressed=true] { background: var(--f); color: white; }
+.piloto-limite button:disabled { cursor: wait; }
+.piloto-estado { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem 1rem; color: var(--suave); font-size: .9rem; }
+.piloto-estado [role=status] { color: var(--verde); font-weight: 700; }
+.piloto-estado p { width: 100%; background: var(--amarelo-claro); color: var(--amarelo); padding: .6rem .8rem; border-radius: var(--raio-p); }
+@media (max-width: 900px) {
+  .piloto { grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+  .piloto-opcoes { max-width: none; }
+}

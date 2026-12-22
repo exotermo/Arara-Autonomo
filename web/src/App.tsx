@@ -116,7 +116,7 @@ export function App() {
         {rota.pagina === 'novo' && <Contratada u={sessao.usuario} f="VIDEO3D"><NovoVideo key={location.hash} aoCriar={recarregar} /></Contratada>}
         {rota.pagina === 'projeto' && <Projeto id={rota.id} anterior={ultimo?.id === rota.id ? ultimo : undefined} lembrar={lembrar} />}
         {rota.pagina === 'link' && <Contratada u={sessao.usuario} f="LINK"><Link usuario={sessao.usuario.id} /></Contratada>}
-        {rota.pagina === 'radar' && <Contratada u={sessao.usuario} f="RADAR"><Suspense fallback={<Esqueleto />}><Radar usuario={sessao.usuario} /></Suspense></Contratada>}
+        {rota.pagina === 'radar' && <Suspense fallback={<Esqueleto />}><Radar usuario={sessao.usuario} /></Suspense>}
         {rota.pagina === 'acervo' && <Acervo />}
         {rota.pagina === 'presets' && <Presets />}
         {rota.pagina === 'preset' && <EditorPreset key={rota.id} id={rota.id} />}

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, ErroApi, type PreferenciasRadar, type Usuario, type RadarColeta, type RadarProduto } from '../api'
 import { comissaoRadar, dicaAmazon, fontesRadar, lojasRadar, resumoPreferencias, temFiltroAtivo } from '../radar'
+import { PilotoRadar } from '../componentes/PilotoRadar'
 import { quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
 import './radar.css'
@@ -13,6 +14,11 @@ const FONTE: Record<string, string> = { ...fontesRadar, amazon_br: 'Amazon · li
 const PARTES: [string, string, number][] = [['demanda', 'Demanda', 30], ['prova_social', 'Prova social', 25], ['preco', 'Preço', 15], ['comissao', 'Comissão', 10], ['video', 'Cabe em vídeo 3D', 20]]
 
 export default function Radar({ usuario }: { usuario: Usuario }) {
+  if (!usuario.frentes.includes('RADAR')) return <section><h1>Radar de produtos</h1><PilotoRadar frentes={usuario.frentes} /></section>
+  return <RadarContratado usuario={usuario} />
+}
+
+function RadarContratado({ usuario }: { usuario: Usuario }) {
   const [preferencias, setPreferencias] = useState<PreferenciasRadar | null>(null)
   const [aberto, abrir] = useState(false)
   const [todas, setTodas] = useState(false)
@@ -125,6 +131,7 @@ export default function Radar({ usuario }: { usuario: Usuario }) {
             : <p role="status">Carregando preferências…</p>)}
       </div>
 
+      <PilotoRadar frentes={usuario.frentes} />
       <div className="radar-coletas" aria-label="Última coleta por fonte">
         {(coletas ?? []).map((c) => <Coleta key={c.fonte} c={c} />)}
         {coletas && coletas.length === 0 && <p className="nota">Nenhuma busca concluída ainda.</p>}

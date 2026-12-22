@@ -137,6 +137,8 @@ export interface VideoTikTok {
 
 export interface Arquivos { items: Arquivo[]; usadosBytes: number; cotaBytes: number | null }
 
+export interface ConfigPiloto { ativo: boolean; videosPorDia: 1 | 2 | 3 }
+export interface Piloto extends ConfigPiloto { ultimoDia?: string | null; disponivel: boolean }
 export interface RadarNicho { id: string; slug: string; nome: string; origem: 'SEED' | 'MANUAL' | 'SUGERIDO'; ativo: boolean; score: number | null; motivos: string[]; produtos?: number; seguindo?: boolean }
 export interface RadarProduto {
   id: string; nome: string; marketplace: string; url: string; preco: number | null; avaliacao: number | null; vendas: number | null
@@ -356,6 +358,8 @@ export const api = {
   excluirArquivo: (id: string) => pedir<{ id: string; bytesLiberados: number }>(`/api/v1/dashboard/files/${id}?confirmar=true`, undefined, 'DELETE'),
   linkRadar: (id: string) => pedir<{ url: string; conversor: string; original: string }>(
     `/api/v1/dashboard/radar/products/${encodeURIComponent(id)}/link`, {}),
+  piloto: () => pedir<Piloto | null>('/api/v1/dashboard/piloto'),
+  salvarPiloto: (config: ConfigPiloto) => pedir<void>('/api/v1/dashboard/piloto', config, 'PUT'),
   agendaRadar: () => pedir<RadarAgenda>('/api/v1/dashboard/admin/radar/agenda'),
   salvarAgendaRadar: (config: ConfigAgendaRadar) => pedir<RadarAgenda>('/api/v1/dashboard/admin/radar/agenda', config, 'PUT'),
   rodarRadarAgora: () => pedir<RadarAgenda>('/api/v1/dashboard/admin/radar/rodar-agora', {}),
