@@ -260,8 +260,8 @@ def outros(ana, bia, uid):
     assert not {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=bia)[1]['items']}['SHOPEE']['conectado']
     assert http('/api/v1/me/integracoes/shopee', cookie=ana, method='DELETE')[1] == {'desconectado': True}
     # --- avisos
-    l = http('/api/v1/me/integracoes', cookie=bia)[1]; assert l['avisos'] == {'resumoWhatsapp': True, 'resumoEmail': True, 'hora': 20, 'driveEntrega': False}, l['avisos']
-    st, a, _ = http('/api/v1/me/integracoes/avisos', {'resumoEmail': False, 'hora': 21}, cookie=bia, method='PUT'); assert a == {'resumoWhatsapp': True, 'resumoEmail': False, 'hora': 21, 'driveEntrega': False}, a
+    l = http('/api/v1/me/integracoes', cookie=bia)[1]; assert l['avisos'] == {'resumoWhatsapp': True, 'resumoEmail': True, 'hora': 20, 'driveEntrega': False, 'alertaRadar': True}, l['avisos']
+    st, a, _ = http('/api/v1/me/integracoes/avisos', {'resumoEmail': False, 'hora': 21}, cookie=bia, method='PUT'); assert a == {'resumoWhatsapp': True, 'resumoEmail': False, 'hora': 21, 'driveEntrega': False, 'alertaRadar': True}, a
     assert http('/api/v1/me/integracoes/avisos', {'hora': 3}, cookie=bia, method='PUT')[0] == 400
     print('OK: TikTok, Meta, afiliados e avisos')
     tarefas(ana, bia, uid)

@@ -122,8 +122,9 @@ class ResumoDiarioWorker {
         List<Map<String, Object>> achados = !temRadar || quantos == 0 ? List.of() : db.queryForList("""
             SELECT p.nome,p.marketplace,p.url,p.preco,p.comissao_pct,p.comissao_origem FROM radar_product p LEFT JOIN radar_niche n ON n.id=p.nicho_id
             WHERE p.primeiro_visto>now()-interval '2 days' AND p.score>0
-              AND NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.user_id=? AND d.product_id=p.id)""" + RadarPreferenciaController.FILTRO + """
-            ORDER BY p.score DESC,p.id LIMIT ?""", u, u, quantos);
+              AND NOT EXISTS (SELECT 1 FROM radar_decision d WHERE d.user_id=? AND d.product_id=p.id)
+              AND NOT EXISTS (SELECT 1 FROM alerta_radar_produto al WHERE al.user_id=? AND al.product_id=p.id)""" + RadarPreferenciaController.FILTRO + """
+            ORDER BY p.score DESC,p.id LIMIT ?""", u, u, u, quantos);
         d.put("achadosRadar", achados);
         boolean novidade = !achados.isEmpty() || !prontos.isEmpty() || (int) d.get("aprovacoesPendentes") > 0 || !((List<?>) d.get("publicados")).isEmpty()
             || (int) d.get("esperandoVoce") > 0 || (int) d.get("falhas") > 0 || (int) d.get("vendasHoje") > 0;

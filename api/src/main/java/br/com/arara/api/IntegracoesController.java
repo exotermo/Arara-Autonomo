@@ -38,7 +38,7 @@ import java.util.UUID;
 @RestController
 class IntegracoesController {
     record Credenciais(@NotNull @Size(max = 6) Map<@Size(max = 40) String, @Size(max = 500) String> campos) {}
-    record Avisos(Boolean resumoWhatsapp, Boolean resumoEmail, @Min(6) @Max(23) Integer hora, Boolean driveEntrega) {}
+    record Avisos(Boolean resumoWhatsapp, Boolean resumoEmail, @Min(6) @Max(23) Integer hora, Boolean driveEntrega, Boolean alertaRadar) {}
     record EscolhaPagina(@NotNull @Size(min = 1, max = 40) String paginaId) {}
 
     private static final SecureRandom RNG = new SecureRandom();
@@ -289,11 +289,11 @@ class IntegracoesController {
     // ================================================================== avisos
 
     private Map<String, Object> avisos(UUID usuario) {
-        var rows = db.queryForList("SELECT resumo_whatsapp,resumo_email,hora,drive_entrega FROM preferencia_aviso WHERE user_id=?", usuario);
+        var rows = db.queryForList("SELECT resumo_whatsapp,resumo_email,hora,drive_entrega,alerta_radar FROM preferencia_aviso WHERE user_id=?", usuario);
         var r = new LinkedHashMap<String, Object>();
         var a = rows.isEmpty() ? Map.<String, Object>of() : rows.getFirst();
         r.put("resumoWhatsapp", a.getOrDefault("resumo_whatsapp", true)); r.put("resumoEmail", a.getOrDefault("resumo_email", true));
-        r.put("hora", a.getOrDefault("hora", 20)); r.put("driveEntrega", a.getOrDefault("drive_entrega", false));
+        r.put("hora", a.getOrDefault("hora", 20)); r.put("driveEntrega", a.getOrDefault("drive_entrega", false)); r.put("alertaRadar", a.getOrDefault("alerta_radar", true));
         return r;
     }
 
@@ -303,8 +303,8 @@ class IntegracoesController {
         db.update("INSERT INTO preferencia_aviso(user_id) VALUES(?) ON CONFLICT DO NOTHING", usuario);
         db.update("""
             UPDATE preferencia_aviso SET resumo_whatsapp=coalesce(?,resumo_whatsapp),resumo_email=coalesce(?,resumo_email),hora=coalesce(?,hora),
-              drive_entrega=coalesce(?,drive_entrega),updated_at=now() WHERE user_id=?""",
-            a.resumoWhatsapp(), a.resumoEmail(), a.hora() == null ? null : a.hora().shortValue(), a.driveEntrega(), usuario);
+              drive_entrega=coalesce(?,drive_entrega),alerta_radar=coalesce(?,alerta_radar),updated_at=now() WHERE user_id=?""",
+            a.resumoWhatsapp(), a.resumoEmail(), a.hora() == null ? null : a.hora().shortValue(), a.driveEntrega(), a.alertaRadar(), usuario);
         return avisos(usuario);
     }
 
