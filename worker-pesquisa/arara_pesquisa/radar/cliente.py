@@ -79,3 +79,6 @@ class ApiRadar:
 
     def gravar_ideia(self, produto_id, uso, ideia):
         return self._chamar('PUT', f'/api/v1/radar/products/{produto_id}/ideia', {'uso': uso, 'ideia': ideia})
+
+    def ideias_config(self):
+        return self._chamar('GET', '/api/v1/radar/ideias/config')

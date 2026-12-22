@@ -2,7 +2,7 @@
 
 Roda no fim da coleta: pede à API os melhores produtos ainda sem ideia, baixa a foto, pede ao Claude (CLI, com a ferramenta de leitura
 só para a pasta temporária da foto) um "uso" e uma "ideia" específicos do produto e grava de volta. Falha em um produto não para os outros.
-O piloto e o comando VIDEO usam essa ideia no lugar da frase genérica. RADAR_IDEIAS=false desliga; RADAR_IDEIAS_MAX limita por rodada.
+O piloto e o comando VIDEO usam essa ideia no lugar da frase genérica. A configuração (liga/desliga, quantidade, modelo, tom e orientações) vem da plataforma; RADAR_IDEIAS e RADAR_IDEIAS_MAX só valem se a API não responder.
 """
 import ipaddress
 import json
@@ -22,6 +22,7 @@ PROIBIDO = re.compile(r'(?iu)r\$|\breais\b|\bcura\b|\bcurar\b|\bgarant|\b100\s*%
 
 PROMPT = """Você cria ideias de vídeo curto vertical (30 segundos, tom leve e bem-humorado) para vender produtos de afiliado.
 Olhe a foto do produto em {foto} e leia o nome: "{nome}".
+Tom do vídeo: {tom}.{orientacoes}
 
 Responda SOMENTE com um JSON, sem texto antes ou depois:
 {{"uso": "...", "ideia": "..."}}
@@ -75,11 +76,12 @@ def ler_resposta(texto):
     return {'uso': uso, 'ideia': ideia}
 
 
-def gerar(produto, foto, executar=subprocess.run, cmd=None, modelo=None, tempo=240):
+def gerar(produto, foto, executar=subprocess.run, cmd=None, modelo=None, tempo=240, tom=None, orientacoes=None):
     """Pede ao Claude CLI a ideia olhando a foto. None se falhar ou vier fora das regras."""
     cmd = list(cmd or shlex.split(os.environ.get('ARARA_CLAUDE_CMD', 'claude')))
     nome = ' '.join(str(produto['nome']).split())[:150].replace('"', "'")
-    cmd += ['-p', PROMPT.format(foto=foto, nome=nome), '--output-format', 'json', '--max-turns', '4', '--no-session-persistence',
+    cmd += ['-p', PROMPT.format(foto=foto, nome=nome, tom=' '.join((tom or 'leve e bem-humorado').split())[:200],
+                                  orientacoes=('\nOrientações do dono da plataforma (valem sobre o resto, exceto as proibições): ' + ' '.join(orientacoes.split())[:1000]) if orientacoes and orientacoes.strip() else ''), '--output-format', 'json', '--max-turns', '4', '--no-session-persistence',
             '--strict-mcp-config', '--permission-mode', 'dontAsk', '--allowedTools', 'Read', '--add-dir', str(Path(foto).parent)]
     modelo = modelo or os.environ.get('RADAR_IDEIAS_MODELO', 'sonnet')
     if modelo: cmd += ['--model', modelo]
@@ -92,19 +94,31 @@ def gerar(produto, foto, executar=subprocess.run, cmd=None, modelo=None, tempo=2
         return None
 
 
+def configuracao(api):
+    """Configuração da plataforma (ativo, máximo, modelo, tom, orientações); sem resposta da API, usa o ambiente."""
+    try:
+        c = api.ideias_config() or {}
+    except Exception:
+        c = {}
+    return {'ativo': c.get('ativo', os.environ.get('RADAR_IDEIAS', 'true').lower() != 'false'),
+            'max': c.get('maxPorRodada') or int(os.environ.get('RADAR_IDEIAS_MAX', '8')),
+            'modelo': c.get('modelo') or os.environ.get('RADAR_IDEIAS_MODELO', 'sonnet'),
+            'tom': c.get('tom'), 'orientacoes': c.get('orientacoes')}
+
+
 def rodar(api, limite=None, gerar_ideia=gerar, baixar=baixar_foto):
     """Gera a ideia dos produtos pendentes. Devolve (gravadas, tentadas)."""
-    if os.environ.get('RADAR_IDEIAS', 'true').lower() == 'false':
-        print('ideias: desligado (RADAR_IDEIAS=false)'); return 0, 0
-    limite = limite or int(os.environ.get('RADAR_IDEIAS_MAX', '8'))
-    pendentes = api.ideias_pendentes(limite)
+    cfg = configuracao(api)
+    if not cfg['ativo']:
+        print('ideias: desligado na plataforma'); return 0, 0
+    pendentes = api.ideias_pendentes(limite or cfg['max'])
     ok = 0
     for p in pendentes:
         with tempfile.TemporaryDirectory(prefix='radar-ideia-') as pasta:
             foto = baixar(p['imagemUrl'], pasta)
             if foto is None:
                 print(f"ideias: sem foto utilizável para {p['id']}"); continue
-            ideia = gerar_ideia(p, foto)
+            ideia = gerar_ideia(p, foto, modelo=cfg['modelo'], tom=cfg['tom'], orientacoes=cfg['orientacoes'])
             if ideia is None:
                 print(f"ideias: sem ideia válida para {p['id']}"); continue
             api.gravar_ideia(p['id'], ideia['uso'], ideia['ideia']); ok += 1

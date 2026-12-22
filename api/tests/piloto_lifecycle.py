@@ -31,6 +31,20 @@ def cenario():
     IDEIA = 'A caneca esfria três vezes na reunião até a térmica salvar o café'
     assert http(f'/api/v1/radar/products/{bom}/ideia', {'uso': 'Mantém a bebida quente por horas', 'ideia': IDEIA}, bearer=True, method='PUT')[0] == 200
     assert http('/api/v1/radar/ideias/pendentes', bearer=True)[1]['items'] == [], 'com ideia sai da fila'
+    # configuração da geração de ideias pela plataforma: só administrador mexe, o worker (serviço) lê
+    admin = R.sessao('admin@exemplo.com', 'ADMIN')
+    URL = '/api/v1/dashboard/admin/radar/ideias'
+    st, cfg, _ = http(URL, cookie=admin); assert st == 200 and cfg['ativo'] is True and cfg['maxPorRodada'] == 8 and cfg['modelo'] == 'sonnet' and cfg['comIdeia'] == 1, (st, cfg)
+    novo = {'ativo': True, 'maxPorRodada': 5, 'modelo': 'haiku', 'tom': 'sério e direto', 'orientacoes': 'Evite humor com crianças'}
+    for ruim in ({**novo, 'modelo': 'gpt'}, {**novo, 'maxPorRodada': 99}, {**novo, 'tom': ''}, {**novo, 'orientacoes': 'x' * 1001}):
+        assert http(URL, ruim, cookie=admin, method='PUT')[0] == 400, ruim
+    assert http(URL, novo, cookie=admin, method='PUT')[1]['modelo'] == 'haiku'
+    assert http('/api/v1/radar/ideias/config', bearer=True)[1] == {'ativo': True, 'maxPorRodada': 5, 'modelo': 'haiku', 'tom': 'sério e direto', 'orientacoes': 'Evite humor com crianças'}
+    assert http('/api/v1/radar/ideias/config', cookie=admin)[0] == 403, 'a leitura do worker é só do serviço'
+    comum = R.sessao('comum@exemplo.com', 'USER')
+    assert http(URL, cookie=comum)[0] == 403 and http(URL, novo, cookie=comum, method='PUT')[0] == 403
+    st, r, _ = http(URL + '/refazer', {}, cookie=admin); assert st == 200 and r['apagadas'] == 1 and r['semIdeia'] == 1, r
+    assert http(f'/api/v1/radar/products/{bom}/ideia', {'uso': 'Mantém a bebida quente por horas', 'ideia': IDEIA}, bearer=True, method='PUT')[0] == 200   # volta a ter ideia para o piloto abaixo
     cliente = R.sessao('cliente@exemplo.com', 'USER')
     sem = R.sessao('sem@exemplo.com', 'USER')
     sql("update app_user set frentes='{RADAR,VIDEO3D}' where email='cliente@exemplo.com'")

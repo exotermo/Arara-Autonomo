@@ -13,6 +13,10 @@ class FakeApi:
     def __init__(self, itens): self.itens, self.gravadas = itens, []
     def ideias_pendentes(self, limite): return self.itens[:limite]
     def gravar_ideia(self, i, uso, ideia): self.gravadas.append((i, uso, ideia))
+    cfg = None
+    def ideias_config(self):
+        if self.cfg == 'erro': raise RuntimeError('fora')
+        return self.cfg
 
 
 class Ideias(unittest.TestCase):
@@ -59,16 +63,36 @@ class Ideias(unittest.TestCase):
 
     def test_rodar_isola_falhas_e_respeita_limite(self):
         api = FakeApi([{'id': f'p{i}', 'nome': f'Produto {i}', 'imagemUrl': 'https://x.test/i.jpg'} for i in range(5)])
-        def gerar(p, foto): return None if p['id'] == 'p1' else {'uso': 'Serve para algo útil no dia a dia', 'ideia': f"Ideia específica do {p['nome']} no dia a dia"}
+        def gerar(p, foto, **k): return None if p['id'] == 'p1' else {'uso': 'Serve para algo útil no dia a dia', 'ideia': f"Ideia específica do {p['nome']} no dia a dia"}
         baixar = lambda url, pasta: Path(pasta) / 'f.jpg' if url else None
         with mock.patch.dict(os.environ, {'RADAR_IDEIAS_MAX': '3'}):
             self.assertEqual(ideias.rodar(api, gerar_ideia=gerar, baixar=baixar), (2, 3))
         self.assertEqual([g[0] for g in api.gravadas], ['p0', 'p2'])
 
-    def test_desligado(self):
-        api = FakeApi([{'id': 'p', 'nome': 'x', 'imagemUrl': 'https://x.test/i.jpg'}])
+    def test_desligado_na_plataforma(self):
+        api = FakeApi([{'id': 'p', 'nome': 'x', 'imagemUrl': 'https://x.test/i.jpg'}]); api.cfg = {'ativo': False}
+        self.assertEqual(ideias.rodar(api), (0, 0))
+
+    def test_configuracao_da_plataforma_vai_para_o_modelo(self):
+        api = FakeApi([{'id': 'p0', 'nome': 'x', 'imagemUrl': 'https://x.test/i.jpg'}] * 5)
+        api.cfg = {'ativo': True, 'maxPorRodada': 2, 'modelo': 'opus', 'tom': 'sério e direto', 'orientacoes': 'Evite humor com crianças'}
+        vistos = []
+        def gerar(p, foto, **k): vistos.append(k); return {'uso': 'Serve para algo útil no dia a dia', 'ideia': 'Ideia específica do produto no dia a dia'}
+        self.assertEqual(ideias.rodar(api, gerar_ideia=gerar, baixar=lambda u, d: Path(d) / 'f.jpg'), (2, 2))
+        self.assertEqual(vistos[0], {'modelo': 'opus', 'tom': 'sério e direto', 'orientacoes': 'Evite humor com crianças'})
+
+    def test_sem_api_usa_ambiente(self):
+        api = FakeApi([]); api.cfg = 'erro'
         with mock.patch.dict(os.environ, {'RADAR_IDEIAS': 'false'}):
-            self.assertEqual(ideias.rodar(api), (0, 0))
+            self.assertFalse(ideias.configuracao(api)['ativo'])
+
+    def test_prompt_leva_tom_e_orientacoes(self):
+        chamadas = []
+        def exe(cmd, **k): chamadas.append(cmd); return subprocess.CompletedProcess(cmd, 1, '{}', '')
+        ideias.gerar({'nome': 'x'}, Path('/tmp/a.jpg'), executar=exe, cmd=['claude'], modelo='haiku', tom='sério', orientacoes='Evite humor com crianças')
+        pedido = chamadas[0][chamadas[0].index('-p') + 1]
+        self.assertIn('Tom do vídeo: sério.', pedido); self.assertIn('Evite humor com crianças', pedido)
+        self.assertEqual(chamadas[0][chamadas[0].index('--model') + 1], 'haiku')
 
 
 if __name__ == '__main__':
