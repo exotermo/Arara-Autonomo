@@ -29,7 +29,9 @@ class PublicationController {
     static final int MAX_THUMB_BYTES=2_000_000;
     private final JdbcTemplate db;
     private final ObjectMapper json;
-    PublicationController(JdbcTemplate db,ObjectMapper json) { this.db=db; this.json=json; }
+    private final boolean automatica;
+    /** ARARA_PUBLICACAO_AUTOMATICA=false: o kit pronto não abre pedidos sozinho; o dono escolhe as redes na tela de postagem. */
+    PublicationController(JdbcTemplate db,ObjectMapper json,@org.springframework.beans.factory.annotation.Value("${ARARA_PUBLICACAO_AUTOMATICA:true}") boolean automatica) { this.db=db; this.json=json; this.automatica=automatica; }
     private static ResponseStatusException conflict() { return ScriptSubmission.conflict(); }
     private static void require(boolean condition) { ScriptSubmission.require(condition); }
 
@@ -97,7 +99,7 @@ class PublicationController {
                 id,row.get("version"),metadata,digest,vertical,horizontal);
             db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PUBLICATION_KIT_READY')",project);
         }
-        var created=createRequests(id,project,(Integer)row.get("version"));
+        var created=automatica?createRequests(id,project,(Integer)row.get("version"),null):List.<Map<String,Object>>of();
         return Map.of("id",id,"kitSha256",digest,"replayed",replay,"created",created);
     }
     /** Operador descarta um kit para gerar outro; só enquanto nenhum destino tem publicação dele. */
@@ -118,11 +120,13 @@ class PublicationController {
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         var row=rows.getFirst();
         if(!"VIDEO_APPROVED".equals(row.get("status")) || !row.get("version").equals(row.get("pv"))) throw conflict();
-        return Map.of("id",id,"created",createRequests(id,(UUID)row.get("project_id"),(Integer)row.get("version")));
+        return Map.of("id",id,"created",createRequests(id,(UUID)row.get("project_id"),(Integer)row.get("version"),null));
     }
-    private List<Map<String,Object>> createRequests(UUID pkg,UUID project,int version) {
+    /** `only` != null limita aos destinos escolhidos pelo dono (a tela de postagem). */
+    List<Map<String,Object>> createRequests(UUID pkg,UUID project,int version,java.util.Collection<String> only) {
         var out=new ArrayList<Map<String,Object>>();
         for(var d:db.queryForList("SELECT code,mode,visibility FROM publication_destination d WHERE enabled AND NOT EXISTS(SELECT 1 FROM publication x WHERE x.package_id=? AND x.destination=d.code) ORDER BY code",pkg)) {
+            if(only!=null && !only.contains((String)d.get("code"))) continue;
             UUID pub=UUID.randomUUID(); String mode=(String)d.get("mode");
             UUID approval=null;
             if("LIVE".equals(mode)) approval=newApproval(project,version,pub);
@@ -158,7 +162,7 @@ class PublicationController {
         out.put("titulo",pkg.at("/roteiro/titulo").asText("")); out.put("narracao",pkg.at("/roteiro/texto_narracao").asText(""));
         out.put("apelido",(pkg.at("/roteiro/apelido/artigo").asText("")+" "+pkg.at("/roteiro/apelido/nome").asText("")).trim());
         out.put("produto",row.get("product")==null?pkg.at("/produto/nome_generico").asText(""):row.get("product"));
-        out.put("affiliateUrl",row.get("affiliate_url"));
+        out.put("affiliateUrl",Afiliados.linkDeExemplo((String)row.get("affiliate_url"))?null:row.get("affiliate_url"));   // tag de exemplo: o kit não promete link
         out.put("video",Map.of("path",row.get("local_path"),"sha256",row.get("sha256")));
         return out;
     }

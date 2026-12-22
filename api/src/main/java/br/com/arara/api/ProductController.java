@@ -61,6 +61,8 @@ class ProductController {
     @PostMapping("/affiliate-link") @ResponseStatus(HttpStatus.CREATED) @Transactional
     Map<String,Object> link(@PathVariable UUID projectId,@Valid @RequestBody Link link) {
         validateUrl(link.url());
+        if (Afiliados.linkDeExemplo(link.url()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"O link tem uma tag de exemplo (como SUATAG-20). Use o seu ID de afiliado de verdade ou cadastre-o em Integrações → Afiliados");
         if (link.candidateId()!=null || link.projectVersion()!=null) {
             if (link.candidateId()==null || link.projectVersion()==null)
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Informe candidato e versão juntos");

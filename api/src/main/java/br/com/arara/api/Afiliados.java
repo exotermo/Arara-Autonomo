@@ -151,6 +151,11 @@ class Afiliados {
         return null;
     }
 
+    private static final Pattern EXEMPLO = Pattern.compile("(?i)[?&=/-](su[ao]-?tag|seu-?(id|tag)|your-?(tag|id))");
+
+    /** Link com tag ou ID de exemplo (o texto de ajuda copiado como se fosse o dado): não paga comissão a ninguém. */
+    static boolean linkDeExemplo(String url) { return url != null && EXEMPLO.matcher(url).find(); }
+
     /** Converte a URL no link de afiliado do dono, se ele ligou o programa daquela loja. Null = fica a original. */
     Conversao converter(UUID usuario, String url) {
         String loja = lojaDaUrl(url);

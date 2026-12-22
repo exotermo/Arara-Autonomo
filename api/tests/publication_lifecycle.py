@@ -93,7 +93,7 @@ def scenario_publication():
     assert p['YOUTUBE_SHORTS']['state'] == 'WAITING_APPROVAL' and p['YOUTUBE_SHORTS']['approvalId']
     assert p['TIKTOK']['state'] == 'APPROVED' and p['TIKTOK']['approvalId'] is None and p['TIKTOK']['mode'] == 'DRY_RUN'
     [msg] = E.mensagem('APROVAR ' + p['YOUTUBE_SHORTS']['approvalId'])
-    assert msg['text'].startswith('📣 Publicar o vídeo v') and 'YouTube Shorts' in msg['text'] and 'privado' in msg['text']
+    assert '📣 Publicar o vídeo v' in msg['text'] and 'YouTube Shorts' in msg['text'] and 'privado' in msg['text']
     assert 'Título: O Vulto venceu os cabos? #shorts' in msg['text'] and 'Link de afiliado' in msg['text']
     [thumb] = msg['attachments']
     assert thumb['contentType'] == 'image/png' and base64.b64decode(thumb['contentBase64'])[:4] == b'\x89PNG'
@@ -165,7 +165,28 @@ def scenario_publication():
 
     # Publicador morre no meio: o lease vence e a varredura marca UNKNOWN com aviso.
     assert destino('KWAI', mode='DRY_RUN')[0] == 200
-    [kw] = S.api(f'/api/v1/publication-kits/{kid}/requests', {})[1]['created']
+    # Tela de postagem: o dono vê o estado de cada rede, o link é conferido e só as redes escolhidas ganham pedido.
+    PO = f'/api/v1/dashboard/projects/{pid}/postagem'
+    st, est, = S.api(PO)[:2]
+    assert st == 200 and est['videoAprovado'] and est['kitPronto'], est
+    rede = {d['codigo']: d for d in est['destinos']}
+    assert est['destinos'][0].get('texto'), 'o texto de cada rede vem para a conferência'
+    assert 'YOUTUBE' not in rede and rede['KWAI']['pronta'] and rede['KWAI']['assistida'] and rede['KWAI']['publicacaoId'] is None, rede['KWAI']
+    assert not rede['FACEBOOK_REELS']['pronta'] and 'administrador' in rede['FACEBOOK_REELS']['motivo']
+    assert not rede['IG_REELS']['pronta'] and 'Instagram' in rede['IG_REELS']['motivo'], 'ligada, mas sem conta conectada'
+    assert rede['TIKTOK']['publicacaoId'] is not None, 'TikTok já tinha pedido neste cenário'
+    original = S.sql(f"SELECT url FROM affiliate_link WHERE project_id='{pid}'")
+    S.sql(f"UPDATE affiliate_link SET url='https://www.amazon.com.br/dp/B0ABCDEF12?tag=SUATAG-20' WHERE project_id='{pid}'")
+    assert not S.api(PO)[1]['link']['valido'] and 'exemplo' in S.api(PO)[1]['link']['motivo']
+    assert S.api(PO, {'destinos': ['KWAI']})[0] == 409, 'link de exemplo bloqueia o pedido'
+    S.sql(f"UPDATE affiliate_link SET url='{original}' WHERE project_id='{pid}'")
+    assert S.api(PO, {'destinos': ['FACEBOOK_REELS']})[0] == 400, 'rede desligada não entra'
+    assert S.api(PO, {'destinos': ['IG_REELS']})[0] == 400, 'rede sem conta conectada não entra'
+    assert S.api(PO, {'destinos': ['TIKTOK']})[0] == 400, 'rede que já tem pedido não entra de novo'
+    assert S.api(PO, {'destinos': []})[0] == 400
+    ok = S.api(PO, {'destinos': ['KWAI']})
+    assert ok[0] == 200 and [c['destination'] for c in ok[1]['criados']] == ['KWAI'], ok
+    [kw] = ok[1]['criados']
     claim = S.api(f"/api/v1/publications/{kw['publicationId']}/claim", {'workerId': 'x', 'leaseSeconds': 60})
     assert claim[0] == 200 and claim[1]['metadata']['texto'], claim
     S.sql(f"UPDATE publication SET lease_until=now()-interval '1 second' WHERE id='{kw['publicationId']}'")

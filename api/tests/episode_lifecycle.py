@@ -248,7 +248,7 @@ def scenario_happy():
     assert view['previewSha256'] == hashlib.sha256(PREVIA).hexdigest() and view['videoApprovalStatus'] == 'PENDING'
     approval = view['videoApprovalId']
     [msg] = mensagem('APROVAR ' + approval)
-    assert msg['text'].startswith('Vídeo v') and 'Duração: 15.7 s' in msg['text'] and 'Final: 720×1280' in msg['text']
+    assert 'Aprovar vídeo' in msg['text'] and 'Vídeo v' in msg['text'] and 'Duração: 15.7 s' in msg['text'] and 'Final: 720×1280' in msg['text']
     [anexo] = msg['attachments']
     assert anexo['contentType'] == 'video/mp4' and base64.b64decode(anexo['contentBase64']) == PREVIA
     # Repetir a prévia não duplica o pedido; outro arquivo é conflito.
