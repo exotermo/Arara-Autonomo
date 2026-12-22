@@ -268,17 +268,28 @@ class Afiliados {
     /** GraphQL da Shopee com a assinatura SHA256(appId + timestamp + corpo + secret). Null quando recusa as credenciais. */
     private JsonNode shopee(Map<String, String> c, String query) {
         ObjectNode corpo = json.createObjectNode().put("query", query);
-        String payload = corpo.toString(), app = c.get("appId").strip(), ts = String.valueOf(System.currentTimeMillis() / 1000);
-        String assinatura = sha256(app + ts + payload + c.get("secret").strip());
-        var r = ClienteHttp.postJson(shopeeUrl, payload, Map.of("Authorization", "SHA256 Credential=" + app + ", Timestamp=" + ts + ", Signature=" + assinatura), "a Shopee");
-        if (r.corpo().path("errors").size() > 0) {
-            int cod = r.corpo().path("errors").get(0).path("extensions").path("code").asInt();
-            if (cod == 10020 || cod == 10031 || cod == 10032 || cod == 10033 || cod == 10034 || cod == 10035 || r.status() == 401 || r.status() == 403) return null;
-            log.warn("Shopee devolveu erro {} na API de afiliados", cod);
-            throw ClienteHttp.falha("a Shopee");
+        String payload = corpo.toString(), app = c.get("appId").strip();
+        for (int tentativa = 1; ; tentativa++) {
+            String ts = String.valueOf(System.currentTimeMillis() / 1000);   // nova assinatura a cada tentativa
+            String assinatura = sha256(app + ts + payload + c.get("secret").strip());
+            var r = ClienteHttp.postJson(shopeeUrl, payload, Map.of("Authorization", "SHA256 Credential=" + app + ", Timestamp=" + ts + ", Signature=" + assinatura), "a Shopee");
+            if (r.corpo().path("errors").size() > 0) {
+                int cod = r.corpo().path("errors").get(0).path("extensions").path("code").asInt();
+                if (cod == 10020 || cod == 10031 || cod == 10032 || cod == 10033 || cod == 10034 || cod == 10035 || r.status() == 401 || r.status() == 403) return null;
+                // 10000 ("System Error") é intermitente na API da Shopee: a mesma consulta alterna entre erro e sucesso.
+                if (cod == 10000 && tentativa < SHOPEE_TENTATIVAS) { esperar(tentativa); continue; }
+                log.warn("Shopee devolveu erro {} na API de afiliados", cod);
+                throw ClienteHttp.falha("a Shopee");
+            }
+            if (!r.ok()) { if (r.status() == 401 || r.status() == 403) return null; throw ClienteHttp.falha("a Shopee"); }
+            return r.corpo().path("data");
         }
-        if (!r.ok()) { if (r.status() == 401 || r.status() == 403) return null; throw ClienteHttp.falha("a Shopee"); }
-        return r.corpo().path("data");
+    }
+
+    private static final int SHOPEE_TENTATIVAS = 5;
+
+    private static void esperar(int tentativa) {
+        try { Thread.sleep(700L * tentativa); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
     private String hotmartToken(Map<String, String> c) {

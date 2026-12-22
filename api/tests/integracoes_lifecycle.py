@@ -68,6 +68,8 @@ class Fake(BaseHTTPRequestHandler):
             if a.get('Credential') != SHOPEE_APP or a.get('Signature') != hashlib.sha256((SHOPEE_APP + a['Timestamp'] + bruto + SHOPEE_SECRET).encode()).hexdigest():
                 return self.resp(200, {'errors': [{'message': 'Invalid Signature', 'extensions': {'code': 10020}}]})
             q = json.loads(bruto)['query']
+            if 'generateShortLink' in q and estado.get('falhas_link', 0) > 0:
+                estado['falhas_link'] -= 1; return self.resp(200, {'errors': [{'message': 'System Error', 'extensions': {'code': 10000}}]})
             if 'generateShortLink' in q: return self.resp(200, {'data': {'generateShortLink': {'shortLink': 'https://s.shopee.com.br/arara1'}}})
             return self.resp(200, {'data': {'productOfferV2': {'nodes': [{'itemId': 1}]}}})
         f = {k: v[0] for k, v in urllib.parse.parse_qs(bruto).items()}
@@ -246,7 +248,9 @@ def outros(ana, bia, uid):
         st, d, _ = http(f'/api/v1/me/integracoes/{prov}/credenciais', {'campos': campos}, cookie=ana, method='PUT'); assert st == 200, (prov, st, d)
     assert http('/api/v1/me/integracoes/amazon/credenciais', {'campos': {'tag': 'semtraco'}}, cookie=bia, method='PUT')[0] == 400
     conv = lambda u, c=ana: http('/api/v1/me/integracoes/afiliados/converter', {'url': u}, cookie=c)[1]
+    estado['falhas_link'] = 2   # o erro intermitente 10000 da Shopee é repetido sem o cliente ver
     assert conv('https://shopee.com.br/produto-i.1.2')['url'] == 'https://s.shopee.com.br/arara1'
+    assert estado['falhas_link'] == 0
     assert conv('https://www.amazon.com.br/Fone-X/dp/B0ABCDEF12/ref=sr_1_1?x=1')['url'] == 'https://www.amazon.com.br/dp/B0ABCDEF12?tag=loja-20'
     ml = conv('https://produto.mercadolivre.com.br/MLB-123-fone?x=1&matt_word=velho')['url']
     assert ml.startswith('https://produto.mercadolivre.com.br/MLB-123-fone?x=1&') and 'matt_word=anaml' in ml and 'velho' not in ml and 'matt_tool=arara' in ml, ml
