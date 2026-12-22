@@ -22,6 +22,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -87,6 +88,45 @@ def avisar(api, pid, etapa, detalhe, pacote, log=print, faixa=0):
         api.progresso(pid, corpo)
     except Exception as e:  # noqa: BLE001
         log(f"{pid}: progresso não enviado ({e})")
+
+
+class Pulso:
+    """Mantém o painel andando durante uma etapa longa (o Claude escrevendo, o teste conferindo): a cada `cada` s manda o avanço
+    estimado pelo tempo (nunca passa de 95%) e, na conferência, a sub-etapa que a esteira está fazendo. Atualização silenciosa:
+    só o painel vê, o WhatsApp não recebe nada. Nunca derruba a geração."""
+
+    def __init__(self, api, pid, etapa, estimativa_s, pacote, detalhe="", saida=None, faixa=0, cada=15.0, log=print):
+        self.api, self.pid, self.etapa, self.estimativa = api, pid, etapa, max(1.0, float(estimativa_s))
+        self.pacote, self.detalhe, self.saida, self.faixa, self.cada, self.log = pacote, detalhe, saida, faixa, cada, log
+        self._parar, self._t0 = threading.Event(), time.time()
+        self._thread = threading.Thread(target=self._rodar, daemon=True)
+
+    def enviar(self):
+        dec = time.time() - self._t0
+        det = [self.detalhe] if self.detalhe else []
+        sub = P.ler(self.saida) if self.saida else None
+        if sub and sub.get("etapa") in P.ROTULOS and sub["etapa"] not in ("cena", "conferencia"):
+            det.append(P.ROTULOS[sub["etapa"]].lower())
+        det.append(f"{int(dec // 60)} min" if dec >= 60 else f"{int(dec)} s")
+        try:
+            corpo = P.evento(self.etapa, min(0.95, dec / self.estimativa), " · ".join(det), W.titulo_curto(self.pacote))
+            corpo["faixa"], corpo["silencioso"] = min(4, self.faixa), True
+            self.api.progresso(self.pid, corpo)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"{self.pid}: batimento não enviado ({e})")
+
+    def _rodar(self):
+        self.enviar()
+        while not self._parar.wait(self.cada):
+            self.enviar()
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self._parar.set()
+        self._thread.join(timeout=10)
 
 
 def registrar_uso_claude(api, pid, resumo, tentativa, log=print):
@@ -415,7 +455,8 @@ def processar(api, item, args, log=print):
             # (TESTE_FALHOU) chama o Claude; erro de estrutura (arquivo fora da pasta, etc.) continua sendo falha.
             avisar(api, pid, "cena", f"preset {nome_preset}", det["package"], log, faixa=tentativa - 1)
             try:
-                sha = conferir(pasta, rel, antes, trabalho)
+                with Pulso(api, pid, "conferencia", 300, det["package"], f"preset {nome_preset}", trabalho / "teste", tentativa - 1, log=log):
+                    sha = conferir(pasta, rel, antes, trabalho)
                 log(f"  preset {nome_preset}: o teste aprovou a cena sem chamar o Claude")
             except Falha as f:
                 if f.codigo != "TESTE_FALHOU" or modo == "nunca":
@@ -430,11 +471,13 @@ def processar(api, item, args, log=print):
                 log(f"{pid}: teto de IA atingido ({parado['motivo']}: hoje US$ {parado['hojeUsd']}, vídeo US$ {parado['videoUsd']}); sem nova tentativa")
                 return "teto"
             avisar(api, pid, "cena", f"tentativa {tentativa}", det["package"], log, faixa=tentativa - 1)
-            chamar_claude(pasta, rel, trabalho, args.turnos, args.tempo_claude, tentativa, log,
-                          uso=lambda r: registrar_uso_claude(api, pid, r, tentativa, log), correcao=correcao,
-                          instrucoes=MODELOS[anim["motor"]][1])
+            with Pulso(api, pid, "cena", 1200, det["package"], f"tentativa {tentativa}", None, tentativa - 1, log=log):
+                chamar_claude(pasta, rel, trabalho, args.turnos, args.tempo_claude, tentativa, log,
+                              uso=lambda r: registrar_uso_claude(api, pid, r, tentativa, log), correcao=correcao,
+                              instrucoes=MODELOS[anim["motor"]][1])
             usou_claude = True
-            sha = conferir(pasta, rel, antes, trabalho)
+            with Pulso(api, pid, "conferencia", 300, det["package"], f"tentativa {tentativa}", trabalho / "teste", tentativa - 1, log=log):
+                sha = conferir(pasta, rel, antes, trabalho)
         avisar(api, pid, "teste", "", det["package"], log)
     except Falha as f:
         log(f"{pid}: falhou ({f.codigo}): {f.mensagem[:300]}")

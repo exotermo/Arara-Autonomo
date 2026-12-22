@@ -461,8 +461,25 @@ class Progresso(unittest.TestCase):
             for k in (0, 10, 160, 170, 330, 470, 624):
                 P.gravar(d, "render", k / 624, f"quadro {k}/624")
                 r.verificar()
-            self.assertEqual([(c["etapa"], c["faixa"]) for c in enviados],
+            self.assertEqual([(c["etapa"], c["faixa"]) for c in enviados if not c.get("silencioso")],
                              [("narracao", 0), ("render", 1), ("render", 2), ("render", 3)])
+
+    def test_batimento_atualiza_o_painel_em_silencio_e_com_intervalo(self):
+        import tempfile
+        import progresso as P
+        with tempfile.TemporaryDirectory() as d:
+            enviados, agora = [], [1000.0]
+            r = P.Repassador(d, enviados.append, "Ep", intervalo=10.0, relogio=lambda: agora[0])
+            P.gravar(d, "trilha", 0.0)
+            r.verificar(); r.verificar()                                # primeira vai, a repetida não
+            self.assertEqual([(c["etapa"], c.get("silencioso")) for c in enviados], [("trilha", True)])
+            P.gravar(d, "legendas", 0.5, "palavra 9/18")
+            agora[0] += 3; r.verificar()                                # mudou, mas dentro do intervalo
+            self.assertEqual(len(enviados), 1)
+            agora[0] += 8; r.verificar()                                # passou o intervalo
+            self.assertEqual([c["etapa"] for c in enviados], ["trilha", "legendas"])
+            self.assertTrue(all(c.get("silencioso") for c in enviados))
+            self.assertIn("pct", enviados[1])
 
     def test_api_fora_do_ar_nao_derruba(self):
         import tempfile

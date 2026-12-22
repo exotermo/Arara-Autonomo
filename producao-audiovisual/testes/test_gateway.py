@@ -31,6 +31,30 @@ class Caminho(unittest.TestCase):
                 G.pasta_da_cena(pacote(ruim))
 
 
+class Pulso(unittest.TestCase):
+    def test_batimento_silencioso_com_avanco_pelo_tempo_e_subetapa_da_esteira(self):
+        import progresso as P
+        class Api:
+            def __init__(self): self.corpos = []
+            def progresso(self, pid, corpo): self.corpos.append(corpo)
+        api = Api()
+        with tempfile.TemporaryDirectory() as d:
+            P.gravar(d, "narracao", 0.5)
+            with G.Pulso(api, "p1", "conferencia", 300, pacote(), "tentativa 1", d, faixa=0, cada=0.05):
+                import time; time.sleep(0.2)
+        self.assertGreaterEqual(len(api.corpos), 2)
+        for c in api.corpos:
+            self.assertTrue(c["silencioso"]); self.assertEqual(c["etapa"], "conferencia")
+            self.assertTrue(27 <= c["pct"] <= 30, c["pct"])
+            self.assertIn("narração e legendas", c["texto"]); self.assertIn("tentativa 1", c["texto"])
+
+    def test_falha_da_api_nao_derruba(self):
+        class Quebrada:
+            def progresso(self, pid, corpo): raise RuntimeError("fora")
+        with G.Pulso(Quebrada(), "p1", "cena", 60, pacote(), cada=0.05, log=lambda m: None):
+            import time; time.sleep(0.12)
+
+
 class Preparar(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

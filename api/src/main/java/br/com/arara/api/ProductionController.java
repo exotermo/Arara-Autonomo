@@ -197,7 +197,7 @@ class ProductionController {
         return "progresso:"+id+":"+version+":"+stage+":"+band;
     }
     record Progress(@NotBlank @Pattern(regexp="[a-z_]{2,30}") String etapa,@Min(0) @Max(100) int pct,
-                    @Min(0) @Max(4) int faixa,@NotBlank @Size(max=400) String texto) {}
+                    @Min(0) @Max(4) int faixa,@NotBlank @Size(max=400) String texto,Boolean silencioso) {}
     /** Progresso da cena (gateway) e da esteira (worker): vira NOTIFY_ALERT, uma vez por etapa e faixa, até
      *  PROGRESS_LIMIT por versão. Só para pacote corrente com roteiro aprovado; nunca muda estado. */
     @PostMapping("/production-packages/{id}/progress")
@@ -214,6 +214,8 @@ class ProductionController {
             INSERT INTO production_progress(package_id,version,etapa,pct,texto) VALUES(?,?,?,?,?)
             ON CONFLICT (package_id) DO UPDATE SET version=EXCLUDED.version,etapa=EXCLUDED.etapa,pct=EXCLUDED.pct,
               texto=EXCLUDED.texto,updated_at=now()""",id,version,request.etapa(),request.pct(),request.texto());
+        // Atualização só para o painel (batimento): não vira aviso no WhatsApp nem gasta o limite.
+        if(Boolean.TRUE.equals(request.silencioso())) return Map.of("enviado",false,"motivo","painel");
         String prefix="progresso:"+id+":"+version+":";
         Integer sent=db.queryForObject("SELECT count(*) FROM job WHERE kind='NOTIFY_ALERT' AND starts_with(dedupe_key,?)",Integer.class,prefix);
         if(sent!=null && sent>=PROGRESS_LIMIT) return Map.of("enviado",false,"motivo","limite");

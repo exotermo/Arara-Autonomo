@@ -10,7 +10,8 @@ from pathlib import Path
 
 # (início, fim) da etapa no total, em %
 FAIXAS = {
-    "cena": (0, 30),          # gateway: o Claude escreve a cena (a parte demorada e sem medida interna)
+    "cena": (0, 27),          # gateway: o Claude escreve a cena (a parte demorada e sem medida interna)
+    "conferencia": (27, 30),  # gateway: o teste independente confere a cena (narração, legendas e quadros de prova)
     "teste": (30, 34),        # gateway: --teste independente aprovado
     "narracao": (34, 38),
     "trilha": (38, 39),
@@ -22,6 +23,7 @@ FAIXAS = {
 }
 ROTULOS = {
     "cena": "Claude escrevendo a cena",
+    "conferencia": "Conferindo a cena no teste",
     "teste": "Cena aprovada no teste",
     "narracao": "Narração e legendas",
     "trilha": "Trilha",
@@ -89,12 +91,27 @@ class Repassador:
     """Do lado do worker: lê progresso.json e manda à API o que é novo (etapa avisável e faixa ainda não enviada).
     `enviar(corpo)` é a chamada à API; erros são engolidos (só log)."""
 
-    def __init__(self, saida, enviar, titulo="", log=print):
+    def __init__(self, saida, enviar, titulo="", log=print, intervalo=10.0, relogio=time.time):
         self.saida, self.enviar, self.titulo, self.log = saida, enviar, titulo, log
         self.enviados = set()
+        self.intervalo, self.relogio, self.ultimo = intervalo, relogio, (None, 0.0)
+
+    def batimento(self, e):
+        """Atualiza só o painel (silencioso: nada vai ao WhatsApp) quando a etapa ou o avanço mudou, no máximo a cada `intervalo` s."""
+        if e.get("etapa") not in FAIXAS: return
+        corpo = evento(e["etapa"], e.get("fracao", 0.0), e.get("detalhe", ""), self.titulo)
+        corpo["silencioso"] = True
+        anterior, quando = self.ultimo
+        if (anterior is not None and anterior["texto"] == corpo["texto"]) or self.relogio() - quando < self.intervalo: return
+        self.ultimo = (corpo, self.relogio())
+        try:
+            self.enviar(corpo)
+        except Exception as ex:  # noqa: BLE001
+            self.log(f"  batimento não enviado ({ex})")
 
     def verificar(self):
         e = ler(self.saida)
+        if e: self.batimento(e)
         if not e or e.get("etapa") not in AVISAR:
             return None
         corpo = evento(e["etapa"], e.get("fracao", 0.0), e.get("detalhe", ""), self.titulo)
