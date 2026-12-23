@@ -364,6 +364,9 @@ class _Google(BaseHTTPRequestHandler):
         e["chamadas"].append(("GET", self.path))
         if self.headers.get("Authorization") != "Bearer at":
             return self._json(401, {"error": {"code": 401, "errors": [{"reason": "authError"}]}})
+        if e.get("modo") == "so_upload" and self.path.startswith("/api/"):   # conta do cliente com só youtube.upload
+            return self._json(403, {"error": {"code": 403, "message": "Request had insufficient authentication scopes.",
+                                              "errors": [{"reason": "insufficientPermissions"}]}})
         if self.path.startswith("/api/channels"):
             return self._json(200, {"items": [{"id": "UC1", "snippet": {"title": "Arara Teste"}}]})
         if self.path.startswith("/api/videos"):
@@ -455,6 +458,16 @@ class YouTube(unittest.TestCase):
         self.assertIn("Arara Teste", r.nota)
         self.assertNotIn("PUT", self.metodos())
         self.assertFalse(any(p.startswith("/upload") for _, p in _Google.estado["chamadas"]))
+
+    def test_conta_do_cliente_so_com_upload_publica_sem_ler_o_canal(self):
+        _Google.estado["modo"] = "so_upload"
+        yt = youtube.YouTube({**self.cfg, "refresh_token": None}, espera=0.01, limite_s=5, acesso="at")
+        r = youtube.publicar(self.envio(), yt)
+        self.assertEqual((r.status, r.remote_id), ("publicado", "VID1"))
+        self.assertIn("thumb não aplicada", r.nota)   # sem leitura não dá para esperar o processamento
+        e = youtube.publicar(self.envio(ensaio=True), youtube.YouTube({**self.cfg, "refresh_token": None}, acesso="at"))
+        self.assertEqual(e.status, "ensaiado")
+        self.assertIn("canal não conferido", e.nota)
 
     def test_privado_marca_antes_dos_bytes_e_aplica_thumb(self):
         r = youtube.publicar(self.envio(), self.yt())

@@ -210,13 +210,19 @@ class YouTube:
         if not envio.ensaio and envio.visibilidade != "PRIVATE" and not self.auditado:
             raise Falhou("projeto da API sem auditoria do Google só publica privado; use PRIVATE "
                          "ou marque YOUTUBE_AUDITADO=true depois da auditoria")
-        canais = self._get("/channels?part=snippet&mine=true", "conferir canal").get("items", [])
-        if not canais:
+        try:
+            canais = self._get("/channels?part=snippet&mine=true", "conferir canal").get("items", [])
+        except PrecisaHumano as e:
+            if "insufficientPermissions" not in str(e) or not self._token:
+                raise
+            canais = None   # a conta do cliente tem só youtube.upload (permissão mínima): não dá para ler o canal, mas dá para enviar
+        if canais is not None and not canais:
             raise PrecisaHumano("a conta autorizada não tem canal do YouTube")
-        canal = canais[0]
         if envio.ensaio:
-            return Resultado("ensaiado", canal["id"], None,
-                             f"canal: {canal['snippet']['title']}; metadados válidos; nada enviado (ensaio)")
+            if canais is None:
+                return Resultado("ensaiado", None, None, "canal não conferido (a conta tem só permissão de envio); metadados válidos; nada enviado (ensaio)")
+            return Resultado("ensaiado", canais[0]["id"], None,
+                             f"canal: {canais[0]['snippet']['title']}; metadados válidos; nada enviado (ensaio)")
         dados = Path(envio.video).read_bytes()
         corpo = {"snippet": {"title": titulo, "description": texto, "categoryId": "22",
                              "defaultLanguage": "pt-BR", "defaultAudioLanguage": "pt-BR"},
