@@ -20,6 +20,8 @@ A.EXTRA_ENV = {'ARARA_GOOGLE_CLIENT_ID': 'cliente-teste', 'ARARA_GOOGLE_CLIENT_S
                'ARARA_GOOGLE_AUTH_URL': G + '/auth', 'ARARA_GOOGLE_TOKEN_URL': G + '/token', 'ARARA_GOOGLE_REVOKE_URL': G + '/revoke', 'ARARA_GOOGLE_USERINFO_URL': G + '/userinfo',
                'ARARA_TIKTOK_CLIENT_KEY': 'tt-chave', 'ARARA_TIKTOK_CLIENT_SECRET': 'tt-segredo', 'ARARA_TIKTOK_AUTH_URL': G + '/tt/auth', 'ARARA_TIKTOK_API_URL': G + '/tt',
                'ARARA_META_APP_ID': 'meta-app', 'ARARA_META_APP_SECRET': 'meta-segredo', 'ARARA_META_DIALOG_URL': G + '/fb/dialog', 'ARARA_META_GRAPH_URL': G + '/graph',
+               'ARARA_INSTAGRAM_APP_ID': 'ig-app', 'ARARA_INSTAGRAM_APP_SECRET': 'ig-segredo', 'ARARA_INSTAGRAM_AUTH_URL': G + '/ig/auth',
+               'ARARA_INSTAGRAM_TOKEN_URL': G + '/ig/oauth/access_token', 'ARARA_INSTAGRAM_GRAPH_URL': G + '/ig',
                'ARARA_SHOPEE_AFILIADO_URL': G + '/shopee', 'ARARA_KIWIFY_API_URL': G + '/kiwify', 'ARARA_HOTMART_AUTH_URL': G + '/hotmart/token', 'ARARA_HOTMART_API_URL': G + '/hotmart',
                'ARARA_GOOGLE_DRIVE_URL': G, 'ARARA_YT_ANALYTICS_URL': G + '/yta',
                'ARARA_FILES_DIR': __import__('tempfile').mkdtemp(prefix='arara-integ-arquivos-')}
@@ -40,6 +42,13 @@ class Fake(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path); q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         auth = self.headers.get('Authorization', '')
         if u.path == '/tt/v2/user/info/' and auth == 'Bearer tt-acc': return self.resp(200, {'data': {'user': {'display_name': 'Loja TT'}}})
+        if u.path == '/ig/access_token':
+            if q.get('client_secret') != 'ig-segredo' or q.get('grant_type') != 'ig_exchange_token' or q.get('access_token') != 'ig-curto': return self.resp(400, {'error': {'code': 1}})
+            return self.resp(200, {'access_token': 'ig-long', 'token_type': 'bearer', 'expires_in': 5184000})
+        if u.path == '/ig/refresh_access_token':
+            if q.get('access_token') == 'ig-long': return self.resp(200, {'access_token': 'ig-long', 'expires_in': 5184000})
+            return self.resp(400, {'error': {'code': 190}})
+        if u.path == '/ig/v23.0/me' and auth == 'Bearer ig-long': return self.resp(200, {'user_id': '1784', 'username': 'lojadaana'})
         if u.path == '/graph/oauth/access_token':
             if q.get('client_id') != 'meta-app' or q.get('client_secret') != 'meta-segredo': return self.resp(400, {'error': {'code': 1}})
             if q.get('code') == 'mgood': return self.resp(200, {'access_token': 'm-short', 'expires_in': 3600})
@@ -73,6 +82,10 @@ class Fake(BaseHTTPRequestHandler):
             if 'generateShortLink' in q: return self.resp(200, {'data': {'generateShortLink': {'shortLink': 'https://s.shopee.com.br/arara1'}}})
             return self.resp(200, {'data': {'productOfferV2': {'nodes': [{'itemId': 1}]}}})
         f = {k: v[0] for k, v in urllib.parse.parse_qs(bruto).items()}
+        if self.path == '/ig/oauth/access_token':
+            if f.get('client_id') != 'ig-app' or f.get('client_secret') != 'ig-segredo' or f.get('code') != 'iggood' or f.get('redirect_uri') != PUBLIC + '/api/v1/public/integracoes/instagram/retorno':
+                return self.resp(400, {'error_message': 'invalid'})
+            return self.resp(200, {'data': [{'access_token': 'ig-curto', 'user_id': '1784', 'permissions': 'instagram_business_basic,instagram_business_content_publish'}]})
         if self.path == '/tt/v2/video/query/?fields=id,view_count,like_count,comment_count,share_count' and self.headers.get('Authorization') == 'Bearer tt-acc':
             ids = json.loads(bruto)['filters']['video_ids']
             return self.resp(200, {'data': {'videos': [{'id': i, 'view_count': 1234, 'like_count': 50, 'comment_count': 3, 'share_count': 2} for i in ids]}})
@@ -193,7 +206,7 @@ def corpo():
 def outros(ana, bia, uid):
     """TikTok (sem PKCE, refresh girado), Meta (token longo, Página com Instagram), afiliados (testados antes de salvar), avisos."""
     itens = {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=ana)[1]['items']}
-    assert list(itens) == ['GOOGLE', 'TIKTOK', 'META', 'KWAI', 'SHOPEE', 'MERCADO_LIVRE', 'MAGALU', 'AMAZON', 'HOTMART', 'KIWIFY'], list(itens)
+    assert list(itens) == ['GOOGLE', 'TIKTOK', 'INSTAGRAM', 'META', 'KWAI', 'SHOPEE', 'MERCADO_LIVRE', 'MAGALU', 'AMAZON', 'HOTMART', 'KIWIFY'], list(itens)
     assert itens['TIKTOK']['configurado'] and itens['KWAI']['tipo'] == 'assistido' and itens['SHOPEE']['tipo'] == 'credencial' and 'rascunho' in itens['TIKTOK']['limite']
     assert [c['segredo'] for c in itens['SHOPEE']['campos']] == [False, True]
     # --- TikTok
@@ -237,6 +250,15 @@ def outros(ana, bia, uid):
     assert http('/api/v1/me/integracoes/meta/pagina', {'paginaId': 'outra'}, cookie=ana, method='PUT')[0] == 400
     assert http('/api/v1/me/integracoes/meta/pagina', {'paginaId': 'pg1'}, cookie=bia, method='PUT')[0] == 404
     st, d, _ = http('/api/v1/me/integracoes/meta', cookie=ana, method='DELETE'); assert d['revogadoNoProvedor'] and estado['meta_revogado'] == 1
+    # --- Instagram pelo login do Instagram: sem Página, token longo cifrado, renovado a cada uso
+    st, d, _ = http('/api/v1/me/integracoes/instagram/iniciar', {}, cookie=ana); q = urllib.parse.parse_qs(urllib.parse.urlparse(d['url']).query)
+    assert d['url'].startswith(G + '/ig/auth?') and q['client_id'] == ['ig-app'] and 'instagram_business_content_publish' in q['scope'][0] and 'client_secret' not in d['url'], d
+    st, h = get(f"/api/v1/public/integracoes/instagram/retorno?code=iggood&state={q['state'][0]}"); assert h['Location'].endswith('conectado=instagram'), h['Location']
+    i = {i['provider']: i for i in http('/api/v1/me/integracoes', cookie=ana)[1]['items']}['INSTAGRAM']
+    assert i['conectado'] and i['conta'] == '@lojadaana', i
+    assert sql(f"select position('{b'ig-long'.hex()}' in encode(refresh_cifrado,'hex')) from social_connection where provider='INSTAGRAM'") == '0'
+    st, tk, _ = http(f'/api/v1/integracoes/{uid}/instagram/token', bearer=True); assert st == 200 and tk['accessToken'] == 'ig-long' and tk['ig_id'] == '1784' and tk['ig_usuario'] == 'lojadaana', tk
+    st, d, _ = http('/api/v1/me/integracoes/instagram', cookie=ana, method='DELETE'); assert d['desconectado'] and not d['revogadoNoProvedor'], d
     # --- afiliados: testados antes de salvar, cifrados, cada um vê os seus
     st, d, _ = http('/api/v1/me/integracoes/shopee/credenciais', {'campos': {'appId': SHOPEE_APP, 'secret': 'X' * 32}}, cookie=ana, method='PUT')
     assert st == 400 and 'recusou' in json.dumps(d) and sql("select count(*) from credencial_cliente") == '0', (st, d)

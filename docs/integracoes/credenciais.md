@@ -95,6 +95,24 @@ ARARA_META_APP_ID=...
 ARARA_META_APP_SECRET=...
 ```
 
+### Instagram pelo login do Instagram (sem Página do Facebook)
+
+O Instagram Reels e Stories usam o login do próprio Instagram. Não precisa de Página do Facebook nem de Provedor de Tecnologia para testar.
+
+1. No app da Meta, abra **Casos de uso → Gerenciar mensagens e conteúdo no Instagram → Personalizar** e escolha **Configuração da API com Login do Instagram**.
+2. Nessa tela aparecem o **ID do app do Instagram** e a **Chave secreta do app do Instagram**. São diferentes do ID e da chave do app do Facebook.
+3. Em **Configurar o Login de Negócios do Instagram**, cole em "URLs de redirecionamento do OAuth válidos":
+   `https://arara.xandehome.api.br/api/v1/public/integracoes/instagram/retorno`
+4. Em **Funções do app → Funções**, adicione a conta do Instagram como **Testador do Instagram**, e aceite o convite no Instagram (Configurações → Apps e sites → Convites de testador).
+5. No `.env`:
+
+```
+ARARA_INSTAGRAM_APP_ID=...
+ARARA_INSTAGRAM_APP_SECRET=...
+```
+
+A conta precisa ser **profissional** (Criador ou Empresa). Para abrir a clientes de fora do beta, vale o mesmo caminho da análise do app.
+
 **Para abrir ao público:** pedir a **Análise do app** de cada permissão (com vídeo de demonstração) e a **verificação da empresa**.
 
 ## 4. Afiliados (cada cliente cola as próprias credenciais no painel, nada no `.env`)

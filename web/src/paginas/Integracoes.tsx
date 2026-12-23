@@ -10,6 +10,7 @@ import './integracoes.css'
 const descricoes: Record<string, string> = {
   GOOGLE: 'Envie vídeos ao YouTube, receba arquivos no Drive e acompanhe o desempenho do canal.',
   TIKTOK: 'Envie vídeos ao TikTok e acompanhe as métricas das publicações.',
+  INSTAGRAM: 'Publique Reels e Stories na sua conta profissional do Instagram (Criador ou Empresa). Não precisa de Página do Facebook.',
   META: 'Use uma Página do Facebook e a conta profissional do Instagram ligada a ela.',
 }
 

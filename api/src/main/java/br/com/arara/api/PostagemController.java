@@ -24,8 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/dashboard/projects/{id}/postagem")
 class PostagemController {
     /** Rede → conexão OAuth que ela exige; KWAI é assistido (o dono posta no app) e não exige nenhuma. */
-    private static final Map<String, String> CONEXAO = Map.of("YOUTUBE_SHORTS", "GOOGLE", "IG_REELS", "META", "IG_STORY", "META", "FACEBOOK_REELS", "META", "TIKTOK", "TIKTOK");
-    private static final Map<String, String> CONEXAO_NOME = Map.of("GOOGLE", "Google (YouTube)", "META", "Instagram e Facebook", "TIKTOK", "TikTok");
+    private static final Map<String, String> CONEXAO = Map.of("YOUTUBE_SHORTS", "GOOGLE", "IG_REELS", "INSTAGRAM", "IG_STORY", "INSTAGRAM", "FACEBOOK_REELS", "META", "TIKTOK", "TIKTOK");
+    private static final Map<String, String> CONEXAO_NOME = Map.of("GOOGLE", "Google (YouTube)", "INSTAGRAM", "Instagram", "META", "Facebook", "TIKTOK", "TikTok");
     private final JdbcTemplate db;
     private final Acesso acesso;
     private final Afiliados afiliados;

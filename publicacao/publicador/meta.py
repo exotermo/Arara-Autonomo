@@ -30,7 +30,7 @@ def carregar_config(caminho=CONFIG):
             if "=" in ln and not ln.lstrip().startswith("#"):
                 k, v = ln.split("=", 1)
                 cfg[k.strip()] = v.strip()
-    for k in ("META_PAGE_ID", "META_PAGE_TOKEN", "META_IG_USER_ID", "META_GRAPH_URL", "META_RUPLOAD_URL"):
+    for k in ("META_PAGE_ID", "META_PAGE_TOKEN", "META_IG_USER_ID", "META_GRAPH_URL", "META_RUPLOAD_URL", "INSTAGRAM_GRAPH_URL"):
         if os.environ.get(k):
             cfg[k] = os.environ[k]
     cfg.setdefault("META_GRAPH_URL", "https://graph.facebook.com/v23.0")
@@ -50,7 +50,9 @@ class Meta:
     # ---------- HTTP ----------
     def _chamar(self, metodo, url, campos=None, corpo=None, cab=None):
         cab = dict(cab or {})
-        cab["Authorization"] = "OAuth " + self.cfg["META_PAGE_TOKEN"]
+        # token do login do Instagram: Bearer na graph.instagram.com e OAuth no rupload (assim a Meta documenta cada um)
+        esquema = "Bearer" if self.cfg.get("META_IG_LOGIN") and not any(x in url for x in ("rupload.", "/ig-api-upload/", "/video-upload/")) else "OAuth"
+        cab["Authorization"] = esquema + " " + self.cfg["META_PAGE_TOKEN"]
         dados = corpo
         if campos is not None:
             dados = urllib.parse.urlencode(campos).encode()
@@ -186,7 +188,23 @@ def config_do_cliente(tk, base=None):
     return cfg
 
 
+def config_instagram(tk, base=None):
+    """Conta do cliente conectada pelo login do Instagram: o token longo e o id da conta bastam, sem Página do Facebook."""
+    cfg = dict(base or carregar_config())
+    for k in ("META_PAGE_ID", "META_PAGE_TOKEN", "META_IG_USER_ID"):
+        cfg.pop(k, None)
+    if not tk.get("accessToken") or not tk.get("ig_id"):
+        raise PrecisaHumano("a conta do Instagram do cliente não tem token ou id: ela precisa conectar de novo")
+    cfg["META_GRAPH_URL"] = cfg.get("INSTAGRAM_GRAPH_URL") or "https://graph.instagram.com/v23.0"
+    cfg["META_PAGE_TOKEN"], cfg["META_IG_USER_ID"], cfg["META_IG_LOGIN"] = tk["accessToken"], tk["ig_id"], "1"
+    return cfg
+
+
 def publicar(envio, meta=None):
+    if meta is None and envio.destino in ("IG_REELS", "IG_STORY"):
+        tk = envio.credencial("instagram")   # login do Instagram tem preferência: não depende de Página do Facebook
+        if tk:
+            meta = Meta(cfg=config_instagram(tk))
     if meta is None:
         tk = envio.credencial("meta")
         if tk:

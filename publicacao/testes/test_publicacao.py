@@ -293,6 +293,18 @@ class Meta(unittest.TestCase):
         self.assertEqual(self.marcas[0], "ig-container:C1")
         self.assertEqual(_Graph.estado["auth"], {"OAuth " + "t" * 40})
 
+    def test_conta_do_cliente_pelo_login_do_instagram_publica_sem_pagina(self):
+        base = {"META_RUPLOAD_URL": self.cfg["META_RUPLOAD_URL"], "INSTAGRAM_GRAPH_URL": self.cfg["META_GRAPH_URL"]}
+        envio = self.envio()
+        envio.credencial = lambda slug: {"accessToken": "ig" * 20, "ig_id": "1784"} if slug == "instagram" else None
+        cfg = meta.config_instagram(envio.credencial("instagram"), base)
+        self.assertEqual((cfg["META_IG_USER_ID"], cfg["META_IG_LOGIN"], "META_PAGE_ID" in cfg), ("1784", "1", False))
+        r = meta.publicar(envio, meta.Meta(cfg, espera=0.01, limite_s=5))
+        self.assertEqual((r.status, r.remote_id), ("publicado", "M1"))
+        self.assertEqual(_Graph.estado["auth"], {"Bearer " + "ig" * 20, "OAuth " + "ig" * 20})   # Bearer no Graph, OAuth no rupload
+        with self.assertRaises(PrecisaHumano):
+            meta.config_instagram({"accessToken": "x"}, base)
+
     def test_ensaio_processa_mas_nao_publica(self):
         r = meta.publicar(self.envio(ensaio=True, vis="PRIVATE"), self.m())
         self.assertEqual(r.status, "ensaiado")

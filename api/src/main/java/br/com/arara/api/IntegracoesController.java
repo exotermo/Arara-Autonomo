@@ -53,7 +53,7 @@ class IntegracoesController {
     IntegracoesController(JdbcTemplate db, List<ProvedorOAuth> lista, Cofre cofre, Acesso acesso, Afiliados afiliados, Conexoes conexoes,
                           @Value("${ARARA_PUBLIC_URL:}") String publicUrl) {
         this.db = db; this.conexoes = conexoes; this.cofre = cofre; this.acesso = acesso; this.afiliados = afiliados; this.publicUrl = publicUrl.replaceAll("/+$", "");
-        for (String c : List.of("GOOGLE", "TIKTOK", "META"))   // ordem da tela; o Google primeiro (a tela antiga lia items[0])
+        for (String c : List.of("GOOGLE", "TIKTOK", "INSTAGRAM", "META"))   // ordem da tela; o Google primeiro (a tela antiga lia items[0])
             lista.stream().filter(p -> p.codigo().equals(c)).findFirst().ifPresent(p -> provedores.put(c.toLowerCase(Locale.ROOT), p));
     }
 
@@ -256,7 +256,7 @@ class IntegracoesController {
         var a = conexoes.acesso(usuario, provedor(slug).codigo());
         var r = new LinkedHashMap<String, Object>();
         r.put("accessToken", a.token()); r.put("expiresIn", a.expiraEm()); r.put("escopos", String.join(" ", new java.util.TreeSet<>(a.escopos())));
-        for (String k : List.of("pagina_id", "ig_id", "open_id")) if (a.detalhes().hasNonNull(k)) r.put(k, a.detalhes().path(k).asText());
+        for (String k : List.of("pagina_id", "ig_id", "ig_usuario", "open_id")) if (a.detalhes().hasNonNull(k)) r.put(k, a.detalhes().path(k).asText());
         return r;
     }
 
