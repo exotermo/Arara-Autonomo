@@ -69,6 +69,8 @@ class PostagemController {
         out.put("videoAprovado", "VIDEO_APPROVED".equals(p.get("status")) && pkg != null && "PRODUCED".equals(pkg.get("state")));
         boolean kit = pkg != null && !db.queryForList("SELECT 1 FROM publication_kit WHERE package_id=?", pkg.get("id")).isEmpty();
         out.put("kitPronto", kit);
+        out.put("capas", kit ? Map.of("vertical", true, "horizontal", true) : null);
+        out.put("capaEstado", kit ? "pronta" : (pkg != null && "VIDEO_APPROVED".equals(p.get("status")) ? "preparando" : "aguardando"));
         com.fasterxml.jackson.databind.JsonNode meta = null;
         if (kit) try { meta = mapper.readTree(db.queryForObject("SELECT metadata::text FROM publication_kit WHERE package_id=?", String.class, pkg.get("id"))); } catch (Exception ignorado) { /* sem prévia do texto */ }
         var arquivo = db.queryForList("""
@@ -95,6 +97,18 @@ class PostagemController {
         }
         out.put("destinos", destinos);
         return out;
+    }
+
+    /** Capa do kit deste projeto (vertical ou horizontal), só para quem é dono do projeto. */
+    @GetMapping(value = "/capa/{tipo}", produces = {org.springframework.http.MediaType.IMAGE_PNG_VALUE, org.springframework.http.MediaType.IMAGE_JPEG_VALUE})
+    byte[] capa(@PathVariable UUID id, @PathVariable String tipo, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        projeto(who, id);
+        if (!tipo.equals("vertical") && !tipo.equals("horizontal")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var pkg = pacote(id);
+        if (pkg == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var r = db.queryForList("SELECT thumb_" + tipo + " FROM publication_kit WHERE package_id=?", byte[].class, pkg.get("id"));
+        if (r.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return r.getFirst();
     }
 
     /** Gera o link de afiliado de novo, com a credencial do dono, a partir do produto. Só antes de qualquer pedido de publicação. */

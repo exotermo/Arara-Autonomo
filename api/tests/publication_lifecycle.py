@@ -169,6 +169,8 @@ def scenario_publication():
     PO = f'/api/v1/dashboard/projects/{pid}/postagem'
     st, est, = S.api(PO)[:2]
     assert st == 200 and est['videoAprovado'] and est['kitPronto'], est
+    assert est['capaEstado'] == 'pronta' and est['capas']['vertical'], est
+    assert S.api(PO + '/capa/vertical')[1][:4] == b'\x89PNG' and S.api(PO + '/capa/xyz')[0] == 400
     rede = {d['codigo']: d for d in est['destinos']}
     assert est['destinos'][0].get('texto'), 'o texto de cada rede vem para a conferência'
     assert 'YOUTUBE' not in rede and rede['KWAI']['pronta'] and rede['KWAI']['assistida'] and rede['KWAI']['publicacaoId'] is None, rede['KWAI']

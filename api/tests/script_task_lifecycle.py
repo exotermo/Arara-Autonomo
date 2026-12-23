@@ -89,7 +89,9 @@ def api(path, body=None, headers=None, method=None):
     req = urllib.request.Request(f'http://127.0.0.1:{PORT}' + path, data=data, headers=h, method=method or ('GET' if body is None else 'POST'))
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
-            raw = r.read(); return r.status, (json.loads(raw) if raw else None)
+            raw = r.read()
+            if r.headers.get_content_type().startswith('image/'): return r.status, raw
+            return r.status, (json.loads(raw) if raw else None)
     except urllib.error.HTTPError as e:
         raw = e.read()
         try: return e.code, json.loads(raw) if raw else None
