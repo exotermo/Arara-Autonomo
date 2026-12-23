@@ -29,7 +29,7 @@ docker compose -p arara-dev up -d api
    - domínio autorizado `xandehome.api.br`;
    - páginas de política de privacidade e de termos: as páginas públicas da landing.
 4. Em **Acesso a dados (escopos)**, adicione estes escopos:
-   - `openid`, `.../auth/userinfo.email`
+   - `openid`, `https://www.googleapis.com/auth/userinfo.email` (escreva o endereço completo, com `https://`: a forma abreviada com `...` é recusada)
    - `https://www.googleapis.com/auth/youtube.upload`
    - `https://www.googleapis.com/auth/drive.file`
    - `https://www.googleapis.com/auth/yt-analytics.readonly`
