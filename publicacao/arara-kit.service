@@ -11,7 +11,7 @@ After=network-online.target
 Type=simple
 WorkingDirectory=%h/projects/videos-compras-afiliados
 EnvironmentFile=%h/.config/arara/kit.env
-ExecStart=/usr/bin/bash -c 'export BLENDER_OCIO=$(producao-audiovisual/blender/ocio.sh); exec publicacao/.venv/bin/python -m publicacao.kit.kit --intervalo 120'
+ExecStart=/usr/bin/bash -c 'export BLENDER_OCIO=$(producao-audiovisual/blender/ocio.sh); exec publicacao/.venv/bin/python -m publicacao.kit.kit --intervalo 20'
 Restart=on-failure
 RestartSec=120
 Nice=10

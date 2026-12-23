@@ -75,6 +75,10 @@ class PostagemController {
         boolean kit = pkg != null && !db.queryForList("SELECT 1 FROM publication_kit WHERE package_id=?", pkg.get("id")).isEmpty();
         out.put("kitPronto", kit);
         out.put("capas", kit ? Map.of("vertical", true, "horizontal", true) : null);
+        out.put("kitEstimativaS", 100);   // medido: 70 a 90 s por kit (quadros + textos + thumb)
+        out.put("kitDesde", kit || pkg == null ? null : db.queryForObject("""
+            SELECT COALESCE((SELECT max(created_at) FROM audit_event WHERE project_id=? AND event_type='PUBLICATION_KIT_DISCARDED'),
+                            (SELECT updated_at FROM content_project WHERE id=?))""", java.time.OffsetDateTime.class, id, id));
         out.put("capaEstado", kit ? "pronta" : (pkg != null && "VIDEO_APPROVED".equals(p.get("status")) ? "preparando" : "aguardando"));
         com.fasterxml.jackson.databind.JsonNode meta = null;
         if (kit) try { meta = mapper.readTree(db.queryForObject("SELECT metadata::text FROM publication_kit WHERE package_id=?", String.class, pkg.get("id"))); } catch (Exception ignorado) { /* sem prévia do texto */ }
