@@ -33,9 +33,10 @@ docker compose -p arara-dev up -d api
    - `https://www.googleapis.com/auth/youtube.upload`
    - `https://www.googleapis.com/auth/drive.file`
    - `https://www.googleapis.com/auth/yt-analytics.readonly`
-5. Em **Público-alvo → Usuários de teste**, adicione o e-mail Google de cada cliente do beta. O limite é 100.
-   - Enquanto o app não passar pela verificação do Google, só esses usuários conseguem conectar.
-   - Eles verão o aviso "o Google não verificou este app". Para seguir, clicam em **Avançado → Continuar**.
+5. Em **Público-alvo**, deixe o **Status de publicação** em **Em produção** (não clique em "Voltar para o teste").
+   - Em Produção qualquer conta Google conecta, sem cadastrar e-mail, e o token de renovação não expira em 7 dias (no modo Teste expira, e a postagem pararia).
+   - Enquanto o app não for verificado, o limite é de **100 usuários** durante toda a vida do projeto (cada conta que conecta gasta uma vaga, inclusive a sua). A tela mostra o contador.
+   - Os usuários veem o aviso "o Google não verificou este app". Para seguir, clicam em **Avançado → Continuar**.
 6. Em **Clientes → Criar cliente**, preencha:
    - tipo **Aplicativo da Web**;
    - em **URIs de redirecionamento autorizados**, a URI do Google da tabela acima.
