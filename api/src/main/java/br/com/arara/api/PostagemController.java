@@ -1,7 +1,9 @@
 package br.com.arara.api;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,11 +49,14 @@ class PostagemController {
     }
 
     private Map<String, Object> link(UUID projeto) {
-        var l = db.queryForList("SELECT url,url_original FROM affiliate_link WHERE project_id=?", projeto);
+        var l = db.queryForList("SELECT url,url_original,url_fluxo,conversor FROM affiliate_link WHERE project_id=?", projeto);
         var c = db.queryForList("SELECT product_url FROM product_candidate WHERE project_id=? AND superseded_approval_id IS NULL", projeto);
         var m = new LinkedHashMap<String, Object>();
         String url = l.isEmpty() ? null : (String) l.getFirst().get("url");
         m.put("url", url);
+        boolean trocado = !l.isEmpty() && l.getFirst().get("url_fluxo") != null;
+        m.put("trocado", trocado);
+        m.put("linkOriginal", trocado ? l.getFirst().get("url_fluxo") : url);
         m.put("produtoUrl", !c.isEmpty() ? c.getFirst().get("product_url") : (l.isEmpty() ? null : l.getFirst().get("url_original")));
         boolean exemplo = Afiliados.linkDeExemplo(url);
         m.put("valido", url != null && !exemplo);
@@ -133,6 +138,47 @@ class PostagemController {
             db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PUBLICATION_KIT_DISCARDED')", id);
         }
         return Map.of("url", conv.url(), "conversor", conv.conversor() == null ? "" : conv.conversor());
+    }
+
+    record Troca(@NotBlank @jakarta.validation.constraints.Size(max = 2048) String url, @NotNull Boolean confirmo) {}
+
+    /** Troca o link de afiliado por um que o dono informou, só com o consentimento dele e antes de qualquer pedido de publicação. */
+    @PutMapping("/link") @Transactional
+    Map<String, Object> trocarLink(@PathVariable UUID id, @Valid @RequestBody Troca in, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        projeto(who, id);
+        if (!Boolean.TRUE.equals(in.confirmo())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirme que quer trocar o link original");
+        ProductController.validateUrl(in.url());
+        if (Afiliados.linkDeExemplo(in.url())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O link tem uma tag de exemplo (como SUATAG-20) e não paga comissão");
+        var pkg = pacote(id);
+        if (pkg != null && !db.queryForList("SELECT 1 FROM publication WHERE package_id=?", pkg.get("id")).isEmpty())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe pedido de publicação: o link não muda mais");
+        var atual = db.queryForList("SELECT url,url_fluxo FROM affiliate_link WHERE project_id=?", id);
+        if (atual.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Este projeto ainda não tem link de afiliado");
+        Object fluxo = atual.getFirst().get("url_fluxo") != null ? atual.getFirst().get("url_fluxo") : atual.getFirst().get("url");
+        db.update("UPDATE affiliate_link SET url=?,url_fluxo=?,conversor='MANUAL' WHERE project_id=?", in.url(), fluxo, id);
+        descartarKit(pkg, id);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'AFFILIATE_LINK_REPLACED_BY_OWNER')", id);
+        return link(id);
+    }
+
+    /** Volta ao link que veio do fluxo. */
+    @DeleteMapping("/link") @Transactional
+    Map<String, Object> restaurarLink(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        projeto(who, id);
+        var pkg = pacote(id);
+        if (pkg != null && !db.queryForList("SELECT 1 FROM publication WHERE package_id=?", pkg.get("id")).isEmpty())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe pedido de publicação: o link não muda mais");
+        if (db.update("UPDATE affiliate_link SET url=url_fluxo,url_fluxo=NULL,conversor=NULL WHERE project_id=? AND url_fluxo IS NOT NULL", id) != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O link não foi trocado");
+        descartarKit(pkg, id);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'AFFILIATE_LINK_RESTORED_BY_OWNER')", id);
+        return link(id);
+    }
+
+    private void descartarKit(Map<String, Object> pkg, UUID id) {   // os textos do kit levam o link: o worker refaz o kit
+        if (pkg == null) return;
+        db.update("DELETE FROM publication_kit WHERE package_id=?", pkg.get("id"));
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PUBLICATION_KIT_DISCARDED')", id);
     }
 
     record Pedido(@NotEmpty List<String> destinos) {}

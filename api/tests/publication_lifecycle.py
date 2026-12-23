@@ -186,6 +186,13 @@ def scenario_publication():
     assert not S.api(PO)[1]['link']['valido'] and 'exemplo' in S.api(PO)[1]['link']['motivo']
     assert S.api(PO, {'destinos': ['KWAI']})[0] == 409, 'link de exemplo bloqueia o pedido'
     S.sql(f"UPDATE affiliate_link SET url='{original}' WHERE project_id='{pid}'")
+    nova = 'https://s.shopee.com.br/abc123'
+    assert S.api(PO + '/link', {'url': nova, 'confirmo': False}, method='PUT')[0] == 400, 'sem consentimento não troca'
+    assert S.api(PO + '/link', {'url': 'http://x.com/a', 'confirmo': True}, method='PUT')[0] == 400, 'só https'
+    assert S.api(PO + '/link', {'url': 'https://x.com/a?tag=SUATAG-20', 'confirmo': True}, method='PUT')[0] == 400, 'tag de exemplo'
+    assert S.api(PO + '/link', {'url': nova, 'confirmo': True}, method='PUT')[0] == 409, 'com pedido de publicação o link não muda'
+    assert S.api(PO + '/link', method='DELETE')[0] == 409, 'nada a restaurar'
+    assert S.api(PO)[1]['link']['trocado'] is False
     assert S.api(PO, {'destinos': ['FACEBOOK_REELS']})[0] == 400, 'rede desligada não entra'
     assert S.api(PO, {'destinos': ['IG_REELS']})[0] == 400, 'rede sem conta conectada não entra'
     assert S.api(PO, {'destinos': ['TIKTOK']})[0] == 400, 'rede que já tem pedido não entra de novo'
