@@ -36,6 +36,8 @@ class PublicationController {
     private static void require(boolean condition) { ScriptSubmission.require(condition); }
 
     // ---------- destinos ----------
+    @org.springframework.beans.factory.annotation.Value("${YOUTUBE_AUDITADO:false}") private boolean youtubeAuditado;
+
     @GetMapping("/publication-destinations")
     Map<String,Object> destinations() {
         return Map.of("items",db.queryForList("SELECT code,enabled,mode,visibility,updated_at AS \"updatedAt\" FROM publication_destination ORDER BY code"));
@@ -46,6 +48,8 @@ class PublicationController {
     Map<String,Object> configure(@PathVariable String code,@Valid @RequestBody Destination request) {
         require(DESTINATIONS.contains(code));
         // O vídeo é vertical e curto: no YouTube ele já é um Short. "YouTube normal" espera uma versão horizontal.
+        if("YOUTUBE_SHORTS".equals(code) && request.enabled() && "LIVE".equals(request.mode()) && !"PRIVATE".equals(request.visibility()) && !youtubeAuditado)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Enquanto o app não passar pela auditoria da YouTube API, o YouTube só aceita vídeo privado: escolha Privada (ou Ensaio)");
         if("YOUTUBE".equals(code) && request.enabled()) throw new ResponseStatusException(HttpStatus.CONFLICT,"YOUTUBE exige versão horizontal do vídeo; use YOUTUBE_SHORTS");
         db.update("UPDATE publication_destination SET enabled=?,mode=?,visibility=?,updated_at=now() WHERE code=?",request.enabled(),request.mode(),request.visibility(),code);
         return db.queryForMap("SELECT code,enabled,mode,visibility FROM publication_destination WHERE code=?",code);
@@ -274,7 +278,7 @@ class PublicationController {
             case "REHEARSED" -> ProductionController.alert(db,key,project,"🧪 Ensaio em "+dest+" concluído: o publicador fez tudo menos o clique final. Nada foi publicado."+
                 (request.error()==null?"":"\n"+request.error()));
             case "FAILED" -> ProductionController.alert(db,key,project,"⚠️ Publicação em "+dest+" falhou antes de enviar: "+cut(request.error(),400)+
-                "\nNada foi publicado. Para tentar de novo: POST /publications/"+id+"/retry.");
+                "\nNada foi publicado. Corrija o motivo e peça de novo em Exportar → Enviar para aprovação e postar (a rede volta a ficar marcável).");
             case "ASSISTED" -> ProductionController.alert(db,key,project,"📲 "+dest+" é postado por você: baixe o vídeo no painel, poste no app com a legenda abaixo e depois cole o link do post no painel (Publicações → Confirmar).\n\n"+
                 cut(request.error(),1500));
             case "UNKNOWN" -> ProductionController.alert(db,key,project,"⚠️ Publicação em "+dest+" caiu depois do envio: não sei se foi publicada. Não vou repetir sozinho."+

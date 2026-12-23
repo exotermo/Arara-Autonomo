@@ -173,7 +173,8 @@ def scenario_publication():
     assert st == 200 and len(lista['items']) == 7, (st, lista)
     assert S.api('/api/v1/dashboard/publicacao/destinos/KWAI', {'enabled': True, 'mode': 'DRY_RUN', 'visibility': 'PRIVATE'}, method='PUT')[0] == 200
     assert est['kitEstimativaS'] == 100 and est['kitDesde'] is None
-    assert all('desempenho' in d for d in est['destinos'])
+    assert all('desempenho' in d and 'erro' in d for d in est['destinos'])
+    assert S.api('/api/v1/dashboard/publicacao/destinos/YOUTUBE_SHORTS', {'enabled': True, 'mode': 'LIVE', 'visibility': 'PUBLIC'}, method='PUT')[0] == 409, 'YouTube sem auditoria só privado'
     assert est['capaEstado'] == 'pronta' and est['capas']['vertical'], est
     assert S.api(PO + '/capa/vertical')[1][:4] == b'\x89PNG' and S.api(PO + '/capa/xyz')[0] == 400
     rede = {d['codigo']: d for d in est['destinos']}

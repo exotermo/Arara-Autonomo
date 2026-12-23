@@ -100,8 +100,9 @@ class PostagemController {
             else if (conexao != null && !conectadas.contains(conexao)) motivo = "Falta conectar " + CONEXAO_NOME.get(conexao) + " em Integrações.";
             if (meta != null && meta.path(codigo).isObject()) { m.put("titulo", meta.path(codigo).path("titulo").asText("")); m.put("texto", meta.path(codigo).path("texto").asText("")); }
             m.put("pronta", motivo == null); m.put("motivo", motivo); m.put("assistida", "KWAI".equals(codigo));
-            var pub = pkg == null ? List.<Map<String, Object>>of() : db.queryForList("SELECT id,state FROM publication WHERE package_id=? AND destination=?", pkg.get("id"), codigo);
+            var pub = pkg == null ? List.<Map<String, Object>>of() : db.queryForList("SELECT id,state,last_error FROM publication WHERE package_id=? AND destination=?", pkg.get("id"), codigo);
             m.put("publicacaoId", pub.isEmpty() ? null : pub.getFirst().get("id")); m.put("estado", pub.isEmpty() ? null : pub.getFirst().get("state"));
+            m.put("erro", pub.isEmpty() || !java.util.Set.of("FAILED", "NEEDS_HUMAN", "UNKNOWN").contains(pub.getFirst().get("state")) ? null : pub.getFirst().get("last_error"));
             var met = pub.isEmpty() ? List.<Map<String, Object>>of() : db.queryForList(
                 "SELECT dia,views,likes,comentarios,compartilhamentos FROM metrica_video WHERE publication_id=? ORDER BY dia DESC LIMIT 1", pub.getFirst().get("id"));
             m.put("desempenho", met.isEmpty() ? null : met.getFirst());
@@ -197,10 +198,19 @@ class PostagemController {
         if (l.get("url") != null && !Boolean.TRUE.equals(l.get("valido"))) throw new ResponseStatusException(HttpStatus.CONFLICT, (String) l.get("motivo"));
         var prontas = new java.util.HashSet<String>();
         @SuppressWarnings("unchecked") var destinos = (List<Map<String, Object>>) e.get("destinos");
-        for (var d : destinos) if (Boolean.TRUE.equals(d.get("pronta")) && d.get("publicacaoId") == null) prontas.add((String) d.get("codigo"));
-        for (String c : in.destinos()) if (!prontas.contains(c)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rede " + c + " não está pronta ou já tem pedido");
+        var refazer = new java.util.HashMap<String, UUID>();   // pedido que falhou, foi recusado ou pediu ação humana: novo pedido com a configuração atual
+        for (var d : destinos) {
+            if (!Boolean.TRUE.equals(d.get("pronta"))) continue;
+            if (d.get("publicacaoId") == null) prontas.add((String) d.get("codigo"));
+            else if (java.util.Set.of("FAILED", "REJECTED", "NEEDS_HUMAN").contains(d.get("estado"))) refazer.put((String) d.get("codigo"), (UUID) d.get("publicacaoId"));
+        }
+        for (String c : in.destinos()) if (!prontas.contains(c) && !refazer.containsKey(c)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rede " + c + " não está pronta ou já tem pedido");
         var pkg = pacote(id);
-        var criados = publicacoes.createRequests((UUID) pkg.get("id"), id, ((Number) pkg.get("version")).intValue(), new java.util.HashSet<>(in.destinos()));
+        var novos = new java.util.HashSet<String>(in.destinos());
+        novos.removeAll(refazer.keySet());
+        var criados = new ArrayList<Object>();
+        if (!novos.isEmpty()) criados.addAll(publicacoes.createRequests((UUID) pkg.get("id"), id, ((Number) pkg.get("version")).intValue(), novos));
+        for (String c : in.destinos()) if (refazer.containsKey(c)) criados.add(publicacoes.requestAgain(refazer.get(c)));
         return Map.of("criados", criados);
     }
 }
