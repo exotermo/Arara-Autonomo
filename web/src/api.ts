@@ -56,6 +56,35 @@ export interface Brief {
   sobMedida?: boolean
 }
 
+export interface DestinoPostagem {
+  codigo: string
+  nome: string
+  modo: 'DRY_RUN' | 'LIVE'
+  pronta: boolean
+  motivo: string | null
+  assistida: boolean
+  titulo?: string | null
+  texto?: string | null
+  publicacaoId: string | null
+  estado: string | null
+}
+export interface DestinoPublicacao {
+  code: string
+  enabled: boolean
+  mode: 'DRY_RUN' | 'LIVE'
+  visibility: 'PRIVATE' | 'UNLISTED' | 'PUBLIC'
+}
+export type FormatoCapa = 'vertical' | 'horizontal'
+export interface PostagemProjeto {
+  capaEstado: 'pronta' | 'preparando' | 'aguardando'
+  capas: Record<FormatoCapa, boolean> | null
+  videoAprovado: boolean
+  kitPronto: boolean
+  videoExportadoId: string | null
+  link: { url: string | null; produtoUrl: string | null; valido: boolean; motivo: string | null }
+  destinos: DestinoPostagem[]
+}
+
 export interface JobEdicao { id: string; hash: string; state: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED'; attempts: number; error: string | null; bytes: number | null; temVideo: boolean; arquivoId: string | null; atualizadoEm: string }
 export interface Marcador { id: string; tMs: number; texto: string; camada: 1 | 3; estado: 'ABERTO' | 'APLICADO' | 'IGNORADO' | 'ENVIADO'; rodada: number | null }
 export interface Midia { legendas: { ini: number; fim: number; texto: string }[]; fala: [number, number][]; picos: { por_s: number; dados: number[] }; atraso: number }
@@ -83,7 +112,7 @@ export class ErroApi extends Error {
 /** Avisa o App que a sessão acabou (401 fora das rotas de login). */
 export const EVENTO_SEM_SESSAO = 'arara:sem-sessao'
 
-async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'DELETE' | 'PUT' | 'PATCH'): Promise<T> {
+async function pedir<T>(caminho: string, corpo?: unknown, metodo?: 'POST' | 'DELETE' | 'PUT' | 'PATCH'): Promise<T> {
   const r = await fetch(caminho, {
     method: metodo ?? (corpo === undefined ? 'GET' : 'POST'),
     // X-Arara: a API só aceita pedidos que mudam estado vindos desta página (defesa contra CSRF).
@@ -405,6 +434,22 @@ export const api = {
     pedir<{ reenviado: boolean }>(`/api/v1/dashboard/projects/${id}/approvals/${aprovacao}/reenviar`, {}),
   renovar: (id: string, aprovacao: string, revisado: boolean) =>
     pedir<{ approvalId: string }>(`/api/v1/projects/${id}/approvals/${aprovacao}/renew`, { reviewConfirmed: revisado }),
+  destinosPublicacao: () => pedir<{ items: DestinoPublicacao[] }>('/api/v1/dashboard/publicacao/destinos'),
+  salvarDestino: ({ code, enabled, mode, visibility }: DestinoPublicacao) =>
+    pedir<void>(`/api/v1/dashboard/publicacao/destinos/${encodeURIComponent(code)}`, { enabled, mode, visibility }, 'PUT'),
+  capaPostagem: async (id: string, formato: FormatoCapa, signal: AbortSignal) => {
+    const r = await fetch(`/api/v1/dashboard/projects/${id}/postagem/capa/${formato}`, {
+      headers: { 'X-Arara': '1' }, credentials: 'same-origin', signal,
+    })
+    if (r.status === 401) dispatchEvent(new Event(EVENTO_SEM_SESSAO))
+    if (!r.ok) throw new ErroApi(r.status, 'Não foi possível carregar a capa.')
+    return r.blob()
+  },
+  postagem: (id: string) => pedir<PostagemProjeto>(`/api/v1/dashboard/projects/${id}/postagem`),
+  gerarLinkPostagem: (id: string) =>
+    pedir<{ url: string; conversor: string }>(`/api/v1/dashboard/projects/${id}/postagem/link`, undefined, 'POST'),
+  pedirPostagem: (id: string, destinos: string[]) =>
+    pedir<{ criados: unknown[] }>(`/api/v1/dashboard/projects/${id}/postagem`, { destinos }),
   edicao: (id: string) => pedir<EdicaoEstado>(`/api/v1/dashboard/projects/${id}/edicao`),
   salvarEdicao: (id: string, edl: unknown) => pedir<{ hash: string }>(`/api/v1/dashboard/projects/${id}/edicao`, edl, 'PUT'),
   exportarEdicao: (id: string) => pedir<{ jobId: string; state: string; reaproveitado: boolean }>(`/api/v1/dashboard/projects/${id}/edicao/exportar`, {}),
