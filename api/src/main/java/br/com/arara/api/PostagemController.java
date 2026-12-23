@@ -93,6 +93,9 @@ class PostagemController {
             m.put("pronta", motivo == null); m.put("motivo", motivo); m.put("assistida", "KWAI".equals(codigo));
             var pub = pkg == null ? List.<Map<String, Object>>of() : db.queryForList("SELECT id,state FROM publication WHERE package_id=? AND destination=?", pkg.get("id"), codigo);
             m.put("publicacaoId", pub.isEmpty() ? null : pub.getFirst().get("id")); m.put("estado", pub.isEmpty() ? null : pub.getFirst().get("state"));
+            var met = pub.isEmpty() ? List.<Map<String, Object>>of() : db.queryForList(
+                "SELECT dia,views,likes,comentarios,compartilhamentos FROM metrica_video WHERE publication_id=? ORDER BY dia DESC LIMIT 1", pub.getFirst().get("id"));
+            m.put("desempenho", met.isEmpty() ? null : met.getFirst());
             destinos.add(m);
         }
         out.put("destinos", destinos);

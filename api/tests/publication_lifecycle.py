@@ -172,6 +172,7 @@ def scenario_publication():
     st, lista = S.api('/api/v1/dashboard/publicacao/destinos')[:2]
     assert st == 200 and len(lista['items']) == 7, (st, lista)
     assert S.api('/api/v1/dashboard/publicacao/destinos/KWAI', {'enabled': True, 'mode': 'DRY_RUN', 'visibility': 'PRIVATE'}, method='PUT')[0] == 200
+    assert all('desempenho' in d for d in est['destinos'])
     assert est['capaEstado'] == 'pronta' and est['capas']['vertical'], est
     assert S.api(PO + '/capa/vertical')[1][:4] == b'\x89PNG' and S.api(PO + '/capa/xyz')[0] == 400
     rede = {d['codigo']: d for d in est['destinos']}
