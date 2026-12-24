@@ -372,6 +372,16 @@ def tarefas(ana, bia, uid):
     assert 'Publicados hoje' in corpo and 'Kwai' in corpo and '1.234 views' in corpo and 'Integrações → Avisos' in corpo, corpo
     assert http('/api/v1/integracoes/tarefas/resumo?hora=23', {}, bearer=True)[1]['enviados'] == 0, 'uma vez por dia'
     assert sql("select count(*) from resumo_enviado where canais=''") != '0', 'quem não teve novidade fica marcado sem mensagem'
+    assert '+234 views novas hoje' in corpo and 'Melhor da semana' in corpo, corpo
+    # relatório semanal: só no domingo, na hora do cliente, uma vez por semana
+    assert http('/api/v1/integracoes/tarefas/semanal?hora=23&dia=2026-12-23', {}, bearer=True)[1]['enviados'] == 0, 'só no domingo'
+    assert http('/api/v1/integracoes/tarefas/semanal?hora=21&dia=2026-12-27', {}, bearer=True)[1]['enviados'] == 0, 'antes da hora do cliente'
+    assert http('/api/v1/integracoes/tarefas/semanal?hora=23&dia=2026-12-27', {}, bearer=True)[1]['enviados'] == 1, 'só a ana tem vídeos'
+    linhas = sql("select canal||'|'||para from email_outbox where assunto='Arara: seu relatório da semana' order by canal")
+    assert linhas.split() == ['EMAIL|ana@exemplo.com', 'WHATSAPP|5511999998888'], linhas
+    corpo = sql("select corpo from email_outbox where canal='EMAIL' and assunto='Arara: seu relatório da semana'")
+    assert 'Desempenho dos últimos 7 dias' in corpo and 'Baixar relatório' in corpo and 'TikTok' in corpo, corpo
+    assert http('/api/v1/integracoes/tarefas/semanal?hora=23&dia=2026-12-27', {}, bearer=True)[1]['enviados'] == 0, 'uma vez por semana'
     print('OK: Kwai assistido, métricas, Drive e resumo do dia')
     # Swagger público da API aberta e dos webhooks, servido pela própria API (lista fechada de arquivos)
     with urllib.request.urlopen(A.BASE + '/api/v1/public/docs', timeout=15) as r: html = r.read().decode(); assert 'swagger-ui-bundle.js' in html and 'text/html' in r.headers['Content-Type']

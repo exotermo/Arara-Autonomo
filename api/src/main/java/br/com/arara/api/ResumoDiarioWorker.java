@@ -31,10 +31,11 @@ class ResumoDiarioWorker {
     private final String painel;
     private final boolean ativo;
     private final ObjectMapper json = new ObjectMapper();
+    private final DesempenhoController desempenho;
 
     /** ARARA_RESUMO_ATIVO liga o envio automático (mensagens reais a clientes reais): desligado até o administrador decidir. */
-    ResumoDiarioWorker(JdbcTemplate db, @Value("${ARARA_PUBLIC_URL:}") String painel, @Value("${ARARA_RESUMO_ATIVO:false}") boolean ativo) {
-        this.db = db; this.painel = painel.replaceAll("/+$", ""); this.ativo = ativo;
+    ResumoDiarioWorker(JdbcTemplate db, @Value("${ARARA_PUBLIC_URL:}") String painel, @Value("${ARARA_RESUMO_ATIVO:false}") boolean ativo, DesempenhoController desempenho) {
+        this.desempenho = desempenho; this.db = db; this.painel = painel.replaceAll("/+$", ""); this.ativo = ativo;
     }
 
     @Scheduled(fixedDelayString = "${ARARA_RESUMO_POLL_MS:300000}", initialDelay = 60_000)
@@ -60,6 +61,16 @@ class ResumoDiarioWorker {
         if (!(boolean) d.get("temNovidade")) return false;
         String texto = texto(nome, d, hoje);
         String assunto = "Arara: seu resumo de " + DIA.format(hoje);
+        var canais = entregar(email, wpp, mail, assunto, texto);
+        db.update("UPDATE resumo_enviado SET canais=? WHERE user_id=? AND dia=?", String.join(",", canais), usuario, hoje);
+        try {
+            db.queryForList("SELECT arara_emitir(?,'daily.summary',NULL,?::jsonb)", usuario, json.writeValueAsString(d));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) { /* o resumo já saiu; o evento é extra */ }
+        return true;
+    }
+
+    /** Põe o texto na fila de e-mail e/ou de WhatsApp do cliente (só com telefone e aceite do WhatsApp). Devolve os canais usados. */
+    List<String> entregar(String email, boolean wpp, boolean mail, String assunto, String texto) {
         var canais = new ArrayList<String>();
         if (mail && email != null && email.contains("@")) {
             db.update("INSERT INTO email_outbox(canal,para,assunto,corpo) VALUES('EMAIL',?,?,?)", email, assunto, texto);
@@ -74,11 +85,7 @@ class ResumoDiarioWorker {
                 canais.add("WHATSAPP");
             }
         }
-        db.update("UPDATE resumo_enviado SET canais=? WHERE user_id=? AND dia=?", String.join(",", canais), usuario, hoje);
-        try {
-            db.queryForList("SELECT arara_emitir(?,'daily.summary',NULL,?::jsonb)", usuario, json.writeValueAsString(d));
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) { /* o resumo já saiu; o evento é extra */ }
-        return true;
+        return canais;
     }
 
     Map<String, Object> dados(UUID u, LocalDate hoje) {
@@ -105,6 +112,13 @@ class ResumoDiarioWorker {
             WITH ultima AS (SELECT DISTINCT ON (m.publication_id) m.views FROM metrica_video m JOIN publication x ON x.id=m.publication_id
                             JOIN content_project p ON p.id=x.project_id WHERE p.owner_id=? ORDER BY m.publication_id,m.dia DESC)
             SELECT coalesce(sum(views),0) FROM ultima""", Long.class, u));
+        // novidade de hoje: views acrescentadas pela coleta de hoje (série do dia) e o melhor vídeo da semana
+        var sem = desempenho.calcular(u, 7);
+        @SuppressWarnings("unchecked") var serie = (List<Map<String, Object>>) sem.get("serie");
+        d.put("viewsHoje", serie.isEmpty() ? 0L : ((Number) serie.getLast().get("views")).longValue());
+        @SuppressWarnings("unchecked") var videosSem = (List<Map<String, Object>>) sem.get("porVideo");
+        d.put("melhorVideo", videosSem.isEmpty() || videosSem.getFirst().get("views") == null ? null : Map.of("titulo", String.valueOf(videosSem.getFirst().get("titulo")),
+            "rede", String.valueOf(videosSem.getFirst().get("rede")), "views", videosSem.getFirst().get("views")));
         var vendas = db.queryForMap("""
             SELECT count(*) AS n,coalesce(sum(comissao),0) AS comissao FROM venda_afiliado WHERE user_id=? AND dia=?""", u, hoje);
         d.put("vendasHoje", ((Number) vendas.get("n")).intValue());
@@ -127,7 +141,7 @@ class ResumoDiarioWorker {
             ORDER BY p.score DESC,p.id LIMIT ?""", u, u, u, quantos);
         d.put("achadosRadar", achados);
         boolean novidade = !achados.isEmpty() || !prontos.isEmpty() || (int) d.get("aprovacoesPendentes") > 0 || !((List<?>) d.get("publicados")).isEmpty()
-            || (int) d.get("esperandoVoce") > 0 || (int) d.get("falhas") > 0 || (int) d.get("vendasHoje") > 0;
+            || (long) d.get("viewsHoje") > 0 || (int) d.get("esperandoVoce") > 0 || (int) d.get("falhas") > 0 || (int) d.get("vendasHoje") > 0;
         d.put("temNovidade", novidade);
         return d;
     }
@@ -155,6 +169,15 @@ class ResumoDiarioWorker {
         if (falhas > 0) t.append("⚠️ ").append(falhas).append(falhas == 1 ? " envio deu problema" : " envios deram problema").append(" hoje: veja no painel\n");
         long views = ((Number) d.get("viewsTotais")).longValue();
         if (views > 0) t.append("👀 ").append(String.format(Locale.forLanguageTag("pt-BR"), "%,d", views)).append(" views somadas nos vídeos do último mês\n");
+        long hojeViews = (long) d.get("viewsHoje");
+        if (hojeViews > 0) t.append("📈 +").append(String.format(Locale.forLanguageTag("pt-BR"), "%,d", hojeViews)).append(" views novas hoje\n");
+        @SuppressWarnings("unchecked") var melhor = (Map<String, Object>) d.get("melhorVideo");
+        if (melhor != null) {
+            String titulo = (String) melhor.get("titulo");
+            t.append("🏆 Melhor da semana: ").append(titulo.length() > 50 ? titulo.substring(0, 49) + "…" : titulo).append(" (")
+                .append(PublicationController.NAMES.getOrDefault((String) melhor.get("rede"), (String) melhor.get("rede")).replaceAll(" \\(.*\\)", ""))
+                .append("), ").append(String.format(Locale.forLanguageTag("pt-BR"), "%,d", ((Number) melhor.get("views")).longValue())).append(" views\n");
+        }
         int vendas = (int) d.get("vendasHoje");
         if (vendas > 0) t.append("💰 ").append(vendas).append(vendas == 1 ? " venda" : " vendas").append(" hoje, R$ ")
             .append(String.format(Locale.forLanguageTag("pt-BR"), "%.2f", ((BigDecimal) d.get("comissaoHoje")).doubleValue())).append(" de comissão\n");

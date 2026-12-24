@@ -98,6 +98,12 @@ def cenario():
     assert 'Porta-temperos' in r and 'Abridor' in r and 'Tapete' not in r and 'Escorredor' not in r and 'Organizador' not in r, r
     # STATUS
     n = len(MENSAGENS); dizer('STATUS'); resposta('tema para aprovar', n)
+    # METRICAS: texto + PDF como anexo (mensagem nova), argumento inválido explica o uso
+    n = len(MENSAGENS); dizer('METRICAS'); m = resposta('Desempenho dos', n)
+    anexo = m.get('attachment') or m.get('attachments') or m
+    assert 'application/pdf' in json.dumps(m) and 'relatorio-arara-' in json.dumps(m), json.dumps(m)[:300]
+    n = len(MENSAGENS); dizer('METRICAS abc'); resposta('Use METRICAS', n)
+    n = len(MENSAGENS); dizer('METRICAS 400'); resposta('Use METRICAS', n)
     # texto livre não vira comando; aprovar continua funcionando como antes
     inbox = len(MENSAGENS); assert dizer('oi tudo bem') == 202; time.sleep(1.5); assert len(MENSAGENS) == inbox
     ap = sql("select id from approval_request where kind='TOPIC' and status='PENDING'")

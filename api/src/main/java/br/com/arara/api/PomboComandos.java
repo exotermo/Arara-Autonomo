@@ -15,19 +15,20 @@ import java.util.*;
  */
 @Component
 class PomboComandos {
-    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "AFILIADO", "DESCARTAR", "STATUS", "LINK");
+    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "AFILIADO", "DESCARTAR", "STATUS", "LINK", "METRICAS");
     private static final int SUGESTOES = 3, VALIDADE_HORAS = 48, REPETIR_DIAS = 7;
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final String horaResumo;
     private final ProductController produtos;
     private final RadarController radar;
+    private final DesempenhoController desempenho;
     private final IdeiaSobDemanda sobDemanda;
     private final org.springframework.transaction.support.TransactionTemplate savepoint;
 
-    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos, RadarController radar,
+    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos, RadarController radar, DesempenhoController desempenho,
                   org.springframework.transaction.PlatformTransactionManager tx, IdeiaSobDemanda sobDemanda) {
-        this.sobDemanda = sobDemanda;
+        this.sobDemanda = sobDemanda; this.desempenho = desempenho;
         this.db = db; this.json = json; this.produtos = produtos; this.radar = radar; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
         // Comando recusado (link inválido, etapa errada) volta só até o savepoint: o webhook do Pombo segue e responde o motivo.
         this.savepoint = new org.springframework.transaction.support.TransactionTemplate(tx);
@@ -55,6 +56,7 @@ class PomboComandos {
             case "AFILIADO" -> responder(linkAfiliado(user, arg));
             case "DESCARTAR" -> responder(descartar(user, arg));
             case "LINK" -> responder(registrarLink(user, arg));
+            case "METRICAS" -> metricas(user, arg);
             default -> responder(status(user));
         }
         return true;
@@ -74,6 +76,7 @@ class PomboComandos {
         AFILIADO 2 - gera o seu link de afiliado do produto 2
         DESCARTAR 2 - tira o produto 2 da lista
         STATUS - o que está andando e o que espera você
+        METRICAS - desempenho dos últimos 7 dias, com o PDF (METRICAS 30 para 30 dias)
         LINK https://... - registra o link de afiliado do projeto que espera o link
         Para decidir um pedido: APROVAR <código> ou REJEITAR <código>.""";
 
@@ -231,6 +234,24 @@ class PomboComandos {
         String preco = i.get("preco") == null ? null : "R$ " + String.format(Locale.US, "%.2f", ((Number) i.get("preco")).doubleValue()).replace('.', ',');
         String url = (String) i.get("url");
         produtos.candidate(projeto, new ProductController.Candidate(cortar((String) i.get("nome"), 300), url, preco, "Não verificado: dados do Radar", url));
+    }
+
+    /** METRICAS [dias]: números por rede e o PDF do relatório, como mensagem nova com anexo. */
+    void metricas(UUID user, String arg) {
+        int dias = 7;
+        if (!arg.isBlank()) {
+            try { dias = Integer.parseInt(arg.strip().split("\\s+")[0]); } catch (NumberFormatException e) { responder("Use METRICAS ou METRICAS 30 (de 1 a 90 dias)."); return; }
+            if (dias < 1 || dias > 90) { responder("Use METRICAS ou METRICAS 30 (de 1 a 90 dias)."); return; }
+        }
+        var d = desempenho.calcular(user, dias);
+        String texto = DesempenhoController.resumoTexto(d, dias);
+        try {
+            String nome = db.queryForList("SELECT nome FROM app_user WHERE id=?", String.class, user).stream().findFirst().orElse("");
+            byte[] pdf = RelatorioPdf.gerar(nome == null ? "" : nome, d);
+            db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_ALERT',?,jsonb_build_object('text',?::text,'anexo_nome',?::text,'anexo_tipo','application/pdf','anexo_b64',?::text))",
+                UUID.randomUUID(), "wa-metricas:" + UUID.randomUUID(), texto, "relatorio-arara-" + java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")) + ".pdf",
+                java.util.Base64.getEncoder().encodeToString(pdf));
+        } catch (java.io.IOException e) { responder(texto); }
     }
 
     String status(UUID user) {

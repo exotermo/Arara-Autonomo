@@ -43,7 +43,10 @@ class DesempenhoController {
 
     @GetMapping("/api/v1/dashboard/desempenho")
     Map<String, Object> desempenho(@RequestParam(defaultValue = "30") int dias, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
-        UUID usuario = who.exigirUsuario();
+        return calcular(who.exigirUsuario(), dias);
+    }
+
+    Map<String, Object> calcular(UUID usuario, int dias) {
         if (dias < 1 || dias > 365) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "dias de 1 a 365");
         LocalDate fim = LocalDate.now(SP), inicio = fim.minusDays(dias - 1L);
 
@@ -142,5 +145,39 @@ class DesempenhoController {
         out.put("avisos", avisos);
         out.put("observacao", "Views, curtidas e comentários são o total acumulado até a última coleta; a série mostra o que foi acrescentado entre coletas seguidas.");
         return out;
+    }
+
+    private static String redeCurta(Object rede) {
+        return PublicationController.NAMES.getOrDefault((String) rede, (String) rede).replaceAll(" \\(.*\\)", "");
+    }
+
+    /** Texto de WhatsApp/e-mail com o desempenho dos últimos `dias` dias (a partir do que {@link #calcular} devolve). */
+    @SuppressWarnings("unchecked")
+    static String resumoTexto(Map<String, Object> d, int dias) {
+        var t = (Map<String, Object>) d.get("totais");
+        var out = new StringBuilder("📊 *Desempenho dos últimos " + dias + " dias*\n");
+        long views = n(t.get("views"));
+        var br = java.util.Locale.forLanguageTag("pt-BR");
+        if (n(t.get("videos")) == 0) return out.append("Nenhum vídeo publicado no período.").toString();
+        if (views == 0 && ((List<Map<String, Object>>) d.get("porRede")).isEmpty())
+            return out.append("Seus vídeos já saíram, mas as métricas ainda não foram coletadas (a coleta roda uma vez por dia, depois das 6h).").toString();
+        out.append(String.format(br, "👀 %,d views em %d vídeos · ❤️ %,d · 💬 %,d · engajamento %s%%\n", views, n(t.get("videos")), n(t.get("likes")), n(t.get("comentarios")),
+            String.format(br, "%.1f", ((Number) t.get("engajamento")).doubleValue())));
+        long novas = 0;
+        for (var s : (List<Map<String, Object>>) d.get("serie")) novas += n(s.get("views"));
+        if (novas > 0) out.append(String.format(br, "📈 +%,d views novas no período\n", novas));
+        for (var r : (List<Map<String, Object>>) d.get("porRede"))
+            out.append(String.format(br, "  • %s: %,d views (%s%%)\n", r.get("nome").toString().replaceAll(" \\(.*\\)", ""), n(r.get("views")),
+                String.format(br, "%.1f", ((Number) r.get("engajamento")).doubleValue())));
+        for (var v : (List<Map<String, Object>>) d.get("porVideo")) {
+            if (v.get("views") == null) continue;
+            String titulo = String.valueOf(v.get("titulo"));
+            out.append(String.format(br, "🏆 Melhor: %s (%s), %,d views\n", titulo.length() > 60 ? titulo.substring(0, 59) + "…" : titulo, redeCurta(v.get("rede")), n(v.get("views"))));
+            break;
+        }
+        var vendas = (Map<String, Object>) d.get("vendas");
+        if (n(vendas.get("pedidos")) > 0)
+            out.append(String.format(br, "💰 %d pedidos, R$ %.2f de comissão\n", n(vendas.get("pedidos")), ((Number) vendas.get("comissao")).doubleValue()));
+        return out.toString().strip();
     }
 }

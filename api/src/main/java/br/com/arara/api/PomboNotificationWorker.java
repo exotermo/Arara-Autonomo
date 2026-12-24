@@ -43,14 +43,15 @@ class PomboNotificationWorker {
     @Scheduled(fixedDelayString="${ARARA_POMBO_POLL_MS:5000}")
     void poll() {
         db.update("UPDATE job SET status='FAILED' WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts>="+MAX_TENTATIVAS+" AND ((status='LEASED' AND lease_until<now()) OR status='READY')");
-        var jobs=db.queryForList("UPDATE job SET status='LEASED',attempts=attempts+1,lease_until=now()+interval '180 seconds' WHERE id=(SELECT id FROM job WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts<5 AND ((status='READY' AND available_at<=now()) OR (status='LEASED' AND lease_until<now())) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,attempts,kind,payload->>'approval_id' AS approval_id,payload->>'text' AS alert_text,payload->>'package_id' AS package_id");
+        var jobs=db.queryForList("UPDATE job SET status='LEASED',attempts=attempts+1,lease_until=now()+interval '180 seconds' WHERE id=(SELECT id FROM job WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts<5 AND ((status='READY' AND available_at<=now()) OR (status='LEASED' AND lease_until<now())) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,attempts,kind,payload->>'approval_id' AS approval_id,payload->>'text' AS alert_text,payload->>'anexo_b64' AS anexo_b64,payload->>'anexo_nome' AS anexo_nome,payload->>'anexo_tipo' AS anexo_tipo,payload->>'package_id' AS package_id");
         if (jobs.isEmpty()) return;
         var job=jobs.getFirst(); UUID id=(UUID)job.get("id"); int attempt=((Number)job.get("attempts")).intValue(); String approvalId=(String)job.get("approval_id");
         try {
             if ("NOTIFY_ALERT".equals(job.get("kind"))) {
                 String text=(String)job.get("alert_text");
                 if (text==null || text.isBlank()) { finish(id,attempt,"FAILED"); return; }
-                complete(id,attempt,send(cut(text,1500),"arara-alert-"+id,null));
+                Map<String,Object> anexo=job.get("anexo_b64")==null?null:Map.of("filename",String.valueOf(job.get("anexo_nome")),"contentType",String.valueOf(job.get("anexo_tipo")),"contentBase64",(String)job.get("anexo_b64"));
+                complete(id,attempt,send(cut(text,1500),"arara-alert-"+id,anexo));
                 return;
             }
             if ("NOTIFY_FINAL".equals(job.get("kind"))) {

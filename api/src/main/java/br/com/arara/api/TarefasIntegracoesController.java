@@ -19,18 +19,20 @@ class TarefasIntegracoesController {
     private final ResumoDiarioWorker resumo;
     private final MetricasWorker metricas;
     private final DriveWorker drive;
+    private final RelatorioSemanalWorker semanal;
 
-    TarefasIntegracoesController(ResumoDiarioWorker resumo, MetricasWorker metricas, DriveWorker drive) {
-        this.resumo = resumo; this.metricas = metricas; this.drive = drive;
+    TarefasIntegracoesController(ResumoDiarioWorker resumo, MetricasWorker metricas, DriveWorker drive, RelatorioSemanalWorker semanal) {
+        this.semanal = semanal; this.resumo = resumo; this.metricas = metricas; this.drive = drive;
     }
 
     @PostMapping("/{tarefa}")
-    Map<String, Object> rodar(@PathVariable String tarefa, @RequestParam(required = false) Integer hora,
+    Map<String, Object> rodar(@PathVariable String tarefa, @RequestParam(required = false) Integer hora, @RequestParam(required = false) LocalDate dia,
                               @RequestAttribute(Principal.ATRIBUTO) Principal who) {
         if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         LocalDate hoje = LocalDate.now(SP);
         return switch (tarefa) {
             case "resumo" -> Map.of("enviados", resumo.rodar(hoje, hora == null ? LocalTime.now(SP).getHour() : Math.max(0, Math.min(23, hora))));
+            case "semanal" -> Map.of("enviados", semanal.rodar(dia == null ? hoje : dia, hora == null ? LocalTime.now(SP).getHour() : Math.max(0, Math.min(23, hora))));
             case "metricas" -> { int n = metricas.coletarVideos(hoje, 200); metricas.coletarVendas(hoje); yield Map.of("videos", n); }
             case "drive" -> { drive.ciclo(); yield Map.of("ok", true); }
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
