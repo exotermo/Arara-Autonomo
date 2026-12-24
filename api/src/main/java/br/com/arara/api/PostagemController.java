@@ -202,7 +202,7 @@ class PostagemController {
         for (var d : destinos) {
             if (!Boolean.TRUE.equals(d.get("pronta"))) continue;
             if (d.get("publicacaoId") == null) prontas.add((String) d.get("codigo"));
-            else if (java.util.Set.of("FAILED", "REJECTED", "NEEDS_HUMAN").contains(d.get("estado"))) refazer.put((String) d.get("codigo"), (UUID) d.get("publicacaoId"));
+            else if ((java.util.Set.of("FAILED", "REJECTED", "NEEDS_HUMAN").contains(d.get("estado")) || ("REHEARSED".equals(d.get("estado")) && "LIVE".equals(d.get("modo"))))) refazer.put((String) d.get("codigo"), (UUID) d.get("publicacaoId"));
         }
         for (String c : in.destinos()) if (!prontas.contains(c) && !refazer.containsKey(c)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rede " + c + " não está pronta ou já tem pedido");
         var pkg = pacote(id);
