@@ -200,7 +200,20 @@ def config_instagram(tk, base=None):
     return cfg
 
 
+def config_instagram_direto(tk, base=None):
+    """Login unificado sem Página: o token da conta (ex.: usuário do sistema) acessa o Instagram direto pelo id da conta."""
+    cfg = dict(base or carregar_config())
+    for k in ("META_PAGE_ID", "META_PAGE_TOKEN", "META_IG_USER_ID"):
+        cfg.pop(k, None)
+    cfg["META_PAGE_TOKEN"], cfg["META_IG_USER_ID"] = tk["accessToken"], tk["ig_id"]
+    return cfg
+
+
 def publicar(envio, meta=None):
+    if meta is None and envio.destino in ("IG_REELS", "IG_STORY"):
+        tk = envio.credencial("meta")
+        if tk and tk.get("ig_id") and not tk.get("pagina_id"):   # conexão Meta sem Página: o Instagram vai direto pelo token
+            meta = Meta(cfg=config_instagram_direto(tk))
     if meta is None and envio.destino in ("IG_REELS", "IG_STORY"):
         tk = envio.credencial("instagram")   # login do Instagram tem preferência: não depende de Página do Facebook
         if tk:

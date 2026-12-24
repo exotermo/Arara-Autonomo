@@ -40,7 +40,11 @@ class MetaOAuth implements ProvedorOAuth {
     @Override public String nome() { return "Instagram e Facebook"; }
     @Override public boolean configurado() { return !appId.isEmpty() && !segredo.isEmpty(); }
     @Override public List<String> escoposObrigatorios() { return List.of("instagram_content_publish"); }
-    @Override public List<String> escoposDesejados() { return List.of("instagram_content_publish", "pages_manage_posts", "instagram_manage_insights", "read_insights"); }
+    @Override public List<String> escoposDesejados() {
+        // com a configuração do Login para Empresas (Instagram sem Página), as permissões de Página e de métricas não existem
+        return configId.isEmpty() ? List.of("instagram_content_publish", "pages_manage_posts", "instagram_manage_insights", "read_insights")
+            : List.of("instagram_content_publish", "instagram_basic");
+    }
 
     @Override public String limite() {
         String base = "Precisa de Instagram profissional (Criador ou Empresa) ligado a uma Página do Facebook.";

@@ -305,6 +305,16 @@ class Meta(unittest.TestCase):
         with self.assertRaises(PrecisaHumano):
             meta.config_instagram({"accessToken": "x"}, base)
 
+    def test_conexao_meta_sem_pagina_publica_no_instagram_pelo_id_da_conta(self):
+        envio = self.envio()
+        envio.credencial = lambda slug: {"accessToken": "sys" * 15, "ig_id": "1784"} if slug == "meta" else None
+        base = {"META_GRAPH_URL": self.cfg["META_GRAPH_URL"], "META_RUPLOAD_URL": self.cfg["META_RUPLOAD_URL"]}
+        cfg = meta.config_instagram_direto(envio.credencial("meta"), base)
+        self.assertEqual((cfg["META_IG_USER_ID"], "META_PAGE_ID" in cfg), ("1784", False))
+        r = meta.publicar(envio, meta.Meta(cfg, espera=0.01, limite_s=5))
+        self.assertEqual((r.status, r.remote_id), ("publicado", "M1"))
+        self.assertEqual(_Graph.estado["auth"], {"OAuth " + "sys" * 15})
+
     def test_ensaio_processa_mas_nao_publica(self):
         r = meta.publicar(self.envio(ensaio=True, vis="PRIVATE"), self.m())
         self.assertEqual(r.status, "ensaiado")
