@@ -343,6 +343,9 @@ def tarefas(ana, bia, uid):
     assert sum(d['views'] for d in dz['serie']) == 234 and len(dz['serie']) == 30 and float(dz['vendas']['comissao']) == 7.5 and dz['vendas']['porLoja'][0]['loja'] == 'SHOPEE', dz
     assert http('/api/v1/dashboard/desempenho?dias=30', cookie=bia)[1]['totais']['views'] == 0, 'cada um vê só os seus'
     assert http('/api/v1/dashboard/desempenho?dias=0', cookie=ana)[0] == 400
+    st, cab = get('/api/v1/dashboard/desempenho/relatorio.pdf?dias=30', {'Cookie': 'arara_sessao=' + ana, 'X-Arara': '1'})
+    assert st == 200 and cab['Content-Type'].startswith('application/pdf') and 'relatorio-arara-' in cab['Content-Disposition'], (st, cab)
+    assert get('/api/v1/dashboard/desempenho/relatorio.pdf')[0] in (401, 403), 'PDF só com sessão'
     assert http('/api/v1/integracoes/tarefas/metricas', {}, bearer=True)[1]['videos'] == 0, 'uma coleta por dia'
     assert http('/api/v1/integracoes/tarefas/metricas', {}, cookie=ana)[0] in (401, 403)
     assert http('/api/v1/radar/desempenho', bearer=True)[0] == 200

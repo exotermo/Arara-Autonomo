@@ -30,6 +30,17 @@ class DesempenhoController {
 
     private static long n(Object o) { return o == null ? 0 : ((Number) o).longValue(); }
 
+    /** PDF do mesmo desempenho: para o cliente final ou para o operador. */
+    @GetMapping(value = "/api/v1/dashboard/desempenho/relatorio.pdf", produces = "application/pdf")
+    org.springframework.http.ResponseEntity<byte[]> relatorio(@RequestParam(defaultValue = "30") int dias, @RequestAttribute(Principal.ATRIBUTO) Principal who) throws java.io.IOException {
+        var dados = desempenho(dias, who);
+        String nome = db.queryForList("SELECT nome FROM app_user WHERE id=?", String.class, who.exigirUsuario()).stream().findFirst().orElse("");
+        byte[] pdf = RelatorioPdf.gerar(nome == null ? "" : nome, dados);
+        return org.springframework.http.ResponseEntity.ok()
+            .header("Content-Disposition", "attachment; filename=\"relatorio-arara-" + LocalDate.now(SP) + ".pdf\"")
+            .header("Cache-Control", "no-store").body(pdf);
+    }
+
     @GetMapping("/api/v1/dashboard/desempenho")
     Map<String, Object> desempenho(@RequestParam(defaultValue = "30") int dias, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
         UUID usuario = who.exigirUsuario();
