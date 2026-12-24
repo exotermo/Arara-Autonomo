@@ -16,7 +16,7 @@ A.BASE = f'http://127.0.0.1:{A.PORT}'
 G_PORT = 18096
 G = f'http://127.0.0.1:{G_PORT}'
 PUBLIC = 'https://exemplo.test'
-A.EXTRA_ENV = {'ARARA_GOOGLE_CLIENT_ID': 'cliente-teste', 'ARARA_GOOGLE_CLIENT_SECRET': 'segredo-google-teste', 'ARARA_PUBLIC_URL': PUBLIC,
+A.EXTRA_ENV = {'POMBO_OPERATOR_PHONE': '5511977776666', 'ARARA_GOOGLE_CLIENT_ID': 'cliente-teste', 'ARARA_GOOGLE_CLIENT_SECRET': 'segredo-google-teste', 'ARARA_PUBLIC_URL': PUBLIC,
                'ARARA_GOOGLE_AUTH_URL': G + '/auth', 'ARARA_GOOGLE_TOKEN_URL': G + '/token', 'ARARA_GOOGLE_REVOKE_URL': G + '/revoke', 'ARARA_GOOGLE_USERINFO_URL': G + '/userinfo',
                'ARARA_TIKTOK_CLIENT_KEY': 'tt-chave', 'ARARA_TIKTOK_CLIENT_SECRET': 'tt-segredo', 'ARARA_TIKTOK_AUTH_URL': G + '/tt/auth', 'ARARA_TIKTOK_API_URL': G + '/tt',
                'ARARA_META_APP_ID': 'meta-app', 'ARARA_META_APP_SECRET': 'meta-segredo', 'ARARA_META_DIALOG_URL': G + '/fb/dialog', 'ARARA_META_GRAPH_URL': G + '/graph',
@@ -382,6 +382,20 @@ def tarefas(ana, bia, uid):
     corpo = sql("select corpo from email_outbox where canal='EMAIL' and assunto='Arara: seu relatório da semana'")
     assert 'Desempenho dos últimos 7 dias' in corpo and 'Baixar relatório' in corpo and 'TikTok' in corpo, corpo
     assert http('/api/v1/integracoes/tarefas/semanal?hora=23&dia=2026-12-27', {}, bearer=True)[1]['enviados'] == 0, 'uma vez por semana'
+    # administrador: o resumo vai para o WhatsApp do operador, sem depender de compra com telefone
+    adm = R.sessao('adm@exemplo.com', 'ADMIN'); admid = sql("select id from app_user where email='adm@exemplo.com'")
+    publicacao(admid, 'IG_REELS', 'PUBLISHED', url='https://www.instagram.com/reel/abc/')
+    assert http('/api/v1/integracoes/tarefas/resumo?hora=23', {}, bearer=True)[1]['enviados'] == 1
+    assert sql("select para from email_outbox where canal='WHATSAPP' and assunto like 'Arara: seu resumo%' order by id desc limit 1") == '5511977776666'
+    # sugestões: travadas até 10 vídeos medidos, com a frase de pouco dado
+    st, sg, _ = http('/api/v1/dashboard/desempenho/sugestoes', cookie=ana); assert st == 200, sg
+    assert sg['pronto'] is False and sg['minimo'] == 10 and sg['medidos'] == 1 and 'pouco dado' in sg['mensagem'] and sg['sugestoes'] == [], sg
+    assert http('/api/v1/dashboard/desempenho/sugestoes', cookie=bia)[1]['medidos'] == 0
+    for i in range(9):
+        p_ = publicacao(uid, 'TIKTOK', 'PUBLISHED', url=f'https://www.tiktok.com/@ana/video/73110001{i}', topico=f'Video {i}')
+        sql(f"insert into metrica_video(publication_id,dia,provedor,views,likes,comentarios,compartilhamentos) values('{p_}',current_date,'TIKTOK',{100 * (i + 1)},5,1,0)")
+    st, sg, _ = http('/api/v1/dashboard/desempenho/sugestoes', cookie=ana)
+    assert sg['pronto'] is True and sg['medidos'] == 10 and sg['padroes']['porRede'][0]['rede'] == 'TikTok' and 'primeira versão' in sg['mensagem'], sg
     print('OK: Kwai assistido, métricas, Drive e resumo do dia')
     # Swagger público da API aberta e dos webhooks, servido pela própria API (lista fechada de arquivos)
     with urllib.request.urlopen(A.BASE + '/api/v1/public/docs', timeout=15) as r: html = r.read().decode(); assert 'swagger-ui-bundle.js' in html and 'text/html' in r.headers['Content-Type']

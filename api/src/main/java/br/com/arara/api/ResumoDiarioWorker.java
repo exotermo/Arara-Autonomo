@@ -32,10 +32,12 @@ class ResumoDiarioWorker {
     private final boolean ativo;
     private final ObjectMapper json = new ObjectMapper();
     private final DesempenhoController desempenho;
+    private final String telefoneOperador;
 
     /** ARARA_RESUMO_ATIVO liga o envio automático (mensagens reais a clientes reais): desligado até o administrador decidir. */
-    ResumoDiarioWorker(JdbcTemplate db, @Value("${ARARA_PUBLIC_URL:}") String painel, @Value("${ARARA_RESUMO_ATIVO:false}") boolean ativo, DesempenhoController desempenho) {
-        this.desempenho = desempenho; this.db = db; this.painel = painel.replaceAll("/+$", ""); this.ativo = ativo;
+    ResumoDiarioWorker(JdbcTemplate db, @Value("${ARARA_PUBLIC_URL:}") String painel, @Value("${ARARA_RESUMO_ATIVO:false}") boolean ativo, DesempenhoController desempenho,
+                       @Value("${POMBO_OPERATOR_PHONE:}") String telefoneOperador) {
+        this.telefoneOperador = telefoneOperador == null ? "" : telefoneOperador.strip(); this.desempenho = desempenho; this.db = db; this.painel = painel.replaceAll("/+$", ""); this.ativo = ativo;
     }
 
     @Scheduled(fixedDelayString = "${ARARA_RESUMO_POLL_MS:300000}", initialDelay = 60_000)
@@ -77,7 +79,10 @@ class ResumoDiarioWorker {
             canais.add("EMAIL");
         }
         if (wpp) {
-            var tel = db.queryForList("""
+            // administrador: recebe no WhatsApp do operador (o número do Pombo), sem depender de uma compra com telefone
+            boolean admin = !telefoneOperador.isBlank() && Boolean.TRUE.equals(db.queryForObject(
+                "SELECT coalesce((SELECT role='ADMIN' FROM app_user WHERE lower(email)=lower(?)),false)", Boolean.class, email));
+            var tel = admin ? List.of(telefoneOperador) : db.queryForList("""
                 SELECT telefone FROM purchase_order WHERE lower(email)=lower(?) AND telefone IS NOT NULL AND aceite_whatsapp_em IS NOT NULL
                 ORDER BY created_at DESC LIMIT 1""", String.class, email);
             if (!tel.isEmpty()) {

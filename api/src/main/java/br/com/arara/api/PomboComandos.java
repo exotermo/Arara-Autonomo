@@ -15,7 +15,7 @@ import java.util.*;
  */
 @Component
 class PomboComandos {
-    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "AFILIADO", "DESCARTAR", "STATUS", "LINK", "METRICAS");
+    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "AFILIADO", "DESCARTAR", "STATUS", "LINK", "METRICAS", "RESUMO");
     private static final int SUGESTOES = 3, VALIDADE_HORAS = 48, REPETIR_DIAS = 7;
     private final JdbcTemplate db;
     private final ObjectMapper json;
@@ -23,12 +23,13 @@ class PomboComandos {
     private final ProductController produtos;
     private final RadarController radar;
     private final DesempenhoController desempenho;
+    private final ResumoDiarioWorker resumoDiario;
     private final IdeiaSobDemanda sobDemanda;
     private final org.springframework.transaction.support.TransactionTemplate savepoint;
 
-    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos, RadarController radar, DesempenhoController desempenho,
+    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos, RadarController radar, DesempenhoController desempenho, ResumoDiarioWorker resumoDiario,
                   org.springframework.transaction.PlatformTransactionManager tx, IdeiaSobDemanda sobDemanda) {
-        this.sobDemanda = sobDemanda; this.desempenho = desempenho;
+        this.sobDemanda = sobDemanda; this.desempenho = desempenho; this.resumoDiario = resumoDiario;
         this.db = db; this.json = json; this.produtos = produtos; this.radar = radar; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
         // Comando recusado (link inválido, etapa errada) volta só até o savepoint: o webhook do Pombo segue e responde o motivo.
         this.savepoint = new org.springframework.transaction.support.TransactionTemplate(tx);
@@ -57,6 +58,12 @@ class PomboComandos {
             case "DESCARTAR" -> responder(descartar(user, arg));
             case "LINK" -> responder(registrarLink(user, arg));
             case "METRICAS" -> metricas(user, arg);
+            case "RESUMO" -> {
+                var hoje = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+                String nome = db.queryForList("SELECT nome FROM app_user WHERE id=?", String.class, user).stream().findFirst().orElse("");
+                var d = resumoDiario.dados(user, hoje);
+                responder((boolean) d.get("temNovidade") ? resumoDiario.texto(nome, d, hoje) : "Nada de novo hoje para o resumo (teste com METRICAS ou STATUS).");
+            }
             default -> responder(status(user));
         }
         return true;
@@ -76,6 +83,7 @@ class PomboComandos {
         AFILIADO 2 - gera o seu link de afiliado do produto 2
         DESCARTAR 2 - tira o produto 2 da lista
         STATUS - o que está andando e o que espera você
+        RESUMO - o resumo do dia, agora
         METRICAS - desempenho dos últimos 7 dias, com o PDF (METRICAS 30 para 30 dias)
         LINK https://... - registra o link de afiliado do projeto que espera o link
         Para decidir um pedido: APROVAR <código> ou REJEITAR <código>.""";
