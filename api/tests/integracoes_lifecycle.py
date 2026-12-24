@@ -404,6 +404,33 @@ def tarefas(ana, bia, uid):
     st, h = get(f"/api/v1/public/integracoes/meta/retorno?code=mgood&state={q2['state'][0]}"); assert h['Location'].endswith('conectado=meta'), h['Location']
     assert sql("select detalhes->>'drive_pasta' from social_connection where provider='META'") == 'pasta1', 'preserva o que o login não devolve'
     assert sql("select conta from social_connection where provider='META'") == '@velho'.replace('velho', sql("select detalhes->>'ig_usuario' from social_connection where provider='META'"))
+    # elenco no painel: catálogo do sistema + o do usuário, isolamento, etapas por tipo, só quem produz conclui etapa
+    st, el, _ = http('/api/v1/dashboard/elenco', cookie=ana); assert st == 200, el
+    assert [a['nome'] for a in el['atores']] == ['Protagonista'] and el['atores'][0]['sistema'] is True and el['atores'][0]['status'] == 'PRONTO', el['atores']
+    assert {d['slug'] for d in el['dubladores']} == {'pm_santa', 'pm_alex', 'pf_dora'} and 'garagem' in {c['slug'] for c in el['cenarios']}
+    assert [t['codigo'] for t in el['tipos']] == ['3D', '2.5D', '2D', 'IA'] and len(el['tipos'][3]['etapas']) == 5
+    st, novo, _ = http('/api/v1/dashboard/elenco/atores', {'nome': 'Dona Marlene', 'tipo': 'IA', 'voz': 'Dora', 'aparencia': 'senhora de avental'}, cookie=ana); assert st == 200, novo
+    assert http('/api/v1/dashboard/elenco/atores', {'nome': 'dona marlene', 'tipo': '3D'}, cookie=ana)[0] == 409, 'mesmo nome (sem acento/caixa) não repete'
+    assert http('/api/v1/dashboard/elenco/atores', {'nome': 'X', 'tipo': '3D'}, cookie=ana)[0] == 400
+    assert http('/api/v1/dashboard/elenco/atores', {'nome': 'Fulano', 'tipo': '4D'}, cookie=ana)[0] == 400
+    assert http('/api/v1/dashboard/elenco/atores', {'nome': 'Fulano', 'tipo': '3D', 'voz': 'inexistente'}, cookie=ana)[0] == 400
+    ma = [a for a in http('/api/v1/dashboard/elenco', cookie=ana)[1]['atores'] if a['nome'] == 'Dona Marlene'][0]
+    assert ma['status'] == 'EM_CRIACAO' and ma['etapaAtual'] == 'REFERENCIAS' and ma['voz'] == 'pf_dora' and [e['feita'] for e in ma['etapas']] == [True, False, False, True, False], ma
+    assert [a['nome'] for a in http('/api/v1/dashboard/elenco', cookie=bia)[1]['atores']] == ['Protagonista'], 'ator de um usuário não aparece para outro'
+    assert http(f"/api/v1/dashboard/elenco/atores/{novo['id']}/etapas/REFERENCIAS", {}, cookie=ana, method='PUT')[0] == 403, 'cliente não conclui etapa de produção'
+    assert http(f"/api/v1/dashboard/elenco/atores/{novo['id']}/etapas/MODELO", {}, bearer=True, method='PUT')[0] == 400, 'etapa que o tipo não tem'
+    for e in ('REFERENCIAS', 'CONSISTENCIA', 'APROVACAO'): assert http(f"/api/v1/dashboard/elenco/atores/{novo['id']}/etapas/{e}", {}, bearer=True, method='PUT')[0] == 200
+    assert sql(f"select status from ator where id='{novo['id']}'") == 'PRONTO', 'todas as etapas feitas = pronto'
+    assert http(f"/api/v1/dashboard/elenco/atores/{novo['id']}", cookie=bia, method='DELETE')[0] == 404
+    # roteiro em modelo pelo painel: valida sem criar, aponta o que falta
+    assert http('/api/v1/dashboard/roteiro/modelo', cookie=ana)[1]['modelo'].startswith('Vídeo sobre')
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Dona Marlene; Zé Ninguém\nVoz: Dora\nCenário: sala\nCena 1: ela tropeça'}, cookie=ana); assert st == 200, rv
+    assert rv['pronto'] is False and any('Zé Ninguém' in b for b in rv['bloqueios']) and 'projetoId' not in rv and rv['cenario']['slug'] == 'sala', rv
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Dona Marlene\nVoz: Dora\nCenário: sala\nCena 1: ela tropeça'}, cookie=ana)
+    assert rv['pronto'] is True and rv['avisos'] == [] and 'projetoId' not in rv, rv
+    assert http('/api/v1/dashboard/roteiro', {'texto': ''}, cookie=ana)[1]['pronto'] is False
+    assert http('/api/v1/dashboard/elenco', cookie=None)[0] in (401, 403)
+    assert http('/api/v1/projects/' + str(uuid.uuid4()) + '/roteiro-modelo', bearer=True)[0] == 404 and http('/api/v1/projects/' + str(uuid.uuid4()) + '/roteiro-modelo', cookie=ana)[0] in (401, 403)
     print('OK: Kwai assistido, métricas, Drive e resumo do dia')
     # Swagger público da API aberta e dos webhooks, servido pela própria API (lista fechada de arquivos)
     with urllib.request.urlopen(A.BASE + '/api/v1/public/docs', timeout=15) as r: html = r.read().decode(); assert 'swagger-ui-bundle.js' in html and 'text/html' in r.headers['Content-Type']

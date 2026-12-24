@@ -15,7 +15,7 @@ import java.util.*;
  */
 @Component
 class PomboComandos {
-    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "AFILIADO", "DESCARTAR", "STATUS", "LINK", "METRICAS", "RESUMO");
+    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "AFILIADO", "DESCARTAR", "STATUS", "LINK", "METRICAS", "RESUMO", "ROTEIRO", "BUSCAR", "CRIAR");
     private static final int SUGESTOES = 3, VALIDADE_HORAS = 48, REPETIR_DIAS = 7;
     private final JdbcTemplate db;
     private final ObjectMapper json;
@@ -24,12 +24,13 @@ class PomboComandos {
     private final RadarController radar;
     private final DesempenhoController desempenho;
     private final ResumoDiarioWorker resumoDiario;
+    private final ElencoWhatsapp elencoWhatsapp;
     private final IdeiaSobDemanda sobDemanda;
     private final org.springframework.transaction.support.TransactionTemplate savepoint;
 
-    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos, RadarController radar, DesempenhoController desempenho, ResumoDiarioWorker resumoDiario,
+    PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos, RadarController radar, DesempenhoController desempenho, ResumoDiarioWorker resumoDiario, ElencoWhatsapp elencoWhatsapp,
                   org.springframework.transaction.PlatformTransactionManager tx, IdeiaSobDemanda sobDemanda) {
-        this.sobDemanda = sobDemanda; this.desempenho = desempenho; this.resumoDiario = resumoDiario;
+        this.sobDemanda = sobDemanda; this.desempenho = desempenho; this.resumoDiario = resumoDiario; this.elencoWhatsapp = elencoWhatsapp;
         this.db = db; this.json = json; this.produtos = produtos; this.radar = radar; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
         // Comando recusado (link inválido, etapa errada) volta só até o savepoint: o webhook do Pombo segue e responde o motivo.
         this.savepoint = new org.springframework.transaction.support.TransactionTemplate(tx);
@@ -46,7 +47,15 @@ class PomboComandos {
     boolean tratar(String texto) {
         String[] p = texto.trim().split("\\s+", 2);
         String cmd = p[0].toUpperCase(Locale.ROOT);
-        if (!COMANDOS.contains(cmd)) return false;
+        if (!COMANDOS.contains(cmd)) {
+            // resposta do menu guiado (CRIAR ATOR); decisão de aprovação nunca é engolida
+            if (cmd.equals("APROVAR") || cmd.equals("REJEITAR")) return false;
+            UUID op = operador();
+            String r = op == null ? null : elencoWhatsapp.conversa(op, texto);
+            if (r == null) return false;
+            responder(r);
+            return true;
+        }
         String arg = p.length > 1 ? p[1].trim() : "";
         UUID user = operador();
         if (user == null) { responder("Não encontrei a conta do operador (administrador)."); return true; }
@@ -58,6 +67,9 @@ class PomboComandos {
             case "DESCARTAR" -> responder(descartar(user, arg));
             case "LINK" -> responder(registrarLink(user, arg));
             case "METRICAS" -> metricas(user, arg);
+            case "ROTEIRO" -> responder(elencoWhatsapp.roteiro(user, arg));
+            case "BUSCAR" -> responder(elencoWhatsapp.buscar(user, arg));
+            case "CRIAR" -> responder(elencoWhatsapp.criarAtor(user, arg));
             case "RESUMO" -> {
                 var hoje = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
                 String nome = db.queryForList("SELECT nome FROM app_user WHERE id=?", String.class, user).stream().findFirst().orElse("");
@@ -85,6 +97,9 @@ class PomboComandos {
         DESCARTAR 2 - tira o produto 2 da lista
         STATUS - o que está andando e o que espera você
         RESUMO - o resumo do dia, agora
+        ROTEIRO - o modelo de roteiro (atores, voz, cenário e cenas); preencha e mande de volta com ROTEIRO
+        BUSCAR ATORES / BUSCAR DUBLADORES / BUSCAR CENARIOS - o que já existe
+        CRIAR ATOR - cria um ator (3D, 2.5D, 2D ou IA) por um menu
         METRICAS - desempenho dos últimos 7 dias, com o PDF (METRICAS 30 para 30 dias)
         LINK https://... - registra o link de afiliado do projeto que espera o link
         Para decidir um pedido: APROVAR <código> ou REJEITAR <código>.""";
@@ -165,6 +180,7 @@ class PomboComandos {
     }
 
     String virarVideo(UUID user, String arg) {
+        if (arg.contains("\n") || arg.toLowerCase(Locale.ROOT).contains("atores:")) return elencoWhatsapp.roteiro(user, "Vídeo sobre " + arg.strip().replaceFirst("(?i)^(v[ií]deo\\s+)?sobre\\s+", ""));
         if (!arg.isBlank() && !arg.strip().matches("\\d+")) return videoLivre(user, arg.strip());
         var item = doLote(user, arg);
         if (item == null) return "Não achei esse número na última lista (ou ela passou de 48 h). Mande RADAR para ver sugestões novas.";

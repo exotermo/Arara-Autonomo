@@ -159,6 +159,39 @@ def cenario():
     n = len(MENSAGENS); dizer('VIDEO um vídeo sobre organizar a mesa do escritório'); resposta('Projeto criado', n)
     assert sql("select count(*) from content_project where topic='um vídeo sobre organizar a mesa do escritório' and brief->>'produto' is not null") == '1'
     assert sql("select count(*) from radar_decision where projeto_id in (select id from content_project where topic like 'alicate%')") == '0', 'não mexe no Radar'
+    # roteiro em modelo, catálogos e CRIAR ATOR (marco 120)
+    n = len(MENSAGENS); dizer('ROTEIRO'); r = resposta('Cena 1', n); assert 'Atores:' in r['text'] and 'BUSCAR ATORES' in r['text']
+    ROT = 'video sobre equipamentos de mecânica\n\nAtores: Claudinho Buchecha (borracheiro)\nVoz: Alex\nCenário: mecânica própria na frente de casa\nProblema: não alcança o parafuso da roda, o kit que muda de ângulo resolve\n\nCena 1\nCenário da oficina visto de fora e câmera se aproxima'
+    antes = sql("select count(*) from content_project")
+    n = len(MENSAGENS); dizer('ROTEIRO\n' + ROT); r = resposta('não existe', n)
+    assert 'CRIAR ATOR Claudinho Buchecha' in r['text'] and sql("select count(*) from content_project") == antes, 'ator inexistente bloqueia, sem projeto'
+    # menu: nome já vem no comando; voz por nome; tipo 2D
+    n = len(MENSAGENS); dizer('CRIAR ATOR Claudinho Buchecha'); resposta('em uma frase', n)
+    n = len(MENSAGENS); dizer('Borracheiro de bairro, gente boa e estourado'); resposta('por fora', n)
+    n = len(MENSAGENS); dizer('PULAR'); resposta('por dentro', n)
+    n = len(MENSAGENS); dizer('Reclama de tudo, mas ajuda todo mundo'); resposta('Qual *voz*', n)
+    n = len(MENSAGENS); dizer('voz esquisita'); resposta('Não achei essa voz', n)
+    n = len(MENSAGENS); dizer('Alex'); resposta('Como ele será feito', n)
+    n = len(MENSAGENS); dizer('9'); resposta('Responda 1, 2, 3 ou 4', n)
+    n = len(MENSAGENS); dizer('3'); r = resposta('cadastrado', n); assert '2D' in r['text'] and 'Arte 2D' in r['text'], r['text']
+    assert sql("select tipo||'|'||voz||'|'||status||'|'||array_to_string(etapas_feitas,',')||'|'||origem from ator where chave='claudinho buchecha'") == '2D|pm_alex|EM_CRIACAO|FICHA,VOZ|WHATSAPP'
+    assert sql("select count(*) from conversa_whatsapp") == '0', 'menu fechado'
+    # o mesmo roteiro agora cria o projeto, avisando que o ator ainda está em criação e o cenário é parecido com o do catálogo
+    n = len(MENSAGENS); dizer('ROTEIRO\n' + ROT); r = resposta('Projeto criado', n)
+    assert 'em criação' in r['text'] and 'Garagem' in r['text'], r['text']
+    assert sql("select status from content_project where topic='video sobre equipamentos de mecânica'") == 'WAITING_TOPIC_APPROVAL'
+    got = sql("select status||'|'||(projeto_id is not null) from roteiro_modelo where status='PROJETO'"); assert got.startswith('PROJETO|t'), got
+    # VIDEO com várias linhas também lê como roteiro (o jeito de escrever do operador)
+    n = len(MENSAGENS); dizer('VIDEO sobre organizar cabos\nAtores: Protagonista\nVoz: Santa\nCenário: escritório\nCena 1: ele tropeça nos cabos'); resposta('Projeto criado', n)
+    # catálogos
+    n = len(MENSAGENS); dizer('BUSCAR ATORES'); r = resposta('Atores', n); assert 'Protagonista' in r['text'] and 'Claudinho Buchecha' in r['text'] and 'Arte 2D' in r['text'], r['text']
+    n = len(MENSAGENS); dizer('BUSCAR DUBLADORES'); r = resposta('Dubladores', n); assert 'Santa' in r['text'] and 'Dora' in r['text']
+    n = len(MENSAGENS); dizer('BUSCAR CENARIOS'); r = resposta('Cenários', n); assert 'Garagem' in r['text']
+    # cancelar o menu; texto solto sem menu aberto continua sendo ignorado
+    n = len(MENSAGENS); dizer('CRIAR ATOR'); resposta('*nome*', n)
+    n = len(MENSAGENS); dizer('CANCELAR'); resposta('cancelei', n)
+    inbox = len(MENSAGENS); assert dizer('oi tudo bem') == 202; time.sleep(1.5); assert len(MENSAGENS) == inbox
+    n = len(MENSAGENS); dizer('AJUDA'); r = resposta('ROTEIRO', n); assert len(r['text']) < 1500, len(r['text'])
     print('OK: comandos de WhatsApp (RADAR, VIDEO, DESCARTAR, STATUS, AJUDA), contato único, lote de 48 h, sem repetir sugestão e resumo diário')
 
 
