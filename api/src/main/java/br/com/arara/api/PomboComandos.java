@@ -80,6 +80,7 @@ class PomboComandos {
         RADAR - 3 produtos novos do Radar
         RADAR cozinha - só do nicho que tiver esse nome
         VIDEO 2 - cria o vídeo do produto 2 e pede a aprovação do tema
+        VIDEO produto | ideia - cria um vídeo do zero, sem Radar (ex.: VIDEO alicate de cutícula | fofoca no bar)
         AFILIADO 2 - gera o seu link de afiliado do produto 2
         DESCARTAR 2 - tira o produto 2 da lista
         STATUS - o que está andando e o que espera você
@@ -164,6 +165,7 @@ class PomboComandos {
     }
 
     String virarVideo(UUID user, String arg) {
+        if (!arg.isBlank() && !arg.strip().matches("\\d+")) return videoLivre(user, arg.strip());
         var item = doLote(user, arg);
         if (item == null) return "Não achei esse número na última lista (ou ela passou de 48 h). Mande RADAR para ver sugestões novas.";
         UUID produto = (UUID) item.get("product_id");
@@ -176,6 +178,31 @@ class PomboComandos {
         return "Projeto criado: " + cortar(nome, 70) + (espera
             ? "\nEstou criando a ideia do vídeo olhando a foto do produto. O pedido de aprovação do tema chega em até 4 minutos."
             : "\nVocê vai receber o pedido de aprovação do tema logo em seguida.");
+    }
+
+    /** VIDEO produto | ideia (ou só VIDEO ideia): vídeo do zero, sem Radar. O resto da esteira (tema, produto, link, roteiro) é o de sempre. */
+    String videoLivre(UUID user, String arg) {
+        String produto, ideia;
+        int i = arg.indexOf('|');
+        if (i >= 0) { produto = arg.substring(0, i).strip(); ideia = arg.substring(i + 1).strip(); }
+        else { produto = arg; ideia = arg; }
+        if (produto.length() < 2 || ideia.length() < 4)
+            return "Use: VIDEO produto | ideia (ex.: VIDEO alicate de cutícula | fofoca no bar). Para um produto do Radar: VIDEO 2.";
+        produto = cortar(produto, 120); ideia = cortar(ideia, 300);
+        String topic = cortar(i >= 0 ? produto + " — " + ideia : ideia, 500);
+        if (!db.queryForList("SELECT 1 FROM content_project WHERE owner_id=? AND topic=? AND created_at>now()-interval '10 minutes'", user, topic).isEmpty())
+            return "Esse vídeo acabou de ser criado. Veja o andamento com STATUS.";
+        var brief = json.createObjectNode();
+        brief.put("produto", produto); brief.put("uso", cortar("Mostrar o uso real no dia a dia, resolvendo o problema", 300)); brief.put("ideia", ideia);
+        brief.put("tom", "caotico"); brief.put("formato", "9:16"); brief.put("duracao", 30); brief.put("preset", "padrao");
+        UUID id = UUID.randomUUID();
+        try {
+            db.update("INSERT INTO content_project(id,topic,status,script_briefing,brief,origin,owner_id) VALUES(?,?,'DRAFT',?,?::jsonb,'AFILIADO',?)",
+                id, topic, cortar("Ideia: " + ideia + ". Tom: caotico.", 600), json.writeValueAsString(brief), user);
+        } catch (Exception e) { return "Não consegui criar o projeto agora. Tente de novo em instantes."; }
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'PROJECT_CREATED')", id);
+        ProjectController.abrirAprovacaoTema(db, id);
+        return "Projeto criado: " + cortar(topic, 90) + "\nVocê vai receber o pedido de aprovação do tema logo em seguida. Nada é gasto até você escolher o estilo do vídeo.";
     }
 
     /** Cria o projeto (rascunho) do produto e abre a aprovação do tema. Nada é gasto: o crédito só sai quando o preset é escolhido.

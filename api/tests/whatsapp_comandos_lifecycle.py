@@ -89,7 +89,7 @@ def cenario():
     n = len(MENSAGENS); dizer('DESCARTAR 3'); resposta('Descartado', n)
     assert sql("select d.status from radar_decision d join radar_product p on p.id=d.product_id where p.nome like 'Escorredor%'") == 'DESCARTADO'
     n = len(MENSAGENS); dizer('VIDEO 9'); resposta('Não achei esse número', n)
-    n = len(MENSAGENS); dizer('VIDEO abc'); resposta('Não achei esse número', n)
+    n = len(MENSAGENS); dizer('VIDEO abc'); resposta('Use: VIDEO produto', n)
     # lista velha (mais de 48 h) não vale
     sql("update whatsapp_sugestao set criado_em=now()-interval '49 hours'")
     n = len(MENSAGENS); dizer('VIDEO 1'); resposta('passou de 48 h', n)
@@ -152,6 +152,13 @@ def cenario():
         time.sleep(1)
     resposta('Bom dia!', n - 3 if n > 3 else 0, 30)
     time.sleep(65); assert sql('select count(*) from whatsapp_resumo') == '1' and sum('Bom dia!' in m for m in MENSAGENS) == 1, 'um resumo por dia'
+    # vídeo do zero, sem Radar: "produto | ideia" (ou só a ideia), uma vez só, e abre a aprovação do tema
+    n = len(MENSAGENS); assert dizer('VIDEO alicate de cutícula | fofoca no bar') == 202; resposta('Projeto criado', n)
+    assert sql("select status||'|'||origin from content_project where topic='alicate de cutícula — fofoca no bar'") == 'WAITING_TOPIC_APPROVAL|AFILIADO'
+    n = len(MENSAGENS); dizer('VIDEO alicate de cutícula | fofoca no bar'); resposta('acabou de ser criado', n)
+    n = len(MENSAGENS); dizer('VIDEO um vídeo sobre organizar a mesa do escritório'); resposta('Projeto criado', n)
+    assert sql("select count(*) from content_project where topic='um vídeo sobre organizar a mesa do escritório' and brief->>'produto' is not null") == '1'
+    assert sql("select count(*) from radar_decision where projeto_id in (select id from content_project where topic like 'alicate%')") == '0', 'não mexe no Radar'
     print('OK: comandos de WhatsApp (RADAR, VIDEO, DESCARTAR, STATUS, AJUDA), contato único, lote de 48 h, sem repetir sugestão e resumo diário')
 
 
