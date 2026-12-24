@@ -334,6 +334,15 @@ def tarefas(ana, bia, uid):
     publicacao(uid, 'TIKTOK', 'PUBLISHED', url='https://www.tiktok.com/@ana/video/7311000001')
     st, d, _ = http('/api/v1/integracoes/tarefas/metricas', {}, bearer=True); assert st == 200 and d['videos'] == 1, d
     assert sql("select views||'/'||likes||'/'||provedor from metrica_video") == '1234/50/TIKTOK'
+    # desempenho do dono: totais da última coleta, série pelo que foi acrescentado entre coletas e vendas do período
+    tt = sql("select id from publication where destination='TIKTOK'")
+    sql(f"insert into metrica_video(publication_id,dia,provedor,views,likes,comentarios,compartilhamentos) values('{tt}',current_date-1,'TIKTOK',1000,40,3,1)")
+    sql(f"insert into venda_afiliado(user_id,provedor,pedido_ref,produto,dia,valor,comissao,status) values('{uid}','SHOPEE','p1','Fone',current_date,100,7.5,'PAGO')")
+    st, dz, _ = http('/api/v1/dashboard/desempenho?dias=30', cookie=ana); assert st == 200, (st, dz)
+    assert dz['totais']['views'] == 1234 and dz['totais']['videos'] == 2 and dz['porRede'][0]['videos'] == 1 and dz['porRede'][0]['rede'] == 'TIKTOK' and dz['porVideo'][0]['novasViews'] == 234, dz
+    assert sum(d['views'] for d in dz['serie']) == 234 and len(dz['serie']) == 30 and float(dz['vendas']['comissao']) == 7.5 and dz['vendas']['porLoja'][0]['loja'] == 'SHOPEE', dz
+    assert http('/api/v1/dashboard/desempenho?dias=30', cookie=bia)[1]['totais']['views'] == 0, 'cada um vê só os seus'
+    assert http('/api/v1/dashboard/desempenho?dias=0', cookie=ana)[0] == 400
     assert http('/api/v1/integracoes/tarefas/metricas', {}, bearer=True)[1]['videos'] == 0, 'uma coleta por dia'
     assert http('/api/v1/integracoes/tarefas/metricas', {}, cookie=ana)[0] in (401, 403)
     assert http('/api/v1/radar/desempenho', bearer=True)[0] == 200
