@@ -23,13 +23,15 @@ class MetaOAuth implements ProvedorOAuth {
     static final List<String> ESCOPOS = List.of("pages_show_list", "pages_read_engagement", "pages_manage_posts", "business_management",
         "instagram_basic", "instagram_content_publish", "instagram_manage_insights", "read_insights");
     private static final Logger log = LoggerFactory.getLogger(MetaOAuth.class);
-    private final String appId, segredo, dialogUrl, graph;
+    private final String appId, segredo, dialogUrl, graph, configId;
     private final boolean revisado;
 
     MetaOAuth(@Value("${ARARA_META_APP_ID:}") String appId, @Value("${ARARA_META_APP_SECRET:}") String segredo,
               @Value("${ARARA_META_DIALOG_URL:https://www.facebook.com/v23.0/dialog/oauth}") String dialogUrl,
               @Value("${ARARA_META_GRAPH_URL:https://graph.facebook.com/v23.0}") String graph,
-              @Value("${ARARA_META_REVISADO:false}") boolean revisado) {
+              @Value("${ARARA_META_REVISADO:false}") boolean revisado,
+              @Value("${ARARA_META_CONFIG_ID:}") String configId) {
+        this.configId = configId.strip();
         this.appId = appId.strip(); this.segredo = segredo.strip(); this.dialogUrl = dialogUrl; this.graph = graph.replaceAll("/+$", ""); this.revisado = revisado;
         ClienteHttp.exigirHttps(dialogUrl, this.graph);
     }
@@ -48,7 +50,8 @@ class MetaOAuth implements ProvedorOAuth {
     @Override public String urlAutorizacao(String state, String desafio, String redirectUri) {
         var p = new LinkedHashMap<String, String>();
         p.put("client_id", appId); p.put("redirect_uri", redirectUri); p.put("state", state); p.put("response_type", "code");
-        p.put("scope", String.join(",", ESCOPOS));
+        if (configId.isEmpty()) p.put("scope", String.join(",", ESCOPOS));
+        else { p.put("config_id", configId); p.put("override_default_response_type", "true"); }   // Login do Facebook para Empresas: as permissões vêm da configuração do app
         return ClienteHttp.comQuery(dialogUrl, p);
     }
 
