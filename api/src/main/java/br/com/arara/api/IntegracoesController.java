@@ -54,7 +54,7 @@ class IntegracoesController {
                           @Value("${ARARA_PUBLIC_URL:}") String publicUrl) {
         this.db = db; this.conexoes = conexoes; this.cofre = cofre; this.acesso = acesso; this.afiliados = afiliados; this.publicUrl = publicUrl.replaceAll("/+$", "");
         for (String c : List.of("GOOGLE", "TIKTOK", "INSTAGRAM", "META"))   // ordem da tela; o Google primeiro (a tela antiga lia items[0])
-            lista.stream().filter(p -> p.codigo().equals(c)).findFirst().ifPresent(p -> provedores.put(c.toLowerCase(Locale.ROOT), p));
+            lista.stream().filter(p -> p.codigo().equals(c) && (!"INSTAGRAM".equals(c) || p.configurado())).findFirst().ifPresent(p -> provedores.put(c.toLowerCase(Locale.ROOT), p));
     }
 
     /** Precisa de credenciais do app, de endereço público HTTPS (o provedor só devolve o usuário para um endereço cadastrado) e do cofre. */
