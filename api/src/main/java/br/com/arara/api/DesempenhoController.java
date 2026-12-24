@@ -170,7 +170,7 @@ class DesempenhoController {
             out.append(String.format(br, "  • %s: %,d views (%s%%)\n", r.get("nome").toString().replaceAll(" \\(.*\\)", ""), n(r.get("views")),
                 String.format(br, "%.1f", ((Number) r.get("engajamento")).doubleValue())));
         for (var v : (List<Map<String, Object>>) d.get("porVideo")) {
-            if (v.get("views") == null) continue;
+            if (v.get("views") == null || n(v.get("views")) == 0) continue;
             String titulo = String.valueOf(v.get("titulo"));
             out.append(String.format(br, "🏆 Melhor: %s (%s), %,d views\n", titulo.length() > 60 ? titulo.substring(0, 59) + "…" : titulo, redeCurta(v.get("rede")), n(v.get("views"))));
             break;

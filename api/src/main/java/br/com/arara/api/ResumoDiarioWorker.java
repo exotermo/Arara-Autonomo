@@ -122,7 +122,7 @@ class ResumoDiarioWorker {
         @SuppressWarnings("unchecked") var serie = (List<Map<String, Object>>) sem.get("serie");
         d.put("viewsHoje", serie.isEmpty() ? 0L : ((Number) serie.getLast().get("views")).longValue());
         @SuppressWarnings("unchecked") var videosSem = (List<Map<String, Object>>) sem.get("porVideo");
-        d.put("melhorVideo", videosSem.isEmpty() || videosSem.getFirst().get("views") == null ? null : Map.of("titulo", String.valueOf(videosSem.getFirst().get("titulo")),
+        d.put("melhorVideo", videosSem.isEmpty() || videosSem.getFirst().get("views") == null || ((Number) videosSem.getFirst().get("views")).longValue() == 0 ? null : Map.of("titulo", String.valueOf(videosSem.getFirst().get("titulo")),
             "rede", String.valueOf(videosSem.getFirst().get("rede")), "views", videosSem.getFirst().get("views")));
         var vendas = db.queryForMap("""
             SELECT count(*) AS n,coalesce(sum(comissao),0) AS comissao FROM venda_afiliado WHERE user_id=? AND dia=?""", u, hoje);

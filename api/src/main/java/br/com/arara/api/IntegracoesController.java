@@ -193,9 +193,11 @@ class IntegracoesController {
             db.update("""
                 INSERT INTO social_connection(user_id,provider,conta,escopos,refresh_cifrado,segredo_expira_em,detalhes) VALUES(?,?,?,?,?,?,?::jsonb)
                 ON CONFLICT (user_id,provider) DO UPDATE SET conta=EXCLUDED.conta,escopos=EXCLUDED.escopos,refresh_cifrado=EXCLUDED.refresh_cifrado,
-                  segredo_expira_em=EXCLUDED.segredo_expira_em,detalhes=EXCLUDED.detalhes,access_cifrado=NULL,expira_em=NULL,status='ATIVA',created_at=now(),last_used_at=NULL""",
+                  segredo_expira_em=EXCLUDED.segredo_expira_em,detalhes=social_connection.detalhes||EXCLUDED.detalhes,access_cifrado=NULL,expira_em=NULL,status='ATIVA',created_at=now(),last_used_at=NULL""",
                 usuario, p.codigo(), conta, String.join(" ", tem), cofre.cifrar(c.segredo().getBytes(StandardCharsets.UTF_8)),
                 c.segredoExpira() == null ? null : Timestamp.from(c.segredoExpira()), det);
+            // reconectar não apaga o que já se sabe da conta (id do Instagram, pasta do Drive): o login unificado não devolve o id sozinho
+            db.update("UPDATE social_connection SET conta='@'||(detalhes->>'ig_usuario') WHERE user_id=? AND provider=? AND coalesce(detalhes->>'ig_usuario','')<>''", usuario, p.codigo());
             db.update("INSERT INTO preferencia_aviso(user_id) VALUES(?) ON CONFLICT DO NOTHING", usuario);
             return voltar("conectado=" + s);
         } catch (ResponseStatusException e) {

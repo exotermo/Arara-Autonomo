@@ -396,6 +396,14 @@ def tarefas(ana, bia, uid):
         sql(f"insert into metrica_video(publication_id,dia,provedor,views,likes,comentarios,compartilhamentos) values('{p_}',current_date,'TIKTOK',{100 * (i + 1)},5,1,0)")
     st, sg, _ = http('/api/v1/dashboard/desempenho/sugestoes', cookie=ana)
     assert sg['pronto'] is True and sg['medidos'] == 10 and sg['padroes']['porRede'][0]['rede'] == 'TikTok' and 'primeira versão' in sg['mensagem'], sg
+    # reconectar não apaga o que o login não devolve (id do Instagram do login unificado, pasta do Drive); o que o login traz, prevalece
+    st, d, _ = http('/api/v1/me/integracoes/meta/iniciar', {}, cookie=ana); q1 = urllib.parse.parse_qs(urllib.parse.urlparse(d['url']).query)
+    get(f"/api/v1/public/integracoes/meta/retorno?code=mgood&state={q1['state'][0]}")
+    sql("""update social_connection set detalhes=detalhes||'{"drive_pasta":"pasta1","ig_usuario":"velho"}'::jsonb where provider='META'""")
+    st, d, _ = http('/api/v1/me/integracoes/meta/iniciar', {}, cookie=ana); q2 = urllib.parse.parse_qs(urllib.parse.urlparse(d['url']).query)
+    st, h = get(f"/api/v1/public/integracoes/meta/retorno?code=mgood&state={q2['state'][0]}"); assert h['Location'].endswith('conectado=meta'), h['Location']
+    assert sql("select detalhes->>'drive_pasta' from social_connection where provider='META'") == 'pasta1', 'preserva o que o login não devolve'
+    assert sql("select conta from social_connection where provider='META'") == '@velho'.replace('velho', sql("select detalhes->>'ig_usuario' from social_connection where provider='META'"))
     print('OK: Kwai assistido, métricas, Drive e resumo do dia')
     # Swagger público da API aberta e dos webhooks, servido pela própria API (lista fechada de arquivos)
     with urllib.request.urlopen(A.BASE + '/api/v1/public/docs', timeout=15) as r: html = r.read().decode(); assert 'swagger-ui-bundle.js' in html and 'text/html' in r.headers['Content-Type']
