@@ -261,9 +261,32 @@ class PomboComandos {
     }
 
     /** Produto aprovado → o operador cola o link de afiliado; o pedido de aprovação do link segue como no painel. */
+    private static final java.util.regex.Pattern PRODUTO_SHOPEE = java.util.regex.Pattern.compile("(?i)(/product/\\d+/\\d+|-i\\.\\d+\\.\\d+)");
+
+    /** Link de PRODUTO comum (Shopee ou Amazon sem tag): ainda não é de afiliado de ninguém, então a plataforma gera o do dono. */
+    static boolean produtoSemAfiliado(String url) {
+        String loja = Afiliados.lojaDaUrl(url);
+        if (loja == null) return false;
+        String host;
+        try { host = java.net.URI.create(url).getHost().toLowerCase(Locale.ROOT); } catch (RuntimeException e) { return false; }
+        if ("SHOPEE".equals(loja)) return !host.equals("s.shopee.com.br") && !host.equals("shope.ee") && PRODUTO_SHOPEE.matcher(url).find();
+        if ("AMAZON".equals(loja)) return host.endsWith("amazon.com.br") && !url.toLowerCase(Locale.ROOT).contains("tag=");
+        return false;
+    }
+
     String registrarLink(UUID user, String url) {
+        boolean gerado = false;
+        if (produtoSemAfiliado(url.trim())) {
+            try { url = (String) radar.gerarLink(user, url.trim()).get("url"); gerado = true; }
+            catch (org.springframework.web.server.ResponseStatusException e) {
+                String m = e.getReason() == null ? "não consegui gerar o link agora" : e.getReason().replace("SEM_CREDENCIAL: ", "");
+                return "Esse é o link do produto, não o de afiliado, e eu não consegui gerar o seu: " + m + ".";
+            }
+        }
         var proj = db.queryForList("SELECT id,version,topic FROM content_project WHERE owner_id=? AND status='PRODUCT_APPROVED' AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 2", user);
-        if (proj.isEmpty()) return "Nenhum projeto está esperando o link agora. Veja STATUS.";
+        if (proj.isEmpty()) return gerado
+            ? "Seu link de afiliado:\n" + url + "\n\nNenhum projeto está esperando o link agora. Quando ele chegar nessa etapa, mande LINK com o link do produto de novo (ou este link)."
+            : "Nenhum projeto está esperando o link agora. Veja STATUS.";
         if (proj.size() > 1) return "Há mais de um projeto esperando link. Registre o link pelo painel para não trocar de produto.";
         var p = proj.getFirst(); UUID id = (UUID) p.get("id");
         var cand = db.queryForList("SELECT id FROM product_candidate WHERE project_id=? AND superseded_approval_id IS NULL", UUID.class, id);
@@ -274,7 +297,7 @@ class PomboComandos {
         } catch (org.springframework.web.server.ResponseStatusException e) {
             return "Link recusado: " + (e.getReason() == null ? "confira o endereço (precisa ser https)" : e.getReason());
         }
-        return "Link registrado. Você vai receber o pedido de aprovação do link logo em seguida.";
+        return (gerado ? "Gerei o seu link de afiliado:\n" + url + "\n\n" : "") + "Link registrado. Você vai receber o pedido de aprovação do link logo em seguida.";
     }
 
     /** Projeto que nasceu de um produto do Radar já tem nome, preço e endereço: vira o candidato, para aprovação sua. */
