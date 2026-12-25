@@ -58,38 +58,54 @@ def pedir(topic):
     return p
 
 
+def andamento(texto):
+    """Aviso de andamento (progresso, STATUS, AJUDA): o único tipo que vai para o painel que se edita."""
+    sql(f"insert into job(id,kind,dedupe_key,payload) values(gen_random_uuid(),'NOTIFY_ALERT','t-{uuid.uuid4()}',jsonb_build_object('text','{texto}','painel','true'))")
+
+
 def cenario():
+    # aprovação é mensagem própria: nunca vai para o painel, nunca é editada nem apagada
     p1 = pedir('Produto Um — ideia um')
-    aguardar(lambda: len(ENVIADAS) == 1, 'primeira mensagem')
+    aguardar(lambda: len(ENVIADAS) == 1, 'aprovação enviada')
     t1 = ENVIADAS[0]['text']
-    assert t1.startswith('*🕊️ Arara · painel*') and 'se atualiza sozinha' in t1 and 'Produto Um' in t1 and 'Comandos:' in t1 and '1 decisão' in t1, t1
-    assert f"APROVAR {p1['approvalId']}" in t1
+    assert 'Produto Um' in t1 and f"APROVAR {p1['approvalId']}" in t1 and 'Arara · painel' not in t1 and 'Comandos:' not in t1, t1
+    assert sql("select count(*) from painel_whatsapp").strip() == '0', 'aprovação não vira painel'
+    # um aviso que não é de andamento (sem a marca) também sai como mensagem própria
+    sql("insert into job(id,kind,dedupe_key,payload) values(gen_random_uuid(),'NOTIFY_ALERT','t-importante',jsonb_build_object('text','📣 Publicado em teste'))")
+    aguardar(lambda: len(ENVIADAS) == 2, 'aviso importante enviado')
+    assert ENVIADAS[1]['text'] == '📣 Publicado em teste' and sql("select count(*) from painel_whatsapp").strip() == '0'
 
-    # segundo aviso em menos de 13 min: edita a mesma mensagem, sem mensagem nova
-    p2 = pedir('Produto Dois — ideia dois')
+    # andamento: primeira mensagem do painel, com a aprovação pendente contada no cabeçalho
+    andamento('Andamento Um')
+    aguardar(lambda: len(ENVIADAS) == 3, 'primeira mensagem do painel')
+    t3 = ENVIADAS[2]['text']
+    assert t3.startswith('*🕊️ Arara · painel*') and 'se atualiza sozinha' in t3 and 'Andamento Um' in t3 and 'Comandos:' in t3 and '1 decisão' in t3, t3
+
+    # segundo andamento em menos de 13 min: edita o painel, sem mensagem nova
+    andamento('Andamento Dois')
     aguardar(lambda: len(EDICOES) == 1, 'edição')
-    assert len(ENVIADAS) == 1 and 'Produto Dois' in EDICOES[0][1] and '2 decisões' in EDICOES[0][1] and 'se atualiza sozinha' not in EDICOES[0][1], EDICOES
+    assert len(ENVIADAS) == 3 and 'Andamento Dois' in EDICOES[0][1] and 'se atualiza sozinha' not in EDICOES[0][1], EDICOES
     assert sql("select count(*) from painel_whatsapp").strip() == '1'
+    assert not APAGADAS, 'a aprovação e o aviso importante nunca são apagados'
 
-    # edição recusada (janela fechada): cai para mensagem nova e apaga a antiga
+    # edição recusada (janela fechada): cai para mensagem nova e apaga SÓ o painel antigo
     MODO.update(editar=409, codigo='edit_window_closed')
-    pedir('Produto Três — ideia três')
-    aguardar(lambda: len(ENVIADAS) == 2, 'mensagem nova depois da recusa')
-    aguardar(lambda: len(APAGADAS) == 1, 'a antiga some')
-    assert 'se atualiza sozinha' in ENVIADAS[1]['text'] and 'Produto Três' in ENVIADAS[1]['text']
+    andamento('Andamento Três')
+    aguardar(lambda: len(ENVIADAS) == 4, 'mensagem nova depois da recusa')
+    aguardar(lambda: len(APAGADAS) == 1, 'o painel antigo some')
+    assert 'se atualiza sozinha' in ENVIADAS[3]['text'] and 'Andamento Três' in ENVIADAS[3]['text']
 
     # ainda na fila no Pombo: não manda duplicada, tenta de novo (o job fica pronto de novo)
     MODO.update(editar=409, codigo='not_sent_yet')
-    pedir('Produto Quatro — ideia quatro')
+    andamento('Andamento Quatro')
     time.sleep(2)
-    assert len(ENVIADAS) == 2, 'não duplica enquanto a anterior está na fila'
+    assert len(ENVIADAS) == 4, 'não duplica enquanto a anterior está na fila'
     MODO.update(editar=200, codigo='')
-    # (o job é tentado de novo após a espera; o ponto aqui é que nada foi duplicado)
 
-    # passou da janela de 13 min: mensagem nova, antiga apagada
+    # passou da janela de 13 min: mensagem nova, painel antigo apagado
     sql("update painel_whatsapp set enviada_em=now()-interval '20 minutes'")
     n_env, n_apag = len(ENVIADAS), len(APAGADAS)
-    pedir('Produto Cinco — ideia cinco')
+    andamento('Andamento Cinco')
     aguardar(lambda: len(ENVIADAS) > n_env, 'troca depois da janela', 80)
     aguardar(lambda: len(APAGADAS) > n_apag, 'apaga na troca')
     print('painel OK')

@@ -187,8 +187,10 @@ class ProductionController {
         return Map.of("id",id,"sceneAttempts",0,"sceneStatus","NEEDS_SCENE");
     }
     /** Aviso de texto ao operador pelo Pombo, enfileirado na mesma transação (outbox). */
-    static int alert(JdbcTemplate db,String dedupe,UUID project,String text) {
-        return db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_ALERT',?,jsonb_build_object('project_id',?::text,'text',?::text)) ON CONFLICT (dedupe_key) DO NOTHING",UUID.randomUUID(),dedupe,project,text);
+    static int alert(JdbcTemplate db,String dedupe,UUID project,String text) { return alert(db,dedupe,project,text,false); }
+    /** `painel`: andamento sem urgência, vai para o painel que se atualiza sozinho; o resto (falha, pedido) é mensagem própria. */
+    static int alert(JdbcTemplate db,String dedupe,UUID project,String text,boolean painel) {
+        return db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_ALERT',?,jsonb_build_object('project_id',?::text,'text',?::text,'painel',?::text)) ON CONFLICT (dedupe_key) DO NOTHING",UUID.randomUUID(),dedupe,project,text,Boolean.toString(painel));
     }
 
     /** Mensagens de progresso por pacote e versão (barra no WhatsApp): acima disso, ignora em silêncio. */
@@ -219,7 +221,7 @@ class ProductionController {
         String prefix="progresso:"+id+":"+version+":";
         Integer sent=db.queryForObject("SELECT count(*) FROM job WHERE kind='NOTIFY_ALERT' AND starts_with(dedupe_key,?)",Integer.class,prefix);
         if(sent!=null && sent>=PROGRESS_LIMIT) return Map.of("enviado",false,"motivo","limite");
-        int n=alert(db,progressKey(id,version,request.etapa(),request.faixa()),(UUID)row.get("project_id"),request.texto());
+        int n=alert(db,progressKey(id,version,request.etapa(),request.faixa()),(UUID)row.get("project_id"),request.texto(),true);
         return Map.of("enviado",n>0);
     }
 

@@ -60,7 +60,7 @@ class PomboComandos {
         UUID user = operador();
         if (user == null) { responder("Não encontrei a conta do operador (administrador)."); return true; }
         switch (cmd) {
-            case "AJUDA" -> responder(AJUDA);
+            case "AJUDA" -> responderPainel(AJUDA);
             case "RADAR" -> responder(sugerir(user, arg.isBlank() ? null : arg));
             case "VIDEO" -> responder(virarVideo(user, arg));
             case "AFILIADO" -> responder(linkAfiliado(user, arg));
@@ -76,7 +76,7 @@ class PomboComandos {
                 var d = resumoDiario.dados(user, hoje);
                 responder((boolean) d.get("temNovidade") ? resumoDiario.texto(nome, d, hoje) : "Nada de novo hoje para o resumo (teste com METRICAS ou STATUS).");
             }
-            default -> responder(status(user));
+            default -> responderPainel(status(user));
         }
         return true;
     }
@@ -353,8 +353,14 @@ class PomboComandos {
 
     private static String cortar(String s, int max) { return s == null ? "" : s.length() <= max ? s : s.substring(0, max - 1) + "…"; }
 
+    /** Resposta como mensagem própria: nada a sobrescreve (lista do Radar, link gerado, roteiro lido, menu). */
     void responder(String texto) {
         db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_ALERT',?,jsonb_build_object('text',?::text))", UUID.randomUUID(), "wa-resp:" + UUID.randomUUID(), texto);
+    }
+
+    /** Resposta de andamento (STATUS, AJUDA): vai para o painel que se atualiza sozinho. */
+    void responderPainel(String texto) {
+        db.update("INSERT INTO job(id,kind,dedupe_key,payload) VALUES(?,'NOTIFY_ALERT',?,jsonb_build_object('text',?::text,'painel','true'))", UUID.randomUUID(), "wa-resp:" + UUID.randomUUID(), texto);
     }
 
     /** Resumo diário: na hora configurada (HH:mm), uma vez por dia. Vazio = desligado. */

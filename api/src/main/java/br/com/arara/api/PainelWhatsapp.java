@@ -68,6 +68,11 @@ class PainelWhatsapp {
         return novo;
     }
 
+    /** Mensagem própria, que nunca é editada nem apagada pelo painel: aprovação, publicação, falha e resposta com dados. */
+    UUID separada(String canal, String para, String conteudo, String chave, Map<String, Object> anexo) throws Exception {
+        return pombo.enviar(canal, para, conteudo, null, chave, anexo);
+    }
+
     /** Quantas decisões esperam o operador agora (para o cabeçalho e o menu). */
     int pendentes() {
         Integer n = db.queryForObject("SELECT count(*) FROM approval_request WHERE status='PENDING' AND expires_at>clock_timestamp()", Integer.class);
