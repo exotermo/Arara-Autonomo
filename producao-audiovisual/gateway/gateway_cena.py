@@ -246,6 +246,10 @@ def baixar_atores(api, pacote, pasta, log=print):
             req = urllib.request.Request(f"{api.base}/api/v1/elenco/atores/{a['id']}/arquivos/{nome}", headers={"Authorization": "Bearer " + api.token})
             with urllib.request.urlopen(req, timeout=30) as r:
                 (destino / nome).write_bytes(r.read())
+        # o visual aprovado pode vir sem as medidas (`figura`, caixas das camadas): mede aqui, nas cópias locais
+        sys.path.insert(0, str(RAIZ / "producao-audiovisual"))
+        from ator25d import figura as figura_ator
+        figura_ator.completar(destino)
         log(f"  ator {a.get('nome')}: {len(nomes)} arquivos em {a['pasta']}")
 
 
@@ -443,7 +447,9 @@ def conferir(pasta, rel, antes, trabalho, tempo_teste=1200):
     if estado_git(rel) != antes:
         raise Falha("ARQUIVO_FORA_DA_PASTA", "o repositório mudou fora da pasta da cena durante a geração")
     for f in pasta.rglob("*"):
-        if f.is_symlink() or (f.is_file() and f.suffix not in EXTENSOES and "__pycache__" not in f.parts):
+        # as camadas dos atores 2.5D (PNG) baixadas pelo próprio gateway ficam em atores/<quem>/ e são imagens, não código
+        camada_de_ator = f.suffix == ".png" and f.relative_to(pasta).parts[:1] == ("atores",)
+        if f.is_symlink() or (f.is_file() and f.suffix not in EXTENSOES and "__pycache__" not in f.parts and not camada_de_ator):
             raise Falha("ARQUIVO_INESPERADO", f"{f.relative_to(RAIZ)} (só .py, .json e .md na pasta da cena)")
     cena = pasta / "cena.py"
     if not cena.is_file():
