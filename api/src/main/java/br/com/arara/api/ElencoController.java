@@ -66,6 +66,14 @@ class ElencoController {
         return elenco.salvar(who.exigirUsuario(), in.texto(), Boolean.TRUE.equals(in.criar()));
     }
 
+    /** O texto do roteiro em modelo mais recente de um projeto do dono (para editar e reenviar). 404 se não for dele ou não tiver. */
+    @GetMapping("/api/v1/dashboard/projetos/{id}/roteiro")
+    Map<String, Object> roteiroDoProjeto(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        var r = db.queryForList("SELECT m.id,m.texto FROM roteiro_modelo m JOIN content_project p ON p.id=m.projeto_id WHERE p.id=? AND p.owner_id=? ORDER BY m.criado_em DESC LIMIT 1", id, who.exigirUsuario());
+        if (r.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return Map.of("roteiroId", r.getFirst().get("id"), "texto", r.getFirst().get("texto"));
+    }
+
     /** O dono troca as falas de um projeto que já existe: o roteiro novo substitui o anterior e volta para aprovação. */
     @PostMapping("/api/v1/dashboard/projetos/{id}/roteiro")
     Map<String, Object> reenviarRoteiro(@PathVariable String id, @RequestBody Texto in, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
