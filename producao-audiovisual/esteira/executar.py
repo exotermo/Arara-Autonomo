@@ -120,6 +120,16 @@ def main():
     escolhidas = [e for e in a.etapas.split(",") if e] or (ETAPAS[:4] if a.teste else
                                                            [e for e in ETAPAS if e != "teste"])
     v, leg, aud, n = pk["visual"], pk["legendas"], pk["audio"], pk["narracao"]
+    # O pacote que chega da API não traz o estilo de legenda do preset (o do gateway traz): o preset.json ao lado da cena manda,
+    # como no gateway, para a posição da legenda casar com o enquadramento da cena (2D papel e 2.5D: legenda no topo).
+    arq_preset = Path(m_pacote.caminho(pk, v["cena"])).parent / "preset.json"
+    if not leg.get("estilo") and arq_preset.exists():
+        sys.path.insert(0, str(AQUI.parent / "presets"))
+        import presets as m_presets_leg
+        spec_leg = json.loads(arq_preset.read_text(encoding="utf-8"))
+        if spec_leg.get("motor") not in (None, "3d_cartoon"):
+            leg["estilo"] = m_presets_leg.completo(spec_leg)["legendas"]
+            leg["base_frac"] = {"topo": 0.30, "meio": 0.62, "baixo": 0.80}[leg["estilo"]["posicao"]]
     faixa = m_verificar.faixa_legenda(leg["base_frac"])     # (0.58, 0.88) na legenda de baixo de sempre
     wav, palavras_json = saida / "narracao.wav", saida / "palavras.json"
     trilha, ass, srt = saida / "trilha.wav", saida / "legendas.ass", saida / "legendas.srt"

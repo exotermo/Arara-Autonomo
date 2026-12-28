@@ -505,7 +505,7 @@ def processar(api, item, args, log=print):
         if pede_movimento and modo != "nunca":
             log(f"  o roteiro pede movimento ({', '.join(sorted({a.get('acao') or a.get('falta') for a in movimento}))}); "
                 "a cena vai direto ao Claude")
-        if modo != "sempre" and not det.get("sceneLastError") and not correcao and not pede_movimento:
+        if modo != "sempre" and (modo == "nunca" or not det.get("sceneLastError")) and not correcao and not pede_movimento:   # "nunca": o preset é a única via, também depois de uma reprovação
             # Preset primeiro: o modelo de cena roda como está, sem custo de Claude. Só uma reprovação do teste
             # (TESTE_FALHOU) chama o Claude; erro de estrutura (arquivo fora da pasta, etc.) continua sendo falha.
             avisar(api, pid, "cena", f"preset {nome_preset}", det["package"], log, faixa=tentativa - 1)
