@@ -215,7 +215,7 @@ for k, c in enumerate(cortes):
     fx = foco.centro_rosto()[0]
     lado = 0.10 * (1 if k % 2 else -1)
     deriva = 0.10
-    mostrado = bool(mostras) and c >= mostras[0][0] - 0.05
+    mostrado = bool(mostras) and c >= mostras[0][0] - 0.08
     # depois de mostrado, todo plano enquadra o ator em foco e o produto juntos (regra: produto em quadro até o fim)
     cx, larg = (fx + px) / 2, abs(fx - px) + 2.0 * escala
     if k == 0:
