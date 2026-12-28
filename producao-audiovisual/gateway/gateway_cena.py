@@ -249,6 +249,20 @@ def baixar_atores(api, pacote, pasta, log=print):
         log(f"  ator {a.get('nome')}: {len(nomes)} arquivos em {a['pasta']}")
 
 
+def registrar_camadas_dos_atores(pasta, local):
+    """A verificação de direitos exige toda mídia da pasta listada em recursos.json: as camadas dos atores entram com origem e licença."""
+    arq = pasta / "recursos.json"
+    rec = json.loads(arq.read_text(encoding="utf-8"))
+    rec["recursos"] = [r for r in rec.get("recursos", []) if not str(r.get("arquivo", "")).startswith("atores/")]
+    nomes = {a["pasta"]: a.get("nome") or a["quem"] for a in (local.get("elenco") or {}).get("atores") or []}
+    for png in sorted((pasta / "atores").glob("*/*.png")) if (pasta / "atores").is_dir() else []:
+        rel = str(png.relative_to(pasta))
+        rec["recursos"].append({"nome": f"Camada de {nomes.get(str(png.parent.relative_to(pasta)), png.parent.name)}", "arquivo": rel,
+                                "origem": "Ator 2.5D do elenco do usuário (arte em camadas feita pelo Arara e aprovada por ele)",
+                                "licenca": "próprio do usuário/projeto"})
+    arq.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def preparar(pacote, pasta, trabalho, api=None, log=print):
     """Grava o pacote local (só dados) e, se faltarem, o modelo de cena, o preset de animação, o preset do cenário
     e recursos.json. Uma 2ª tentativa reaproveita o que a 1ª deixou na pasta."""
@@ -302,6 +316,8 @@ def preparar(pacote, pasta, trabalho, api=None, log=print):
         (pasta / "preset.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1), encoding="utf-8")
     if not (pasta / "recursos.json").exists():
         (pasta / "recursos.json").write_text(json.dumps(RECURSOS_PADRAO, ensure_ascii=False, indent=1), encoding="utf-8")
+    if anim["motor"] == "25d_camadas":
+        registrar_camadas_dos_atores(pasta, local)
     return pasta / "pacote.json"
 
 

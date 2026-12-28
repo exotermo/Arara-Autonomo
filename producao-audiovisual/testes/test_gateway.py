@@ -53,6 +53,15 @@ class Motor25D(unittest.TestCase):
         self.assertEqual(json.loads((self.pasta / "preset.json").read_text())["claude"], "nunca")
         self.assertEqual(json.loads((self.pasta / "pacote.json").read_text())["legendas"]["base_frac"], 0.30)   # legenda no topo
 
+    def test_camadas_dos_atores_entram_nos_recursos_para_a_verificacao_de_direitos(self):
+        (self.pasta / "atores" / "lia").mkdir(parents=True)
+        (self.pasta / "atores" / "lia" / "camada-corpo.png").write_bytes(b"x")
+        G.preparar(self.pk(), self.pasta, self.trab)
+        rec = json.loads((self.pasta / "recursos.json").read_text())["recursos"]
+        achado = [r for r in rec if r.get("arquivo") == "atores/lia/camada-corpo.png"]
+        self.assertEqual(len(achado), 1)
+        self.assertTrue(achado[0]["licenca"])
+
     def test_sem_elenco_falha(self):
         pk = self.pk()
         pk["elenco"] = {"atores": []}

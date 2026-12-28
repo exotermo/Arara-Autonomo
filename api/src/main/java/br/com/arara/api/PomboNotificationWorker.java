@@ -211,8 +211,11 @@ class PomboNotificationWorker {
             if (!premise.isBlank()) out.append("\nPremissa: ").append(cut(premise,200));
             out.append("\nTexto exato, fala por fala:");
             for (var b:beats) {
-                boolean character="personagem".equals(b.path("quem").asText());
-                out.append("\n").append(character?"🗣️ Personagem: \"":"🎙️ Narrador: ").append(b.path("trecho").asText())
+                String quem=b.path("quem").asText();
+                boolean character=!"narrador".equals(quem);     // personagem ou ator do elenco (roteiro em modelo)
+                String who="Personagem";
+                for(var a:pkg.at("/elenco/atores")) if(quem.equals(a.path("quem").asText()) && !a.path("nome").asText("").isBlank()) who=a.path("nome").asText();
+                out.append("\n").append(character?"🗣️ "+who+": \"":"🎙️ Narrador: ").append(b.path("trecho").asText())
                     .append(character?"\"":"");
                 if (b.path("mostra_produto").asBoolean(false)) out.append("  [mostra o produto]");
             }

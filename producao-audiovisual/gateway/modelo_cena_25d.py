@@ -100,9 +100,9 @@ lado_prod = -1 if atores.index(apresenta) < n_at / 2 and n_at > 1 else 1     # p
 produto_nome = ((PACOTE.get("produto") or {}).get("nome_generico") or "produto").split("—")[0].strip()
 antes = set(bpy.data.objects)
 produto = G.produto_cartao("produto", produto_nome, PRESET["visual"]["paleta"]["primaria"], PRESET["visual"]["paleta"]["destaque"],
-                           largura=0.5 * escala, altura=0.62 * escala)
+                           largura=0.64 * escala, altura=0.8 * escala)
 rosto_ap = apresenta.centro_rosto()
-px, pz = rosto_ap[0] + lado_prod * 0.85 * escala, 0.85 * escala     # ao lado do corpo, abaixo da boca; fica em quadro até o fim
+px, pz = rosto_ap[0] + lado_prod * 0.95 * escala, 0.9 * escala     # ao lado do corpo, abaixo da boca; fica em quadro até o fim
 produto.location = (px, Y0 - 0.30, pz)                # um pouco à frente do ator
 emissivo(set(bpy.data.objects) - antes)
 P.chave(produto, "scale", 1, (0.0, 0.0, 0.0), interp="CONSTANT")
@@ -123,12 +123,12 @@ for i, beat in enumerate(beats):
         P.chave(produto, "scale", T.F(t0 + 0.42), (1.0, 1.0, 1.0))
         if PRESET["graficos"]["icones_certo_errado"]:
             antes = set(bpy.data.objects)
-            ic = G.icone(T, t + 0.5, (px + lado_prod * 0.28 * escala, pz + 0.38 * escala), "certo", 1.4, camada=0.0)
+            ic = G.icone(T, t + 0.5, (px + lado_prod * 0.34 * escala, pz + 0.48 * escala), "certo", 1.4, camada=0.0)
             ic.location.y = Y0 - 0.32
             emissivo(set(bpy.data.objects) - antes)
         baixa = min(t + PRESET["produto"]["baixa_apos_s"] + 0.6, fim_fala)
         P.chave(produto, "scale", T.F(baixa), (1.0, 1.0, 1.0))
-        P.chave(produto, "scale", T.F(baixa + 0.3), (0.8, 0.8, 0.8))      # menor, mas em quadro até o fim (regra do produto)
+        P.chave(produto, "scale", T.F(baixa + 0.3), (1.0, 1.0, 1.0))      # fica grande e em quadro até o fim (regra do produto)
         mostras.append((t0, baixa + 0.2))
         ultimo_gesto[apresenta.quem] = baixa
     elif beat.get("quem") in por_quem and t - ultimo_gesto[ator.quem] > 2.2:

@@ -136,15 +136,15 @@ class Medidas(unittest.TestCase):
 
 
 class Preset(unittest.TestCase):
-    def test_o_motor_25d_nao_esta_no_schema_e_o_preset_guardado_pede_legenda_no_topo(self):
-        """Fora do schema até a integração com o roteiro e o gateway (o painel não oferece; os testes do repositório exigem motor pronto)."""
+    def test_motor_25d_pronto_no_schema_e_preset_de_sistema_sem_claude(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "presets"))
         import presets
-        spec = json.loads((Path(__file__).resolve().parents[1] / "ator25d" / "preset-ator_25d.json").read_text())
-        self.assertEqual(spec["motor"], "25d_camadas")
-        self.assertNotIn("25d_camadas", presets.MOTORES)
-        fonte = (Path(__file__).resolve().parents[1] / "gateway" / "modelo_cena_25d.py").read_text()
-        self.assertIn('"posicao": "topo"', fonte)
+        self.assertIn("25d_camadas", presets.motores_prontos())
+        c = presets.carregar("ator_25d")
+        self.assertEqual((c["motor"], c["claude"], c["legendas"]["posicao"], c["camera"]["corte_s"]), ("25d_camadas", "nunca", "topo", 1.3))
+        raiz = Path(__file__).resolve().parents[2]
+        self.assertEqual((raiz / "producao-audiovisual/presets/schema.json").read_text(), (raiz / "api/src/main/resources/preset-schema.json").read_text(),
+                         "as duas cópias do schema precisam ser iguais")
 
 
 class ApiFalsa:
