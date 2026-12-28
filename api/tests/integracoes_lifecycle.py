@@ -505,8 +505,15 @@ def tarefas(ana, bia, uid):
     st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Dona Marlene; Zé Ninguém\nVoz: Dora\nCenário: sala\nCena 1: ela tropeça'}, cookie=ana); assert st == 200, rv
     assert rv['pronto'] is False and any('Zé Ninguém' in b for b in rv['bloqueios']) and 'projetoId' not in rv and rv['cenario']['slug'] == 'sala', rv
     st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Dona Marlene\nVoz: Dora\nCenário: sala\nCena 1: ela tropeça'}, cookie=ana)
-    assert rv['pronto'] is True and rv['avisos'] == [] and 'projetoId' not in rv, rv
+    assert rv['pronto'] is True and len(rv['avisos']) == 1 and 'Nenhuma fala entre aspas' in rv['avisos'][0] and rv['falas'] == [] and 'projetoId' not in rv, rv
     assert http('/api/v1/dashboard/roteiro', {'texto': ''}, cookie=ana)[1]['pronto'] is False
+    # falas com nome do ator e aspas (marco 122): entram na ordem, com o identificador do ator; ator fora da lista e número bloqueiam
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Dona Marlene\nVoz: Dora\nCenário: sala\nCena 1: Marlene: "Ai, esse tapete me derruba." Dona Marlene: "Chega, vou trocar."'}, cookie=ana)
+    assert rv['pronto'] is True and [f['quem'] for f in rv['falas']] == ['dona_marlene', 'dona_marlene'] and rv['falas'][0]['texto'] == 'Ai, esse tapete me derruba.', rv
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Dona Marlene\nVoz: Dora\nCenário: sala\nCena 1: Zé: "Oi." Marlene: "Tenho 3 tapetes."'}, cookie=ana)
+    assert rv['pronto'] is False and any('Zé' in b or 'ze' in b.lower() for b in rv['bloqueios']) and any('por extenso' in b for b in rv['bloqueios']), rv
+    st, ar, _ = http(f"/api/v1/elenco/atores/{vv['id']}/arquivos", bearer=True)
+    assert st == 200 and 'ator25d.json' in ar['items'] and http(f"/api/v1/elenco/atores/{vv['id']}/arquivos", cookie=ana)[0] in (401, 403), ar
     assert http('/api/v1/dashboard/elenco', cookie=None)[0] in (401, 403)
     assert http('/api/v1/projects/' + str(uuid.uuid4()) + '/roteiro-modelo', bearer=True)[0] == 404 and http('/api/v1/projects/' + str(uuid.uuid4()) + '/roteiro-modelo', cookie=ana)[0] in (401, 403)
     print('OK: Kwai assistido, métricas, Drive e resumo do dia')

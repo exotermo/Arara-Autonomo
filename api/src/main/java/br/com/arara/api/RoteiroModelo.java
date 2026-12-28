@@ -45,12 +45,18 @@ final class RoteiroModelo {
             Matcher f = FALA.matcher(c.texto());
             while (f.find()) {
                 String capturado = normalizar(f.group(1)), texto = f.group(2).strip().replaceAll("\\s+", " ");
-                AtorRef achado = null;
+                AtorRef achado = null; boolean ambiguo = false;
                 for (var a : m.atores()) if (capturado.equals(normalizar(a.nome())) || capturado.endsWith(" " + normalizar(a.nome()))) { achado = a; break; }
-                if (achado == null) for (var a : m.atores()) {
-                    String primeiro = normalizar(a.nome()).split(" ")[0];
-                    if (capturado.equals(primeiro) || capturado.endsWith(" " + primeiro)) { achado = a; break; }
+                if (achado == null) {   // só uma parte do nome ("Marlene" para "Dona Marlene"): vale se ela casar com um único ator
+                    String[] pal = capturado.isEmpty() ? new String[0] : capturado.split(" ");
+                    for (int n = Math.min(4, pal.length); n >= 1 && achado == null && !ambiguo; n--) {
+                        String fim = String.join(" ", Arrays.copyOfRange(pal, pal.length - n, pal.length));
+                        var casam = m.atores().stream().filter(a -> (" " + normalizar(a.nome()) + " ").contains(" " + fim + " ")).toList();
+                        if (casam.size() == 1) achado = casam.getFirst();
+                        else if (casam.size() > 1) ambiguo = true;
+                    }
                 }
+                if (ambiguo) { bloqueios.add("Cena " + c.numero() + ": \"" + capturado.substring(capturado.lastIndexOf(' ') + 1) + "\" pode ser mais de um ator. Escreva o nome inteiro antes dos dois-pontos."); continue; }
                 if (achado == null) {
                     String ultimo = capturado.isEmpty() ? "?" : capturado.substring(capturado.lastIndexOf(' ') + 1);
                     bloqueios.add("Cena " + c.numero() + ": \"" + ultimo + "\" fala, mas não está na linha Atores:.");

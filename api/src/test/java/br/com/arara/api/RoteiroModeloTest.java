@@ -105,4 +105,18 @@ class RoteiroModeloTest {
         assertTrue(bloqueios.stream().anyMatch(b -> b.contains("por extenso")), bloqueios.toString());
         assertTrue(bloqueios.stream().anyMatch(b -> b.contains("preço")), bloqueios.toString());
     }
+
+    @Test void parteDoNomeCasaComUmAtorEAmbiguidadeBloqueia() {
+        var m = RoteiroModelo.ler("""
+            Vídeo sobre cabos
+            Atores: Dona Marlene (vizinha); Marlene Junior (filho); Zeca (primo)
+            Cena 1: Zeca: "Oi pessoal." Dona Marlene: "Oi, Zeca!" Marlene: "Qual de nós?"
+            """).modelo();
+        var bloqueios = new java.util.ArrayList<String>();
+        var f = RoteiroModelo.falas(m, bloqueios);
+        assertEquals(2, f.size());
+        assertEquals("zeca", f.get(0).quem());
+        assertEquals("dona_marlene", f.get(1).quem());
+        assertEquals(1, bloqueios.stream().filter(b -> b.contains("mais de um ator")).count(), bloqueios.toString());
+    }
 }
