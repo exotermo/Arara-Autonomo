@@ -1,0 +1,27 @@
+# Unidade systemd --user do serviço de atores 2.5D. DOCUMENTADA, NÃO INSTALADA.
+# Pega a fila da API e desenha a arte em camadas com o Claude Code (claude -p), que consome cota da conta Claude do usuário
+# (uma chamada por tentativa, até 3 por ator). Por isso há DUAS travas: instalar a unidade e ligar ARARA_ATOR_IA.
+# Instalar só com autorização:
+#   mkdir -p ~/.config/systemd/user && cp producao-audiovisual/ator25d/arara-ator.service ~/.config/systemd/user/
+#   (reaproveita ~/.config/arara/cena.env, que já tem o ARARA_API_TOKEN)
+#   printf 'ARARA_ATOR_IA=true\n' >> ~/.config/arara/ator.env && chmod 600 ~/.config/arara/ator.env
+#   systemctl --user daemon-reload && systemctl --user enable --now arara-ator
+# Teste sem gastar cota (boneco de formas simples): ARARA_ATOR_GERADOR=simulado python3 producao-audiovisual/ator25d/servico.py --uma-vez
+# Remover: systemctl --user disable --now arara-ator && rm ~/.config/systemd/user/arara-ator.service
+[Unit]
+Description=Arara: visual dos atores 2.5D (arte em camadas, profundidade e prévia; nunca publica)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/videos-compras-afiliados
+EnvironmentFile=%h/.config/arara/cena.env
+EnvironmentFile=-%h/.config/arara/ator.env
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+ExecStart=/usr/bin/bash -c 'export BLENDER_OCIO=$(producao-audiovisual/blender/ocio.sh); exec /usr/bin/python3 producao-audiovisual/ator25d/servico.py --intervalo 60'
+Restart=on-failure
+RestartSec=120
+Nice=10
+
+[Install]
+WantedBy=default.target

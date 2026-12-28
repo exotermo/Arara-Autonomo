@@ -422,6 +422,84 @@ def tarefas(ana, bia, uid):
     for e in ('REFERENCIAS', 'CONSISTENCIA', 'APROVACAO'): assert http(f"/api/v1/dashboard/elenco/atores/{novo['id']}/etapas/{e}", {}, bearer=True, method='PUT')[0] == 200
     assert sql(f"select status from ator where id='{novo['id']}'") == 'PRONTO', 'todas as etapas feitas = pronto'
     assert http(f"/api/v1/dashboard/elenco/atores/{novo['id']}", cookie=bia, method='DELETE')[0] == 404
+    # fila do visual 2.5D: o serviço do computador assume, envia as camadas, conclui as etapas; o dono aprova ou manda refazer
+    def put_cru(path, corpo, tipo, bearer=True, cookie=None):
+        h = {'Content-Type': tipo, 'X-Arara': '1'}
+        if bearer: h['Authorization'] = 'Bearer ' + A.TOKEN
+        if cookie: h['Cookie'] = 'arara_sessao=' + cookie
+        rq = urllib.request.Request(A.BASE + path, data=corpo, headers=h, method='PUT')
+        try:
+            with urllib.request.urlopen(rq, timeout=15) as r: return r.status
+        except urllib.error.HTTPError as e: return e.code
+    png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')
+    st, lz, _ = http('/api/v1/dashboard/elenco/atores', {'nome': 'Lampião Zumbi', 'tipo': '2.5D', 'voz': 'Dora', 'descricao': 'cangaceiro assombrado', 'aparencia': 'chapéu de couro'}, cookie=ana); assert st == 200, lz
+    lid = lz['id']
+    assert http('/api/v1/elenco/fila', cookie=ana)[0] == 403, 'cliente não vê a fila de produção'
+    fila = http('/api/v1/elenco/fila', bearer=True)[1]['items']
+    assert [f['nome'] for f in fila] == ['Lampião Zumbi'] and fila[0]['aparencia'] == 'chapéu de couro', fila
+    assert http(f'/api/v1/elenco/atores/{lid}/assumir', {}, cookie=ana)[0] == 403
+    st, ass, _ = http(f'/api/v1/elenco/atores/{lid}/assumir', {}, bearer=True); assert st == 200 and ass['versao'] == 1 and ass['tentativas'] == 1, ass
+    assert http(f'/api/v1/elenco/atores/{lid}/assumir', {}, bearer=True)[0] == 409, 'ninguém assume duas vezes'
+    assert http('/api/v1/elenco/fila', bearer=True)[1]['items'] == [], 'em produção sai da fila'
+    assert http(f'/api/v1/elenco/atores/{lid}/etapa/PROFUNDIDADE', {}, bearer=True)[0] == 409, 'sem arquivos não conclui a profundidade'
+    assert http(f'/api/v1/elenco/atores/{lid}/etapa/VOZ', {}, bearer=True)[0] == 400, 'só ARTE e PROFUNDIDADE'
+    assert put_cru(f'/api/v1/elenco/atores/{lid}/visual/camada-01.png', png, 'image/png', bearer=False, cookie=ana) == 403
+    assert put_cru(f'/api/v1/elenco/atores/{lid}/visual/camada-01.png', b'x', 'text/plain') == 415
+    assert put_cru(f'/api/v1/elenco/atores/{lid}/visual/Camada%201.png', png, 'image/png') == 400, 'nome de arquivo com espaço/maiúscula'
+    assert put_cru(f'/api/v1/elenco/atores/{lid}/visual/camada-01.png', b'', 'image/png') in (400, 413)
+    for nome, tipo, corpo in (('camada-01.png', 'image/png', png), ('contato.png', 'image/png', png), ('previa.mp4', 'video/mp4', b'\x00\x00\x00\x18ftypmp42'), ('ator25d.json', 'application/json', b'{"camadas":[]}')):
+        assert put_cru(f'/api/v1/elenco/atores/{lid}/visual/{nome}', corpo, tipo) == 200, nome
+    assert http(f'/api/v1/elenco/atores/{lid}/etapa/ARTE', {}, bearer=True)[0] == 200
+    antes = int(sql("select count(*) from job where kind='NOTIFY_ALERT' and dedupe_key like 'ator-revisao:%'"))
+    assert http(f'/api/v1/elenco/atores/{lid}/etapa/PROFUNDIDADE', {}, bearer=True)[0] == 200
+    assert int(sql("select count(*) from job where kind='NOTIFY_ALERT' and dedupe_key like 'ator-revisao:%'")) == antes + 1, 'avisa o operador que o visual espera revisão'
+    lz2 = [a for a in http('/api/v1/dashboard/elenco', cookie=ana)[1]['atores'] if a['id'] == lid][0]
+    assert lz2['visual']['estado'] == 'REVISAO' and 'previa.mp4' in lz2['visual']['arquivos'] and lz2['status'] == 'EM_CRIACAO', lz2
+    assert http(f'/api/v1/dashboard/elenco/atores/{lid}/visual/aprovar', {}, cookie=bia)[0] == 404, 'só o dono aprova'
+    rq = urllib.request.Request(A.BASE + f'/api/v1/dashboard/elenco/atores/{lid}/visual/contato.png', headers={'Cookie': 'arara_sessao=' + ana, 'X-Arara': '1'})
+    with urllib.request.urlopen(rq, timeout=15) as r: assert r.status == 200 and r.headers['Content-Type'] == 'image/png' and r.read() == png
+    assert http(f'/api/v1/dashboard/elenco/atores/{lid}/visual/contato.png', cookie=bia)[0] == 404, 'arquivo de ator alheio'
+    assert http(f'/api/v1/dashboard/elenco/atores/{lid}/visual/refazer', {}, cookie=ana)[0] == 200, 'pode refazer em revisão'
+    assert sql(f"select visual_estado||'|'||array_to_string(etapas_feitas,',') from ator where id='{lid}'") == 'AGUARDANDO|FICHA,VOZ', 'refazer volta à fila e desfaz arte e profundidade'
+    st, ass, _ = http(f'/api/v1/elenco/atores/{lid}/assumir', {}, bearer=True); assert st == 200 and ass['versao'] == 2 and ass['tentativas'] == 1, ass
+    assert sql(f"select count(*) from ator_arquivo where ator_id='{lid}'") == '0', 'a versão nova começa sem os arquivos antigos'
+    for nome, tipo, corpo in (('contato.png', 'image/png', png), ('previa.mp4', 'video/mp4', b'\x00\x00\x00\x18ftypmp42'), ('ator25d.json', 'application/json', b'{}')):
+        assert put_cru(f'/api/v1/elenco/atores/{lid}/visual/{nome}', corpo, tipo) == 200
+    for e in ('ARTE', 'PROFUNDIDADE'): assert http(f'/api/v1/elenco/atores/{lid}/etapa/{e}', {}, bearer=True)[0] == 200
+    assert http(f'/api/v1/dashboard/elenco/atores/{lid}/visual/aprovar', {}, cookie=ana)[0] == 200
+    assert sql(f"select status||'|'||visual_estado from ator where id='{lid}'") == 'PRONTO|APROVADO', 'aprovado e com todas as etapas = pronto'
+    assert http(f'/api/v1/dashboard/elenco/atores/{lid}/visual/aprovar', {}, cookie=ana)[0] == 409, 'não aprova duas vezes'
+    # refazer com nota; falhas esgotam as tentativas; prazo vencido volta à fila
+    assert http(f'/api/v1/dashboard/elenco/atores/{lid}/visual/refazer', {'nota': 'chapéu maior e cara de bravo'}, cookie=ana)[0] == 200
+    assert sql(f"select status from ator where id='{lid}'") == 'EM_CRIACAO'
+    assert http('/api/v1/elenco/fila', bearer=True)[1]['items'][0]['nota'] == 'chapéu maior e cara de bravo'
+    assert http(f'/api/v1/dashboard/elenco/atores/{lid}/visual/refazer', {}, cookie=ana)[0] == 409, 'já está na fila'
+    for i in (1, 2, 3):
+        assert http(f'/api/v1/elenco/atores/{lid}/assumir', {}, bearer=True)[0] == 200
+        st, f, _ = http(f'/api/v1/elenco/atores/{lid}/falha', {'erro': f'o desenho ficou ilegível ({i})'}, bearer=True); assert st == 200, f
+        assert f['estado'] == ('FALHOU' if i == 3 else 'AGUARDANDO'), f
+    assert http(f'/api/v1/elenco/atores/{lid}/assumir', {}, bearer=True)[0] == 409, 'esgotou as tentativas'
+    assert int(sql("select count(*) from job where kind='NOTIFY_ALERT' and dedupe_key like 'ator-falhou:%'")) == 1, 'avisa quando desiste'
+    assert http(f'/api/v1/dashboard/elenco/atores/{lid}/visual/refazer', {'nota': 'tenta de novo'}, cookie=ana)[0] == 200, 'depois de falhar dá para pedir de novo'
+    assert http(f'/api/v1/elenco/atores/{lid}/assumir', {}, bearer=True)[0] == 200
+    sql(f"update ator set visual_lease_ate=now()-interval '1 minute' where id='{lid}'")
+    assert [f['nome'] for f in http('/api/v1/elenco/fila', bearer=True)[1]['items']] == ['Lampião Zumbi'], 'prazo vencido volta para a fila'
+    assert http(f'/api/v1/elenco/atores/{lid}/assumir', {}, bearer=True)[0] == 200, 'e pode ser assumido de novo'
+    assert http(f'/api/v1/dashboard/elenco/atores/{lid}', cookie=ana, method='DELETE')[0] in (200, 204)
+    assert sql(f"select count(*) from ator_arquivo where ator_id='{lid}'") == '0', 'apagar o ator leva os arquivos'
+    # o serviço de verdade (gerador simulado + Blender) conversando com esta API
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'producao-audiovisual'))
+    from ator25d import servico as srv
+    st, vv, _ = http('/api/v1/dashboard/elenco/atores', {'nome': 'Cabeça de Vento', 'tipo': '2.5D', 'voz': 'Santa', 'descricao': 'sonhador'}, cookie=ana); assert st == 200, vv
+    api_srv = srv.Api(A.BASE, A.TOKEN)
+    assert srv.rodada(api_srv, srv.gerador_de('simulado'), log=lambda m: None) == 1
+    vz = [a for a in http('/api/v1/dashboard/elenco', cookie=ana)[1]['atores'] if a['id'] == vv['id']][0]
+    assert vz['visual']['estado'] == 'REVISAO' and vz['etapaAtual'] == 'APROVACAO', vz
+    assert sum(1 for n in vz['visual']['arquivos'] if n.startswith('camada-')) == 12 and {'ator25d.json', 'contato.png', 'previa.mp4'} <= set(vz['visual']['arquivos']), vz['visual']
+    rq = urllib.request.Request(A.BASE + f"/api/v1/dashboard/elenco/atores/{vv['id']}/visual/previa.mp4", headers={'Cookie': 'arara_sessao=' + ana, 'X-Arara': '1'})
+    with urllib.request.urlopen(rq, timeout=15) as r: assert r.headers['Content-Type'] == 'video/mp4' and r.read()[4:8] == b'ftyp'
+    assert srv.rodada(api_srv, srv.gerador_de('simulado'), log=lambda m: None) == 0, 'em revisão não volta para a fila'
+    assert http(f"/api/v1/dashboard/elenco/atores/{vv['id']}/visual/aprovar", {}, cookie=ana)[0] == 200
     # roteiro em modelo pelo painel: valida sem criar, aponta o que falta
     assert http('/api/v1/dashboard/roteiro/modelo', cookie=ana)[1]['modelo'].startswith('Vídeo sobre')
     st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Dona Marlene; Zé Ninguém\nVoz: Dora\nCenário: sala\nCena 1: ela tropeça'}, cookie=ana); assert st == 200, rv

@@ -13,8 +13,9 @@ class ElencoController {
     private final Elenco elenco;
     private final Acesso acesso;
     private final JdbcTemplate db;
+    private final AtorVisual visual;
 
-    ElencoController(Elenco elenco, Acesso acesso, JdbcTemplate db) { this.elenco = elenco; this.acesso = acesso; this.db = db; }
+    ElencoController(Elenco elenco, Acesso acesso, JdbcTemplate db, AtorVisual visual) { this.elenco = elenco; this.acesso = acesso; this.db = db; this.visual = visual; }
 
     record NovoAtor(String nome, String descricao, String aparencia, String personalidade, String tipo, String voz) {}
     record Pedido(String nome, String descricao) {}
@@ -72,5 +73,53 @@ class ElencoController {
         var r = db.queryForList("SELECT id,texto,dados::text AS dados FROM roteiro_modelo WHERE projeto_id=? ORDER BY criado_em DESC LIMIT 1", id);
         if (r.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return Map.of("id", r.getFirst().get("id"), "texto", r.getFirst().get("texto"), "dados", r.getFirst().get("dados"));
+    }
+
+    // ---------- fila de criação do visual 2.5D ----------
+
+    private static void servico(Principal who) { if (!who.isService()) throw new ResponseStatusException(HttpStatus.FORBIDDEN); }
+
+    record Falha(String erro) {}
+    record Nota(String nota) {}
+
+    /** Serviço do computador: atores 2.5D esperando arte e profundidade. */
+    @GetMapping("/api/v1/elenco/fila")
+    Map<String, Object> fila(@RequestAttribute(Principal.ATRIBUTO) Principal who) { servico(who); return Map.of("items", visual.fila()); }
+
+    @PostMapping("/api/v1/elenco/atores/{id}/assumir")
+    Map<String, Object> assumir(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) { servico(who); return visual.assumir(id); }
+
+    /** Arquivo cru no corpo (PNG de camada, folha de contato, prévia em MP4 ou o ator25d.json). */
+    @PutMapping("/api/v1/elenco/atores/{id}/visual/{nome}")
+    Map<String, Object> enviar(@PathVariable UUID id, @PathVariable String nome, @RequestHeader("Content-Type") String tipo, @RequestBody byte[] corpo,
+                               @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        servico(who);
+        visual.guardar(id, nome, tipo.split(";")[0].strip(), corpo);
+        return Map.of("nome", nome, "bytes", corpo.length);
+    }
+
+    @PostMapping("/api/v1/elenco/atores/{id}/etapa/{codigo}")
+    Map<String, Object> etapaPronta(@PathVariable UUID id, @PathVariable String codigo, @RequestAttribute(Principal.ATRIBUTO) Principal who) { servico(who); return visual.etapa(id, codigo); }
+
+    @PostMapping("/api/v1/elenco/atores/{id}/falha")
+    Map<String, Object> falha(@PathVariable UUID id, @RequestBody Falha in, @RequestAttribute(Principal.ATRIBUTO) Principal who) { servico(who); return visual.falha(id, in.erro()); }
+
+    // ---------- o dono vê, aprova ou pede para refazer ----------
+
+    @GetMapping("/api/v1/dashboard/elenco/atores/{id}/visual/{nome}")
+    org.springframework.http.ResponseEntity<byte[]> arquivo(@PathVariable UUID id, @PathVariable String nome, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        var f = visual.arquivo(who.exigirUsuario(), id, nome).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType((String) f.get("tipo")))
+            .cacheControl(org.springframework.http.CacheControl.noCache().cachePrivate())
+            .header("Content-Security-Policy", "default-src 'none'; sandbox").header("X-Content-Type-Options", "nosniff")
+            .body((byte[]) f.get("conteudo"));
+    }
+
+    @PostMapping("/api/v1/dashboard/elenco/atores/{id}/visual/aprovar")
+    Map<String, Object> aprovarVisual(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) { return visual.aprovar(who.exigirUsuario(), id); }
+
+    @PostMapping("/api/v1/dashboard/elenco/atores/{id}/visual/refazer")
+    Map<String, Object> refazerVisual(@PathVariable UUID id, @RequestBody(required = false) Nota in, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        return visual.refazer(who.exigirUsuario(), id, in == null ? null : in.nota());
     }
 }

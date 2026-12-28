@@ -38,6 +38,9 @@ class Elenco {
 
     Elenco(JdbcTemplate db, ObjectMapper json) { this.db = db; this.json = json; }
 
+    /** Estado do visual (fila, revisão, arquivos) para os atores 2.5D; nulo nos outros tipos. Ligado depois da construção para não criar volta entre as classes. */
+    java.util.function.Function<UUID, Map<String, Object>> visual = id -> null;
+
     private static final UUID NINGUEM = new UUID(0, 0);
 
     // ---------- catálogos ----------
@@ -58,6 +61,7 @@ class Elenco {
             m.put("id", r.get("id")); m.put("nome", r.get("nome")); m.put("tipo", tipo); m.put("status", r.get("status")); m.put("sistema", r.get("owner_id") == null);
             m.put("descricao", r.get("descricao")); m.put("aparencia", r.get("aparencia")); m.put("personalidade", r.get("personalidade")); m.put("voz", r.get("voz"));
             m.put("origem", r.get("origem")); m.put("etapaAtual", atual); m.put("etapas", etapas);
+            if ("2.5D".equals(tipo)) m.put("visual", visual.apply((UUID) r.get("id")));
             out.add(m);
         }
         return out;
