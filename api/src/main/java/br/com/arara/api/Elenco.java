@@ -310,29 +310,37 @@ class Elenco {
      * roteiro pendente e abre uma tarefa nova, mantendo tema, produto e link. `ref` é o id do projeto ou os 8 primeiros caracteres dele.
      */
     Map<String, Object> reenviar(UUID usuario, String ref, String texto) {
-        return tx.execute(st -> reenviarNaTransacao(usuario, ref, texto));     // sem @Transactional: o proxy esconderia o gancho `visual`
+        // As recusas (400/404/409) saem ANTES de abrir a transação: dentro de uma transação já em andamento (comando do WhatsApp)
+        // uma exceção a marcaria como rollback-only e a resposta ao usuário se perderia.
+        UUID projeto = projetoDoReenvio(usuario, ref);
+        return tx.execute(st -> reenviarNaTransacao(usuario, projeto, texto));     // sem @Transactional: o proxy esconderia o gancho `visual`
     }
 
-    private Map<String, Object> reenviarNaTransacao(UUID usuario, String ref, String texto) {
+    private UUID projetoDoReenvio(UUID usuario, String ref) {
         String r = ref == null ? "" : ref.strip().toLowerCase(Locale.ROOT);
         if (!r.matches("[0-9a-f]{8}(-[0-9a-f-]{27})?")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código do projeto inválido");
         var ids = db.queryForList("SELECT p.id FROM content_project p WHERE p.owner_id=? AND p.id::text LIKE ? AND EXISTS (SELECT 1 FROM roteiro_modelo m WHERE m.projeto_id=p.id)", UUID.class, usuario, r + "%");
         if (ids.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Não achei projeto seu com roteiro em modelo e esse código");
         if (ids.size() > 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse código serve para mais de um projeto; mande o código inteiro");
         UUID projeto = ids.getFirst();
-        var linha = db.queryForMap("SELECT status,version FROM content_project WHERE id=? FOR UPDATE", projeto);
+        var linha = db.queryForMap("SELECT status,version FROM content_project WHERE id=?", projeto);
         String status = (String) linha.get("status");
-        if (!Set.of("WAITING_SCRIPT_APPROVAL", "LINK_APPROVED", "VIDEO_REJECTED", "VIDEO_APPROVED").contains(status) && !(status.equals("REJECTED") && Boolean.TRUE.equals(db.queryForObject(
+        if (!Set.of("WAITING_SCRIPT_APPROVAL", "LINK_APPROVED", "WAITING_VIDEO_APPROVAL", "VIDEO_REJECTED", "VIDEO_APPROVED").contains(status) && !(status.equals("REJECTED") && Boolean.TRUE.equals(db.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM approval_request a WHERE a.project_id=? AND a.kind='SCRIPT' AND a.status='REJECTED' AND a.project_version=?)", Boolean.class, projeto, linha.get("version")))))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse projeto está em \"" + status + "\": só dá para trocar as falas enquanto o roteiro espera aprovação, foi recusado ou o vídeo já saiu");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse projeto está em \"" + status + "\": só dá para trocar as falas enquanto o roteiro ou o vídeo esperam aprovação, ou depois que o vídeo saiu");
         if (!db.queryForObject("SELECT EXISTS(SELECT 1 FROM product_candidate WHERE project_id=? AND superseded_approval_id IS NULL)", Boolean.class, projeto)
             || !db.queryForObject("SELECT EXISTS(SELECT 1 FROM affiliate_link WHERE project_id=?)", Boolean.class, projeto))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "O projeto ainda não tem produto e link aprovados: siga o pedido de aprovação em andamento");
+        return projeto;
+    }
+
+    private Map<String, Object> reenviarNaTransacao(UUID usuario, UUID projeto, String texto) {
+        db.queryForMap("SELECT status FROM content_project WHERE id=? FOR UPDATE", projeto);
         var out = salvar(usuario, texto, false);
         if (!Boolean.TRUE.equals(out.get("pronto"))) return out;
         UUID novo = (UUID) out.get("roteiroId");
         db.update("UPDATE roteiro_modelo SET status='PROJETO',projeto_id=? WHERE id=?", projeto, novo);
-        db.update("UPDATE approval_request SET status='EXPIRED' WHERE project_id=? AND kind='SCRIPT' AND status='PENDING'", projeto);
+        db.update("UPDATE approval_request SET status='EXPIRED' WHERE project_id=? AND kind IN ('SCRIPT','VIDEO') AND status='PENDING'", projeto);
         try {
             var brief = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(db.queryForObject("SELECT coalesce(brief,'{}'::jsonb)::text FROM content_project WHERE id=?", String.class, projeto));
             brief.put("roteiroModeloId", novo.toString());
