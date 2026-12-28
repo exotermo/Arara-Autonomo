@@ -70,6 +70,57 @@ montar_cenario(SPEC, M)
 if SPEC.get("luz"):
     from estudio import luzes
     luzes.PRESETS[SPEC["luz"]["preset"]](**SPEC["luz"].get("params", {}))
+
+def estender_paredes(camadas=2):
+    """As paredes do acervo têm 4 a 5 m; câmeras largas veem acima delas (o fim do cenário). Empilha cópias das peças que chegam ao
+    topo (inclusive a faixa de cima da janela), uma sobre a outra, até duas alturas acima."""
+    pecas = []
+    for o in bpy.data.objects:
+        if o.type == "MESH" and "parede" in o.name:
+            zs = [(o.matrix_world @ Vector(c)).z for c in o.bound_box]
+            pecas.append((o, min(zs), max(zs)))
+    topo = max((z1 for _, _, z1 in pecas), default=0.0)
+    for o, z0, z1 in pecas:
+        if z1 < topo - 0.05:
+            continue
+        for k in range(1, camadas + 1):
+            c = o.copy()
+            c.data = o.data
+            c.name = f"{o.name}_alto{k}"
+            c.location.z += (z1 - z0) * k
+            bpy.context.scene.collection.objects.link(c)
+            c.visible_shadow = False
+
+
+def obstaculos():
+    """Caixas (x0, x1, y0, y1) dos móveis no chão (nem parede, piso, tapete nem coisa colada na parede)."""
+    fora = ("parede", "piso", "ceu", "rodape", "tapete", "lua", "estrela", "cortina", "jm_", "janela", "quadro", "azul", "teto")
+    ys = []
+    caixas = []
+    for o in bpy.data.objects:
+        if o.type != "MESH" or any(f in o.name.lower() for f in fora):
+            continue
+        pts = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        x0, x1 = min(p.x for p in pts), max(p.x for p in pts)
+        y0, y1 = min(p.y for p in pts), max(p.y for p in pts)
+        z0, z1 = min(p.z for p in pts), max(p.z for p in pts)
+        if z0 < 0.5 and z1 > 0.25 and (y1 - y0) > 0.15 and (x1 - x0) > 0.15:
+            caixas.append((x0, x1, y0, y1))
+    return caixas
+
+
+def y_sem_movel(x, y, meia_largura):
+    """Recua o ator (para o lado da câmera) até a figura, de braços abertos, não atravessar nenhum móvel."""
+    for _ in range(6):
+        batida = [c for c in OBST if c[0] < x + meia_largura and c[1] > x - meia_largura and c[2] < y + 0.3 and c[3] > y - 0.3]
+        if not batida:
+            break
+        y = min(c[2] for c in batida) - 0.35
+    return y
+
+
+estender_paredes()
+OBST = obstaculos()
 marca = SPEC["marcas"]["protagonista"]
 elenco = (PACOTE.get("elenco") or {}).get("atores") or []
 if not elenco:
@@ -82,6 +133,7 @@ atores = []
 for i, a in enumerate(elenco):
     x = marca["pos"][0] + (i - (n_at - 1) / 2) * passo_x
     y = marca["pos"][1] - (0.18 if i % 2 else 0.0)                 # os atores alternam de profundidade: não ficam numa fila reta
+    y = y_sem_movel(x, y, 0.85 * a.get("altura_m", ALTURA_PADRAO_M) / ALTURA_PADRAO_M)
     atores.append(Ator25D(T, AQUI / a["pasta"], x, quem=a["quem"], altura_m=a.get("altura_m", ALTURA_PADRAO_M), nome=a["quem"],
                           y=y, material=material_3d))
 heroi = atores[0]
@@ -150,17 +202,29 @@ def perto_de_palavra(t):
     return melhor if abs(melhor - t) <= 0.35 else t
 
 
+# Corte seco só onde o espectador espera: troca de quem fala, entrada do produto, ou um plano que já durou demais. Entre um corte e outro a
+# câmera anda (dolly), sem voltar para onde estava: nada de repetir o mesmo plano nem fazer o fundo "voltar".
+MIN_PLANO, MAX_PLANO = max(2.2, 1.7 * corte), 4.8
 cortes = [0.0]
-t = corte
-while t < T.fim - 0.6:
-    c = perto_de_palavra(t)
-    if c - cortes[-1] >= 0.75:
-        cortes.append(c)
-    t = cortes[-1] + corte
+quem_antes = beats[0].get("quem") if beats else None
+for i, bt in enumerate(beats):
+    t = max(0.2, instante(bt.get("ancora", ""), fim_fala * i / n))
+    if t > T.fim - 0.9:
+        break
+    if (bt.get("quem") != quem_antes or i in i_produtos) and t - cortes[-1] >= MIN_PLANO:
+        cortes.append(perto_de_palavra(t))
+    quem_antes = bt.get("quem")
 for a, _ in mostras:
-    cortes.append(max(0.0, a - 0.05))
+    if a - 0.05 - cortes[-1] >= 0.5:
+        cortes.append(max(0.0, a - 0.05))
 cortes = sorted(set(round(c, 3) for c in cortes))
-cortes = [c for k, c in enumerate(cortes) if k == 0 or c - cortes[k - 1] >= 0.5]
+extras = []
+for k, c in enumerate(cortes):
+    fim_k = cortes[k + 1] if k + 1 < len(cortes) else T.fim - args.cauda
+    if fim_k - c > MAX_PLANO:                  # plano longo: um corte no meio, na palavra mais próxima
+        extras.append(perto_de_palavra(c + (fim_k - c) / 2))
+cortes = sorted(set(round(c, 3) for c in cortes + extras))
+cortes = [c for k, c in enumerate(cortes) if k == 0 or c - cortes[k - 1] >= 1.2]
 
 caixa_cab = heroi.caixa_mundo("cabeca")
 h_cab = caixa_cab[3] - caixa_cab[1]            # altura da cabeça (com cabelo e acessório) em metros
@@ -178,23 +242,26 @@ meio_x = sum(a.x for a in atores) / n_at
 largura_atores = max(a.x for a in atores) - min(a.x for a in atores)
 
 
-def plano(seg, tipo, centro_x, ator, lado=0.0, largura_min=0.0, deriva=0.0):
-    """Câmera horizontal (sem inclinação: os planos do ator ficam de pé) que enquadra o rosto de `ator` com o centro do quadro em
-    `centro_x`. `lado`: ângulo, em fração da distância, da câmera para a direita/esquerda (mostra a profundidade). `largura_min`:
-    largura mínima visível em m (cabem o ator e o produto, ou o grupo todo)."""
+def pose_do_plano(tipo, centro_x, ator, lado, largura_min, fator=1.0):
+    """(posição, alvo, foco, lente) de câmera horizontal que enquadra o rosto de `ator` com o centro em `centro_x`. `fator` < 1 aproxima
+    (a lente é a do tipo: só a câmera anda, o fundo desliza mais que o ator)."""
     h, v = ENQ[tipo]
-    h = max(h, largura_min * 16 / 9)
+    h = max(h, largura_min * 16 / 9) * fator
     lente = LENTE[tipo]
     dist = h / (2 * math.tan(math.atan(18.0 / lente)))
     rz = ator.centro_rosto()[1]
     alvo = Vector((centro_x, ator.y_base, rz - (0.5 - v) * h))
     pos = Vector((alvo.x + lado * dist, ator.y_base - dist, alvo.z))
-    cam.plano(seg, {"posicao": tuple(pos), "alvo": tuple(alvo), "foco": (centro_x, ator.y_base, rz), "lente": lente})
-    if deriva:                                                     # desliza para o lado durante o plano: paralaxe real
-        from estudio.base import loc
-        fim = (cortes[cortes.index(seg) + 1] if seg in cortes and cortes.index(seg) + 1 < len(cortes) else T.fim)
-        loc(cam.tremor_obj, T.F(seg), -deriva, 0, 0)
-        loc(cam.tremor_obj, max(T.F(seg) + 1, T.F(fim) - 1), deriva, 0, 0)
+    return pos, alvo, (centro_x, ator.y_base, rz), lente
+
+
+def plano(seg, fim, tipo, centro_x, ator, lado=0.0, largura_min=0.0, empurra=0.86, lado_fim=None):
+    """Plano de `seg` a `fim` (s): corte seco para a pose inicial e, até o fim, a câmera caminha para a final (mais perto por `empurra`,
+    ou mais longe se > 1; `lado_fim` desliza o ângulo). O movimento é contínuo e fica dentro do plano."""
+    pos, alvo, foco, lente = pose_do_plano(tipo, centro_x, ator, lado, largura_min)
+    cam.plano(seg, {"posicao": tuple(pos), "alvo": tuple(alvo), "foco": foco, "lente": lente})
+    pos2, alvo2, foco2, _ = pose_do_plano(tipo, centro_x, ator, lado if lado_fim is None else lado_fim, largura_min, empurra)
+    cam.pose(max(seg + 0.3, fim - 0.04), tuple(pos2), tuple(alvo2), foco2)
 
 
 def falante(t):
@@ -210,25 +277,24 @@ def falante(t):
 
 seq = ["medio", "close", "geral", "medio", "close", "geral"]
 for k, c in enumerate(cortes):
-    fim = cortes[k + 1] if k + 1 < len(cortes) else T.fim
+    fim = cortes[k + 1] if k + 1 < len(cortes) else T.fim - args.cauda
     foco = falante(c + 0.3)
     fx = foco.centro_rosto()[0]
     lado = 0.10 * (1 if k % 2 else -1)
-    deriva = 0.10
+    lado_fim = -lado * 0.4                                  # desliza para o outro lado enquanto aproxima (paralaxe contínua)
     mostrado = bool(mostras) and c >= mostras[0][0] - 0.08
     # depois de mostrado, todo plano enquadra o ator em foco e o produto juntos (regra: produto em quadro até o fim)
     cx, larg = (fx + px) / 2, abs(fx - px) + 2.0 * escala
     if k == 0:
-        plano(c, "geral", meio_x, heroi, 0.0, largura_atores + 2.6 * escala, deriva=deriva)
+        plano(c, fim, "geral", meio_x, heroi, 0.0, largura_atores + 2.6 * escala, empurra=0.80, lado_fim=0.08)
     elif mostrado:
-        tipo = "medio" if k % 2 else "close"
-        plano(c, tipo, cx, foco, lado, larg, deriva=deriva)
+        plano(c, fim, "medio" if k % 2 else "close", cx, foco, lado, larg, empurra=0.92, lado_fim=lado_fim)
     else:
         tipo = seq[k % len(seq)]
         if tipo == "geral":
-            plano(c, "geral", meio_x, foco, lado, largura_atores + 2.6 * escala, deriva=deriva)
+            plano(c, fim, "geral", meio_x, foco, lado, largura_atores + 2.6 * escala, empurra=1.0 if n_at == 1 else 0.9, lado_fim=lado_fim)
         else:
-            plano(c, tipo, fx, foco, lado, 1.5 * escala, deriva=deriva)
+            plano(c, fim, tipo, fx, foco, lado, 1.5 * escala, empurra=0.88, lado_fim=lado_fim)
 
 # =================================================================== render
 sc.frame_set(1)
