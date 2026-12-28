@@ -36,7 +36,11 @@ class Elenco {
     private final JdbcTemplate db;
     private final ObjectMapper json;
 
-    Elenco(JdbcTemplate db, ObjectMapper json) { this.db = db; this.json = json; }
+    private final org.springframework.transaction.support.TransactionTemplate tx;
+
+    Elenco(JdbcTemplate db, ObjectMapper json, org.springframework.transaction.PlatformTransactionManager tm) {
+        this.db = db; this.json = json; this.tx = new org.springframework.transaction.support.TransactionTemplate(tm);
+    }
 
     /** Estado do visual (fila, revisão, arquivos) para os atores 2.5D; nulo nos outros tipos. Ligado depois da construção para não criar volta entre as classes. */
     java.util.function.Function<UUID, Map<String, Object>> visual = id -> null;
@@ -252,6 +256,42 @@ class Elenco {
         db.update("UPDATE roteiro_modelo SET status='PROJETO',projeto_id=? WHERE id=?", projeto, id);
         ProjectController.abrirAprovacaoTema(db, projeto);
         out.put("projetoId", projeto);
+        return out;
+    }
+
+    /**
+     * Reenvia o roteiro em modelo para um projeto que já existe (o dono quer mudar falas): troca o roteiro, cancela a aprovação de
+     * roteiro pendente e abre uma tarefa nova, mantendo tema, produto e link. `ref` é o id do projeto ou os 8 primeiros caracteres dele.
+     */
+    Map<String, Object> reenviar(UUID usuario, String ref, String texto) {
+        return tx.execute(st -> reenviarNaTransacao(usuario, ref, texto));     // sem @Transactional: o proxy esconderia o gancho `visual`
+    }
+
+    private Map<String, Object> reenviarNaTransacao(UUID usuario, String ref, String texto) {
+        String r = ref == null ? "" : ref.strip().toLowerCase(Locale.ROOT);
+        if (!r.matches("[0-9a-f]{8}(-[0-9a-f-]{27})?")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código do projeto inválido");
+        var ids = db.queryForList("SELECT p.id FROM content_project p WHERE p.owner_id=? AND p.id::text LIKE ? AND EXISTS (SELECT 1 FROM roteiro_modelo m WHERE m.projeto_id=p.id)", UUID.class, usuario, r + "%");
+        if (ids.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Não achei projeto seu com roteiro em modelo e esse código");
+        if (ids.size() > 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse código serve para mais de um projeto; mande o código inteiro");
+        UUID projeto = ids.getFirst();
+        var linha = db.queryForMap("SELECT status,version FROM content_project WHERE id=? FOR UPDATE", projeto);
+        String status = (String) linha.get("status");
+        if (!Set.of("WAITING_SCRIPT_APPROVAL", "LINK_APPROVED", "VIDEO_REJECTED", "VIDEO_APPROVED").contains(status) && !(status.equals("REJECTED") && Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM approval_request a WHERE a.project_id=? AND a.kind='SCRIPT' AND a.status='REJECTED' AND a.project_version=?)", Boolean.class, projeto, linha.get("version")))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse projeto está em \"" + status + "\": só dá para trocar as falas enquanto o roteiro espera aprovação, foi recusado ou o vídeo já saiu");
+        if (!db.queryForObject("SELECT EXISTS(SELECT 1 FROM product_candidate WHERE project_id=? AND superseded_approval_id IS NULL)", Boolean.class, projeto)
+            || !db.queryForObject("SELECT EXISTS(SELECT 1 FROM affiliate_link WHERE project_id=?)", Boolean.class, projeto))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O projeto ainda não tem produto e link aprovados: siga o pedido de aprovação em andamento");
+        var out = salvar(usuario, texto, false);
+        if (!Boolean.TRUE.equals(out.get("pronto"))) return out;
+        UUID novo = (UUID) out.get("roteiroId");
+        db.update("UPDATE roteiro_modelo SET status='PROJETO',projeto_id=? WHERE id=?", projeto, novo);
+        db.update("UPDATE approval_request SET status='EXPIRED' WHERE project_id=? AND kind='SCRIPT' AND status='PENDING'", projeto);
+        db.update("UPDATE content_project SET status='LINK_APPROVED',version=version+1,brief=jsonb_set(coalesce(brief,'{}'::jsonb),'{roteiroModeloId}',to_jsonb(?::text)),updated_at=now() WHERE id=?", novo.toString(), projeto);
+        db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'ROTEIRO_REENVIADO')", projeto);
+        var tarefa = ScriptTaskController.createFor(db, projeto, "roteiro-reenviado");
+        if (tarefa == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Não consegui abrir a tarefa de roteiro");
+        out.put("projetoId", projeto); out.put("reenviado", true);
         return out;
     }
 }

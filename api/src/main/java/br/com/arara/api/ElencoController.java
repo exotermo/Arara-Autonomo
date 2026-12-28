@@ -66,6 +66,13 @@ class ElencoController {
         return elenco.salvar(who.exigirUsuario(), in.texto(), Boolean.TRUE.equals(in.criar()));
     }
 
+    /** O dono troca as falas de um projeto que já existe: o roteiro novo substitui o anterior e volta para aprovação. */
+    @PostMapping("/api/v1/dashboard/projetos/{id}/roteiro")
+    Map<String, Object> reenviarRoteiro(@PathVariable String id, @RequestBody Texto in, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        acesso.exigirFrente(who, "VIDEO3D");
+        return elenco.reenviar(who.exigirUsuario(), id, in.texto());
+    }
+
     /** Para quem produz (Claude e o agente de roteiro): o roteiro em modelo do projeto, com cenas, atores e vozes. */
     @GetMapping("/api/v1/projects/{id}/roteiro-modelo")
     Map<String, Object> doProjeto(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) {

@@ -31,8 +31,11 @@ class ElencoWhatsapp {
                 + "\n\nAtores e vozes: BUSCAR ATORES, BUSCAR DUBLADORES, BUSCAR CENARIOS. Ator novo: CRIAR ATOR.";
         String corpo = texto.strip().replaceFirst("(?is)^roteiro\\s*[:\\-]?\\s*", "");
         Map<String, Object> r;
-        try { r = elenco.salvar(user, corpo, true); }
-        catch (ResponseStatusException e) { return "Não consegui abrir o projeto agora: " + e.getReason(); }
+        // ROTEIRO <código do projeto> + texto: troca as falas de um projeto que já existe
+        var troca = java.util.regex.Pattern.compile("(?s)^([0-9a-fA-F]{8}(?:-[0-9a-fA-F-]{27})?)\\s*\\R(.+)$").matcher(corpo);
+        boolean reenvio = troca.matches();
+        try { r = reenvio ? elenco.reenviar(user, troca.group(1), troca.group(2)) : elenco.salvar(user, corpo, true); }
+        catch (ResponseStatusException e) { return (reenvio ? "Não consegui trocar o roteiro: " : "Não consegui abrir o projeto agora: ") + e.getReason(); }
         var sb = new StringBuilder();
         @SuppressWarnings("unchecked") var m = (RoteiroModelo.Modelo) r.get("modelo");
         sb.append("📝 *Roteiro lido*").append(m == null ? "" : ": " + m.titulo()).append('\n');
@@ -55,7 +58,8 @@ class ElencoWhatsapp {
             sb.append("\nCorrija e mande o roteiro de novo.");
         } else {
             if (!avisos.isEmpty()) { sb.append("\nAtenção:\n"); for (var a : avisos) sb.append("• ").append(a).append('\n'); }
-            sb.append("\n✅ Projeto criado. Você vai receber o pedido de aprovação do tema logo em seguida. Nada é gasto até você escolher o estilo do vídeo.");
+            if (reenvio) sb.append("\n✅ Roteiro trocado no mesmo projeto. A aprovação anterior foi cancelada; você vai receber o roteiro novo para aprovar.");
+            else sb.append("\n✅ Projeto criado (código ").append(String.valueOf(r.get("projetoId")), 0, 8).append("). Você vai receber o pedido de aprovação do tema logo em seguida. Nada é gasto até você escolher o estilo do vídeo.");
         }
         return cortar(sb.toString().strip());
     }

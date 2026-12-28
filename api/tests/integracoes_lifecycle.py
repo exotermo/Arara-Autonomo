@@ -512,6 +512,31 @@ def tarefas(ana, bia, uid):
     assert rv['pronto'] is True and [f['quem'] for f in rv['falas']] == ['dona_marlene', 'dona_marlene'] and rv['falas'][0]['texto'] == 'Ai, esse tapete me derruba.', rv
     st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Dona Marlene\nVoz: Dora\nCenário: sala\nCena 1: Zé: "Oi." Marlene: "Tenho 3 tapetes."'}, cookie=ana)
     assert rv['pronto'] is False and any('Zé' in b or 'ze' in b.lower() for b in rv['bloqueios']) and any('por extenso' in b for b in rv['bloqueios']), rv
+    # reenvio do roteiro no mesmo projeto (marco 122): troca as falas, cancela a aprovação de roteiro pendente e abre tarefa nova
+    txt1 = 'Vídeo sobre tapete\nAtores: Dona Marlene\nVoz: Dora\nCenário: sala\nCena 1: Marlene: "Ai, esse tapete me derruba." Dona Marlene: "Chega, vou trocar."'
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': txt1, 'criar': True}, cookie=ana); assert st == 200 and rv.get('projetoId'), rv
+    proj = rv['projetoId']
+    assert http(f'/api/v1/dashboard/projetos/{proj[:8]}/roteiro', {'texto': txt1}, cookie=ana)[0] == 409, 'sem produto e link ainda'
+    assert http('/api/v1/dashboard/projetos/zzzzzzzz/roteiro', {'texto': txt1}, cookie=ana)[0] == 400
+    assert http(f'/api/v1/dashboard/projetos/{proj[:8]}/roteiro', {'texto': txt1}, cookie=bia)[0] == 404, 'projeto de outro usuário'
+    A.sql(f"UPDATE approval_request SET status='EXPIRED' WHERE project_id='{proj}' AND status='PENDING'; "
+          f"INSERT INTO product_candidate(id,project_id,name,product_url,source_url) VALUES(gen_random_uuid(),'{proj}','Tapete','https://x.test/p','https://x.test/p'); "
+          f"INSERT INTO affiliate_link(id,project_id,url) VALUES(gen_random_uuid(),'{proj}','https://s.test/a'); "
+          f"UPDATE content_project SET status='WAITING_SCRIPT_APPROVAL' WHERE id='{proj}'; "
+          f"INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) SELECT gen_random_uuid(),'{proj}',version,'PENDING',now()+interval '1 hour','SCRIPT' FROM content_project WHERE id='{proj}'")
+    txt2 = txt1.replace('Chega, vou trocar.', 'Chega, vou trocar agora mesmo.')
+    st, rv, _ = http(f'/api/v1/dashboard/projetos/{proj[:8]}/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Zé Ninguém\nCena 1: Zé: "Oi."'}, cookie=ana)
+    assert rv['pronto'] is False, 'roteiro com bloqueio não troca nada'
+    assert A.sql(f"SELECT status FROM approval_request WHERE project_id='{proj}' AND kind='SCRIPT'") == 'PENDING'
+    st, rv, _ = http(f'/api/v1/dashboard/projetos/{proj[:8]}/roteiro', {'texto': txt2}, cookie=ana)
+    assert st == 200 and rv['pronto'] is True and rv['reenviado'] is True and rv['projetoId'] == proj, rv
+    assert A.sql(f"SELECT status FROM approval_request WHERE project_id='{proj}' AND kind='SCRIPT'") == 'EXPIRED'
+    assert A.sql(f"SELECT status FROM content_project WHERE id='{proj}'") == 'LINK_APPROVED'
+    assert A.sql(f"SELECT count(*) FROM script_task WHERE project_id='{proj}'") == '1'
+    assert A.sql(f"SELECT brief->>'roteiroModeloId' FROM content_project WHERE id='{proj}'") == str(rv['roteiroId'])
+    st, tk, _ = http('/api/v1/script-tasks/claim', {'workerId': 'w', 'leaseSeconds': 60}, bearer=True)
+    assert st == 200 and 'vou trocar agora mesmo' in json.dumps(tk['context']['roteiroModelo']['falas']), tk
+    print('OK: reenvio de roteiro no mesmo projeto')
     st, ar, _ = http(f"/api/v1/elenco/atores/{vv['id']}/arquivos", bearer=True)
     assert st == 200 and 'ator25d.json' in ar['items'] and http(f"/api/v1/elenco/atores/{vv['id']}/arquivos", cookie=ana)[0] in (401, 403), ar
     assert http('/api/v1/dashboard/elenco', cookie=None)[0] in (401, 403)

@@ -198,9 +198,12 @@ class PomboNotificationWorker {
     }
     /** Texto integral da narração e o apelido escolhido; a decisão vale para esta versão exata. */
     String scriptDetail(String approvalId) throws Exception {
-        var row=db.queryForMap("SELECT version,scene_status,package::text AS package FROM production_package WHERE approval_id=?::uuid",approvalId);
+        var row=db.queryForMap("SELECT version,scene_status,project_id::text AS project,package::text AS package FROM production_package WHERE approval_id=?::uuid",approvalId);
         var pkg=mapper.readTree((String)row.get("package"));
-        return scriptText(pkg,(Integer)row.get("version"),(String)row.get("scene_status"));
+        String text=scriptText(pkg,(Integer)row.get("version"),(String)row.get("scene_status"));
+        if ("roteiro_modelo".equals(pkg.at("/geracao/origem").asText("")))
+            text+="\n\nPara mudar as falas, mande: ROTEIRO "+((String)row.get("project")).substring(0,8)+" e, na linha de baixo, o roteiro corrigido (o mesmo projeto, sem repetir produto e link).";
+        return text;
     }
     static String scriptText(com.fasterxml.jackson.databind.JsonNode pkg,int version,String sceneStatus) {
         var beats=pkg.at("/roteiro/beats");
@@ -232,7 +235,9 @@ class PomboNotificationWorker {
         if (!nickname.isBlank()) out.append("\nApelido: ").append(pkg.at("/roteiro/apelido/artigo").asText("")).append(" ").append(nickname);
         String scenario=pkg.at("/roteiro/cenario").asText("");
         if (!scenario.isBlank()) out.append("\nCenário: ").append(scenario);
-        if ("NEEDS_SCENE".equals(sceneStatus)) out.append("\nCena: ainda será escrita pelo Claude depois da aprovação; o vídeo não sai antes disso.");
+        boolean ownerScript="roteiro_modelo".equals(pkg.at("/geracao/origem").asText(""));
+        if (ownerScript) out.append("\nCena: montada pelo motor do estilo escolhido, sem custo de IA; o vídeo só sai depois da sua aprovação.");
+        else if ("NEEDS_SCENE".equals(sceneStatus)) out.append("\nCena: ainda será escrita pelo Claude depois da aprovação; o vídeo não sai antes disso.");
         var claims=pkg.at("/produto/afirmacoes");
         if (claims.isArray() && !claims.isEmpty()) {
             out.append("\nAfirmações sobre o produto:");
@@ -243,7 +248,8 @@ class PomboNotificationWorker {
             out.append("\nRessalvas para revisar:");
             int n=0; for (var c:cautions) if (n++<6) out.append("\n- ").append(cut(c.asText(),200));
         }
-        if (pkg.at("/geracao/modelo").isTextual()) out.append("\nProposta gerada por ").append(pkg.at("/geracao/modelo").asText()).append(": sugestão, não aprovação.");
+        if (ownerScript) out.append("\nFalas escritas por você; nenhum agente de texto mexeu nelas.");
+        else if (pkg.at("/geracao/modelo").isTextual()) out.append("\nProposta gerada por ").append(pkg.at("/geracao/modelo").asText()).append(": sugestão, não aprovação.");
         return out.toString();
     }
     private static String cut(String s,int n) { return s.length()<=n?s:s.substring(0,n)+"…"; }
