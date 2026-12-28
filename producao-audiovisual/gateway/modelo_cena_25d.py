@@ -9,6 +9,7 @@ no ritmo do preset, como o 2D papel.
 pacote.json: {"elenco": {"atores": [{"quem": "personagem", "pasta": "atores/obelisco", "altura_m": 1.75}]}, ...}
 `pasta` (relativa a este arquivo) tem ator25d.json e camada-*.png.
 """
+import copy
 import json
 import sys
 from pathlib import Path
@@ -36,8 +37,12 @@ args = render.argumentos("episódio 2.5D",
                                      ap.add_argument("--cauda", type=float, default=0.9)))
 base.limpar()
 PACOTE = json.loads((AQUI / "pacote.json").read_text(encoding="utf-8"))
-PRESET = presets_animacao.completo(json.loads((AQUI / "preset.json").read_text(encoding="utf-8"))
-                                  if (AQUI / "preset.json").exists() else {"motor": "25d_camadas"})
+# O motor 25d_camadas ainda não está no schema de presets (só entra quando o gateway o produzir de ponta a ponta), então os padrões
+# dele vivem aqui: mesmo ritmo e legenda do 2D papel, com zoom lento um pouco menor.
+PADRAO_25D = {"camera": {"corte_s": 1.3, "zoom_lento": 0.04}, "graficos": {"lupa": True, "icones_certo_errado": True},
+              "legendas": {"posicao": "topo", "palavras_por_bloco": 3, "caixa_palavra_chave": True}}
+SPEC_PRESET = json.loads((AQUI / "preset.json").read_text(encoding="utf-8")) if (AQUI / "preset.json").exists() else {}
+PRESET = presets_animacao.completo(presets_animacao._mesclar(copy.deepcopy(PADRAO_25D), SPEC_PRESET))
 FPS = (PACOTE.get("visual") or {}).get("fps", 24)
 T = Tempo(args.palavras, atraso=args.atraso, cauda=args.cauda, fps=FPS)
 sc = bpy.context.scene
