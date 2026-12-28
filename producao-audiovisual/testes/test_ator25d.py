@@ -106,6 +106,10 @@ class Conferencia(unittest.TestCase):
         (self.d / "corpo.svg").write_text(base.format('<rect x="0" y="520" width="500" height="320" fill="#0a0"/>'))
         erros, _ = rasterizar.conferir(self.prontas())
         self.assertTrue(any("borda" in e for e in erros), erros)
+        gerar_simulado.gerar({"nome": "X"}, self.d)
+        (self.d / "acessorio.svg").write_text(base.format('<rect x="340" y="30" width="340" height="60" fill="#a0a"/>'))   # 30 px do topo: passava com 8, não passa com 48
+        erros, _ = rasterizar.conferir(self.prontas())
+        self.assertTrue(any("48 px" in e for e in erros), erros)
 
 
 class ApiFalsa:

@@ -9,7 +9,7 @@ Trabalhe só na pasta indicada no pedido. Escreva os arquivos SVG e o `camadas.j
 - Fundo transparente. Nada de fundo, cenário ou chão (a única exceção é a `sombra`, uma mancha escura no chão).
 - Só formas vetoriais (`path`, `rect`, `circle`, `ellipse`, `polygon`, `line`, `g`). Sem `<image>`, `<script>`, `<use>`, texto, fontes ou
   qualquer endereço externo.
-- Personagem de frente, em pé, ocupando de 55% a 85% da altura, centralizado, com pelo menos 8 px de margem da borda.
+- Personagem de frente, em pé, ocupando de 55% a 80% da altura, centralizado, com pelo menos 48 px de margem da borda em todos os lados (cabelo, chapéu e mãos contam).
 - Estilo: vetor chapado, contorno escuro de uns 6 a 8 px, cores saturadas e poucas sombras (como desenho animado recortado em papel).
   Mantenha o mesmo contorno e a mesma paleta em todas as camadas.
 

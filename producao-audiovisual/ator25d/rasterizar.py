@@ -9,6 +9,7 @@ from PIL import Image
 from .contrato import ESCONDIDOS_NO_INICIO, PAPEIS, TELA, ContratoInvalido  # noqa: F401
 
 
+MARGEM = 48   # px livres em volta do personagem (a câmera em arco e o balanço não podem cortá-lo)
 PROIBIDO_NO_SVG = ("<script", "<image", "<foreignobject", "href=\"http", "href='http", "xlink:href=\"http", "<!entity", "<use", "javascript:")
 
 
@@ -92,8 +93,8 @@ def conferir(prontas):
     todos = [caixas[c["papel"]] for c in prontas if c["papel"] != "sombra"]
     x0, y0 = min(b[0] for b in todos), min(b[1] for b in todos)
     x1, y1 = max(b[2] for b in todos), max(b[3] for b in todos)
-    if x0 < 8 or y0 < 8 or x1 > TELA - 8 or y1 > TELA - 8:
-        erros.append("O personagem encosta ou passa da borda da tela; deixe pelo menos 8 px de margem em volta.")
+    if x0 < MARGEM or y0 < MARGEM or x1 > TELA - MARGEM or y1 > TELA - MARGEM:
+        erros.append(f"O personagem chega perto demais da borda da tela (cabelo, chapéu e mãos contam); deixe pelo menos {MARGEM} px de margem em volta e reduza o desenho se precisar.")
     if (y1 - y0) < TELA * 0.45:
         erros.append("O personagem está pequeno demais: ele precisa ocupar pelo menos 45% da altura da tela.")
     cab, corpo = caixas["cabeca"], caixas["corpo"]
