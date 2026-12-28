@@ -31,6 +31,49 @@ def _material(nome, caminho):
     return P.material_imagem(nome, img)
 
 
+def material_3d(nome, caminho):
+    """Camada num cenário 3D (EEVEE): textura com alfa, pouco brilho e uma emissão fraca da própria cor, para o desenho não
+    escurecer nem lavar com a luz do cômodo; a luz do cenário ainda modela um pouco (e o plano projeta sombra no chão)."""
+    img = bpy.data.images.load(str(caminho))
+    img.alpha_mode = "STRAIGHT"
+    m = bpy.data.materials.new(nome)
+    m.use_nodes = True
+    nos, lig = m.node_tree.nodes, m.node_tree.links
+    pr = nos["Principled BSDF"]
+    tex = nos.new("ShaderNodeTexImage")
+    tex.image = img
+    lig.new(tex.outputs["Color"], pr.inputs["Base Color"])
+    lig.new(tex.outputs["Alpha"], pr.inputs["Alpha"])
+    lig.new(tex.outputs["Color"], pr.inputs["Emission Color"])
+    pr.inputs["Emission Strength"].default_value = 0.55
+    pr.inputs["Roughness"].default_value = 1.0
+    for rotulo in ("Specular IOR Level", "Specular"):
+        if rotulo in pr.inputs:
+            pr.inputs[rotulo].default_value = 0.0
+    nos.active = tex
+    return m
+
+
+def emissivo(objetos, forca=0.8):
+    """Converte as cores chapadas do motor 2D (diffuse_color, vistas só pelo Workbench) em materiais do EEVEE, para o produto e os
+    ícones do 2D papel poderem entrar num cenário 3D com a mesma cor."""
+    feitos = {}
+    for o in objetos:
+        for i, m in enumerate(o.data.materials if getattr(o.data, "materials", None) is not None else []):
+            if m is None or (m.use_nodes and any(n.type == "TEX_IMAGE" for n in m.node_tree.nodes)):
+                continue
+            if m.name not in feitos:
+                n = bpy.data.materials.new(m.name + "_eevee")
+                n.use_nodes = True
+                pr = n.node_tree.nodes["Principled BSDF"]
+                pr.inputs["Base Color"].default_value = tuple(m.diffuse_color)
+                pr.inputs["Emission Color"].default_value = tuple(m.diffuse_color)
+                pr.inputs["Emission Strength"].default_value = forca
+                pr.inputs["Roughness"].default_value = 1.0
+                feitos[m.name] = n
+            o.data.materials[i] = feitos[m.name]
+
+
 def _invisivel(nome):
     """Material de textura 100% transparente: serve de marcador para a telemetria (a caixa conta, o desenho não aparece)."""
     img = bpy.data.images.new(nome + "_vazia", 4, 4, alpha=True)
@@ -62,16 +105,19 @@ def energia(wav, fps, atraso):
 
 
 class Ator25D:
-    def __init__(self, T, pasta, x, quem="personagem", altura_m=ALTURA_PADRAO_M, nome="ator", lado_gesto=None):
+    def __init__(self, T, pasta, x, quem="personagem", altura_m=ALTURA_PADRAO_M, nome="ator", y=None, material=None):
+        """`y`: profundidade do ator (padrão: à frente do cenário 2D). `material`: fábrica de material (padrão: Workbench 2D; no cenário
+        3D use `material_3d`). O ator sempre olha para -Y (a câmera fica desse lado)."""
         self.T, self.quem, self.nome = T, quem, nome
+        self.y_base = Y_BASE if y is None else y
         spec = json.loads((Path(pasta) / "ator25d.json").read_text(encoding="utf-8"))
         if "figura" not in spec:
             raise ValueError("ator25d.json sem `figura`: rode ator25d.figura.completar antes")
         fx0, fy0, fx1, fy1 = spec["figura"]
         self.k = altura_m / (fy1 - fy0)
         self.x = x
-        self.rig = rig_comum.montar(spec, pasta, _material, self.k, origem=(x, 0.0), ref=((fx0 + fx1) / 2, fy1),
-                                    y_base=Y_BASE, y_por_z=Y_POR_Z, nome=nome)
+        self.rig = rig_comum.montar(spec, pasta, material or _material, self.k, origem=(x, 0.0), ref=((fx0 + fx1) / 2, fy1),
+                                    y_base=self.y_base, y_por_z=Y_POR_Z, nome=nome)
         self.spec, self.altura = spec, altura_m
         self.caixas = {c["papel"]: c["caixa"] for c in spec["camadas"] if c.get("caixa")}
         self.z = {c["papel"]: c["z"] for c in spec["camadas"]}
@@ -112,8 +158,9 @@ class Ator25D:
         m.name = f"{self.nome}.rosto"
         m.rotation_euler = (math.radians(90), 0, 0)
         m.scale = (c[2] - c[0], c[3] - c[1], 1.0)
-        m.location = ((c[0] + c[2]) / 2, Y_BASE - 0.5, (c[1] + c[3]) / 2)
+        m.location = ((c[0] + c[2]) / 2, self.y_base - 0.05, (c[1] + c[3]) / 2)
         m.data.materials.append(_invisivel(m.name))
+        m.hide_render = True        # só a telemetria usa; no EEVEE o material seria um quadrado preto opaco
         return m
 
     # ---- fala
