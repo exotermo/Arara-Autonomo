@@ -96,10 +96,17 @@ def validar(pk):
     return True
 
 
+def elenco(pk):
+    """Atores do pacote (motor 2.5D, marco 122): [{quem, nome, pasta, altura_m}]; `quem` também identifica quem fala nos beats."""
+    return [a for a in ((pk.get("elenco") or {}).get("atores") or []) if isinstance(a, dict) and isinstance(a.get("quem"), str)]
+
+
 def falas(pk):
-    """Falas com voz (contrato 0.3): [{quem, texto, voz}] se todos os beats têm quem e trecho; senão None."""
+    """Falas com voz (contrato 0.3): [{quem, texto, voz}] se todos os beats têm quem e trecho; senão None.
+    `quem` é narrador, personagem ou, com `elenco.atores`, o identificador de um dos atores."""
     beats = (pk.get("roteiro") or {}).get("beats") or []
-    if not beats or not all(b.get("quem") in VOZES_FALA and isinstance(b.get("trecho"), str) for b in beats):
+    validos = set(VOZES_FALA) | {a["quem"] for a in elenco(pk)}
+    if not beats or not all(b.get("quem") in validos and isinstance(b.get("trecho"), str) for b in beats):
         return None
     n = pk["narracao"]
     vozes = n.get("vozes") or {}
@@ -121,5 +128,8 @@ def rotulos(pk):
     leg = pk.get("legendas", {}).get("rotulos") or {}
     apelido = (pk.get("roteiro", {}).get("apelido") or {})
     nome = apelido.get("nome") if isinstance(apelido, dict) else apelido
-    return {"narrador": leg.get("narrador", "Narrador"), "personagem": leg.get("personagem") or nome or "Personagem"}
+    out = {"narrador": leg.get("narrador", "Narrador"), "personagem": leg.get("personagem") or nome or "Personagem"}
+    for a in elenco(pk):
+        out[a["quem"]] = leg.get(a["quem"]) or a.get("nome") or a["quem"]
+    return out
 

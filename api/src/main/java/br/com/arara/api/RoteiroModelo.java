@@ -27,6 +27,43 @@ final class RoteiroModelo {
     record Cena(int numero, String texto) {}
     record Modelo(String titulo, List<AtorRef> atores, Map<String, String> vozes, String cenario, String problema, String produto, List<Cena> cenas) {}
     record Resultado(Modelo modelo, List<String> erros) {}
+    /** Fala de um ator numa cena: `Nome: "texto"`. `quem` é o identificador do ator no pacote (minúsculas, sem acento, com _). */
+    record Fala(int cena, String ator, String quem, String texto) {}
+
+    private static final Pattern FALA = Pattern.compile("([\\p{L}][\\p{L}\\p{N} '’-]{0,50}?)\\s*(?:diz|fala|grita|pergunta|responde|sussurra)?\\s*:\\s*[“\"]([^”\"]{2,400})[”\"]");
+
+    static String quem(String nome) { return normalizar(nome).replace(' ', '_'); }
+
+    /**
+     * Falas das cenas, na ordem: `Obelisco: "Fala aqui"`. O nome casa com a lista Atores (nome inteiro ou o fim do trecho antes dos dois-pontos,
+     * ou só o primeiro nome). Quem fala sem estar em Atores vira erro em `bloqueios`; texto com número, preço ou link também (a narração
+     * é falada: números por extenso, sem preço e sem link).
+     */
+    static List<Fala> falas(Modelo m, List<String> bloqueios) {
+        var out = new ArrayList<Fala>();
+        for (var c : m.cenas()) {
+            Matcher f = FALA.matcher(c.texto());
+            while (f.find()) {
+                String capturado = normalizar(f.group(1)), texto = f.group(2).strip().replaceAll("\\s+", " ");
+                AtorRef achado = null;
+                for (var a : m.atores()) if (capturado.equals(normalizar(a.nome())) || capturado.endsWith(" " + normalizar(a.nome()))) { achado = a; break; }
+                if (achado == null) for (var a : m.atores()) {
+                    String primeiro = normalizar(a.nome()).split(" ")[0];
+                    if (capturado.equals(primeiro) || capturado.endsWith(" " + primeiro)) { achado = a; break; }
+                }
+                if (achado == null) {
+                    String ultimo = capturado.isEmpty() ? "?" : capturado.substring(capturado.lastIndexOf(' ') + 1);
+                    bloqueios.add("Cena " + c.numero() + ": \"" + ultimo + "\" fala, mas não está na linha Atores:.");
+                    continue;
+                }
+                if (texto.matches(".*\\d.*")) bloqueios.add("Cena " + c.numero() + ": escreva os números por extenso na fala de " + achado.nome() + " (a voz lê o texto).");
+                if (texto.matches("(?is).*(r\\$|reais|https?:|www\\.).*")) bloqueios.add("Cena " + c.numero() + ": a fala de " + achado.nome() + " não pode citar preço nem link.");
+                out.add(new Fala(c.numero(), achado.nome(), quem(achado.nome()), texto));
+            }
+        }
+        if (out.stream().mapToInt(x -> x.texto().length() + 1).sum() > 1400) bloqueios.add("As falas passaram de 1400 caracteres (cerca de 90 segundos). Corte algumas.");
+        return out;
+    }
 
     private static final Pattern ROTULO = Pattern.compile("^(atores?|voz|vozes|dublador|dubladores|cenario|problema|produto|video|tema)\\s*:\\s*(.*)$");
     private static final Pattern CENA = Pattern.compile("^cena\\s+(\\d{1,2})\\s*[:.\\-]?\\s*(.*)$");

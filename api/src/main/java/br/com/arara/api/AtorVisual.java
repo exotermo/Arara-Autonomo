@@ -127,6 +127,19 @@ class AtorVisual {
         return r.isEmpty() ? Optional.empty() : Optional.of(r.getFirst());
     }
 
+    /** Nomes dos arquivos do visual, só se o dono APROVOU (o vídeo nunca usa arte em revisão). */
+    List<String> arquivosAprovados(UUID id) {
+        if (db.queryForObject("SELECT count(*) FROM ator WHERE id=? AND tipo='2.5D' AND visual_estado='APROVADO'", Integer.class, id) != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "O visual desse ator ainda não foi aprovado");
+        return db.queryForList("SELECT nome FROM ator_arquivo WHERE ator_id=? ORDER BY nome", String.class, id);
+    }
+
+    Optional<Map<String, Object>> arquivoAprovado(UUID id, String nome) {
+        arquivosAprovados(id);
+        var r = db.queryForList("SELECT tipo,conteudo FROM ator_arquivo WHERE ator_id=? AND nome=?", id, nome);
+        return r.isEmpty() ? Optional.empty() : Optional.of(r.getFirst());
+    }
+
     /** O que o painel mostra do visual: estado, versão, erro, nota e a lista de arquivos. */
     Map<String, Object> resumo(UUID id) {
         var a = db.queryForMap("SELECT visual_estado AS estado,visual_versao AS versao,visual_tentativas AS tentativas,visual_erro AS erro,visual_nota AS nota FROM ator WHERE id=?", id);

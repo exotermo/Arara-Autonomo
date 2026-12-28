@@ -221,7 +221,13 @@ def processar_uma(api, recursos, buscar, worker_id, lease, modelo='lumi-4b', ago
     bat = Batimento(api, tarefa, max(10, lease // 3))
     bat.start()
     try:
-        prop, erro = gerar(tarefa, recursos, buscar, modelo, revisor=revisor, escritor=escritor, saida=saida)
+        if tarefa['context'].get('roteiroModelo'):      # marco 122: falas escritas pelo dono, sem Lumi
+            try:
+                prop, erro = P.de_modelo(tarefa['context']), None
+            except P.PropostaInvalida as e:
+                prop, erro = None, ('ROTEIRO_MODELO_INVALIDO', str(e)[:200])
+        else:
+            prop, erro = gerar(tarefa, recursos, buscar, modelo, revisor=revisor, escritor=escritor, saida=saida)
     finally:
         bat.parar.set()
     if bat.perdido.is_set():

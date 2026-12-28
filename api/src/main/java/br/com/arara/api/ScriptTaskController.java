@@ -170,6 +170,8 @@ class ScriptTaskController {
         // Preset de animação escolhido no painel (marco 057): vai ao pacote em visual.preset e o gateway de cena o aplica.
         if(p.get("preset")!=null) context.put("preset",p.get("preset"));
         context.put("sources",sources);
+        var modelo=roteiroModelo(project);
+        if(modelo!=null) context.put("roteiroModelo",modelo);
         context.put("scenePath","experimentos/roteiros/"+task.get("id")+"/cena.py");
         var out=new LinkedHashMap<String,Object>();
         out.put("taskId",task.get("id")); out.put("projectId",project); out.put("projectVersion",task.get("project_version"));
@@ -177,6 +179,33 @@ class ScriptTaskController {
         out.put("leaseId",task.get("lease_id")); out.put("leaseExpiresAt",((java.sql.Timestamp)task.get("lease_until")).toInstant().toString());
         out.put("context",context);
         return ResponseEntity.ok(out);
+    }
+    /**
+     * Roteiro em modelo do projeto (marco 122): quando o dono escreveu falas (Ator: "fala"), o agente não inventa o roteiro, só o organiza.
+     * Devolve nulo se o projeto não vem de um roteiro em modelo com falas.
+     */
+    private Map<String,Object> roteiroModelo(UUID project) {
+        var rows=db.queryForList("SELECT dados::text FROM roteiro_modelo WHERE projeto_id=? ORDER BY criado_em DESC LIMIT 1",String.class,project);
+        if(rows.isEmpty()) return null;
+        try {
+            JsonNode d=json.readTree(rows.getFirst());
+            if(!d.path("falas").isArray() || d.path("falas").isEmpty()) return null;
+            var out=new LinkedHashMap<String,Object>();
+            out.put("titulo",d.at("/modelo/titulo").asText("")); out.put("problema",d.at("/modelo/problema").asText(""));
+            out.put("produto",d.at("/modelo/produto").asText(""));
+            out.put("cenario",json.convertValue(d.path("cenario"),Map.class));
+            var atores=new ArrayList<Object>();
+            for(JsonNode a:d.path("atores")) {
+                var m=new LinkedHashMap<String,Object>();
+                m.put("nome",a.path("nome").asText()); m.put("quem",RoteiroModelo.quem(a.path("nome").asText())); m.put("id",a.path("id").asText(null));
+                m.put("tipo",a.path("tipo").asText(null)); m.put("voz",a.path("voz").asText(null)); m.put("papel",a.path("papel").asText(""));
+                atores.add(m);
+            }
+            out.put("atores",atores);
+            out.put("falas",json.convertValue(d.path("falas"),List.class));
+            out.put("cenas",json.convertValue(d.at("/modelo/cenas"),List.class));
+            return out;
+        } catch(java.io.IOException e) { return null; }
     }
     private static Map<String,Object> source(int id,String kind,String url,String title) {
         var s=new LinkedHashMap<String,Object>(); s.put("id",id); s.put("kind",kind); s.put("url",url); s.put("title",title); return s;
@@ -282,8 +311,9 @@ class ScriptTaskController {
         String lower=text.toLowerCase(Locale.ROOT);
         if(DIGIT.matcher(text).find()) bad.accept("Números devem estar por extenso na narração");
         if(MONEY.matcher(text).find()) bad.accept("A narração não cita preço");
+        boolean doModelo="roteiro_modelo".equals(body.at("/geracao/origem").asText(""));   // falas escritas pelo dono: sem apelido de produto
         String nickname=body.at("/roteiro/apelido/nome").asText("");
-        if(nickname.isBlank() || body.at("/roteiro/apelido/artigo").asText("").isBlank() || !lower.contains(nickname.toLowerCase(Locale.ROOT))) bad.accept("Apelido ausente da narração");
+        if(!doModelo && (nickname.isBlank() || body.at("/roteiro/apelido/artigo").asText("").isBlank() || !lower.contains(nickname.toLowerCase(Locale.ROOT)))) bad.accept("Apelido ausente da narração");
         JsonNode beats=body.at("/roteiro/beats");
         if(!beats.isArray() || beats.isEmpty() || beats.size()>20) bad.accept("Beats ausentes");
         for(JsonNode beat:beats) {

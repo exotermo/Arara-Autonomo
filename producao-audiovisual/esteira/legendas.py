@@ -241,7 +241,7 @@ def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max
         return f"{int(h)}:{int(m):02d}:{s:05.2f}"
 
     def texto(linhas, ativa):
-        normal, destaque = (ESCURO, VERMELHO) if _quem(linhas) == "personagem" else (BRANCO, destaque_cor)
+        normal, destaque = (ESCURO, VERMELHO) if _quem(linhas) != "narrador" else (BRANCO, destaque_cor)
         partes = []
         for linha in linhas:
             ws = []
@@ -266,15 +266,15 @@ def gerar(palavras, atraso, fim_video, largura=720, censura=(), blocos=None, max
                 continue
             ini = P[idx[0]]["inicio"] + atraso
             fim = P[grupos[nb + 1][1][0]]["inicio"] + atraso if nb + 1 < len(grupos) else fim_video
-            alt = tam * (0.9 if quem == "personagem" else 1.0) * ALTURA_LINHA
-            folga = (14 if quem == "personagem" else 4) * escala + 10 * escala
+            alt = tam * (0.9 if quem != "narrador" else 1.0) * ALTURA_LINHA
+            folga = (14 if quem != "narrador" else 4) * escala + 10 * escala
             mv = round(margem_v + len(linhas) * alt + folga)
-            estilo = "RotuloPersonagem" if quem == "personagem" else "RotuloNarrador"
-            efeito = "{\\frz3}" if quem == "personagem" else ""
+            estilo = "RotuloPersonagem" if quem != "narrador" else "RotuloNarrador"
+            efeito = "{\\frz3}" if quem != "narrador" else ""
             rot_ev.append((ini, fim, estilo, mv, efeito + nome))
     compactos = []
     for a, b, linhas, ativa in eventos:
-        ev = (a, b, texto(linhas, ativa), "Personagem" if _quem(linhas) == "personagem" else "Fala")
+        ev = (a, b, texto(linhas, ativa), "Personagem" if _quem(linhas) != "narrador" else "Fala")
         if compactos and compactos[-1][2] == ev[2] and abs(compactos[-1][1] - ev[0]) < 1e-3:
             compactos[-1] = (compactos[-1][0], ev[1], ev[2], ev[3])
         else:

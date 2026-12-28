@@ -284,6 +284,53 @@ class ProcessarTest(unittest.TestCase):
         self.assertEqual(api.chamadas[-1][1]['code'], 'PROPOSTA_RECUSADA_API')
 
 
+MODELO = {
+    'titulo': 'Organizador de cabos', 'problema': 'Cabos embolados na mesa', 'produto': 'organizador de cabos',
+    'cenario': {'tipo': 'CATALOGO', 'slug': 'quarto'},
+    'atores': [{'nome': 'Obelisco o Atormentador', 'quem': 'obelisco_o_atormentador', 'id': 'a1', 'tipo': '2.5D', 'voz': 'pm_santa', 'papel': 'vilão'},
+               {'nome': 'Lia', 'quem': 'lia', 'id': 'a2', 'tipo': '2.5D', 'voz': 'pf_dora', 'papel': 'vizinha'}],
+    'cenas': [{'numero': 1, 'texto': 'Obelisco encara os cabos. Obelisco: "Essa mesa é uma bagunça de cabos."'},
+              {'numero': 2, 'texto': 'Lia entra com a caixa. Lia: "Eu resolvo com um organizador de cabos!" Obelisco: "Isso é um absurdo."'}],
+    'falas': [{'cena': 1, 'ator': 'Obelisco o Atormentador', 'quem': 'obelisco_o_atormentador', 'texto': 'Essa mesa é uma bagunça de cabos.'},
+              {'cena': 2, 'ator': 'Lia', 'quem': 'lia', 'texto': 'Eu resolvo com um organizador de cabos!'},
+              {'cena': 2, 'ator': 'Obelisco o Atormentador', 'quem': 'obelisco_o_atormentador', 'texto': 'Isso é um absurdo.'}],
+}
+
+
+class RoteiroModeloTest(unittest.TestCase):
+    def tarefa(self):
+        t = copy.deepcopy(TAREFA)
+        t['context']['roteiroModelo'] = copy.deepcopy(MODELO)
+        return t
+
+    def test_falas_do_dono_viram_beats_por_ator_e_o_pacote_leva_o_elenco(self):
+        t = self.tarefa()
+        prop = P.de_modelo(t['context'])
+        self.assertEqual([b['quem'] for b in prop['beats']], ['obelisco_o_atormentador', 'lia', 'obelisco_o_atormentador'])
+        self.assertEqual(prop['beats'][1]['acao'], 'Lia entra com a caixa')
+        self.assertEqual([b['mostra_produto'] for b in prop['beats']], [False, True, False])   # a fala que cita o produto, nunca a primeira
+        pk = P.montar_pacote(prop, t, RECURSOS, 'agora')
+        self.assertEqual(pk['narracao']['vozes'], {'obelisco_o_atormentador': 'pm_santa', 'lia': 'pf_dora'})
+        self.assertEqual([a['pasta'] for a in pk['elenco']['atores']], ['atores/obelisco_o_atormentador', 'atores/lia'])
+        self.assertEqual(pk['geracao']['origem'], 'roteiro_modelo')
+        self.assertEqual(pk['roteiro']['texto_narracao'], ' '.join(f['texto'] for f in MODELO['falas']))
+        self.assertEqual(pk['roteiro']['cenario'], 'quarto')
+
+    def test_processar_envia_sem_chamar_o_lumi(self):
+        t = self.tarefa()
+        api = ApiFalsa(reserva=(200, t))
+        def proibido(_):
+            raise AssertionError('o Lumi não deve ser chamado')
+        self.assertEqual(A.processar_uma(api, RECURSOS, proibido, 'w', 900, saida=lambda *_: None), 'ENVIADA')
+        self.assertEqual(api.chamadas[1][1]['package']['geracao']['origem'], 'roteiro_modelo')
+
+    def test_poucas_falas_recusadas(self):
+        t = self.tarefa()
+        t['context']['roteiroModelo']['falas'] = t['context']['roteiroModelo']['falas'][:1]
+        with self.assertRaises(P.PropostaInvalida):
+            P.de_modelo(t['context'])
+
+
 if __name__ == '__main__':
     unittest.main()
 

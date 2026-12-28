@@ -424,6 +424,48 @@ def validar(bruto, contexto, recursos):
     }
 
 
+def de_modelo(contexto):
+    """Proposta a partir do roteiro em modelo (marco 122): as falas são do dono (`Ator: "fala"`), o código só as organiza.
+
+    Cada fala vira um beat com `quem` = identificador do ator; `acao` é o texto da cena sem as falas (o que acontece); o produto aparece
+    na fala que o cita (nunca na primeira) ou, sem citação, na penúltima. Sem Lumi, sem revisor: o dono já escreveu e vai aprovar.
+    """
+    m = contexto['roteiroModelo']
+    falas = m['falas']
+    if len(falas) < 2:
+        raise PropostaInvalida('o roteiro em modelo precisa de pelo menos duas falas')
+    cenas = {c['numero']: c['texto'] for c in m.get('cenas') or []}
+    aspas = re.compile(r'[^.!?]*:\s*[“"][^”"]*[”"]\s*')
+    acoes = {n: re.sub(r'\s+', ' ', aspas.sub(' ', t)).strip(' .') for n, t in cenas.items()}
+    produto = contexto['product']['name']
+    nucleo = [w[:5] for w in re.findall(r'\w+', _sem_acento(m.get('produto') or produto)) if len(w) >= 4 and w not in VAZIAS]
+    citam = [i for i, f in enumerate(falas) if i > 0 and nucleo and any(w[:5] in nucleo for w in re.findall(r'\w+', _sem_acento(f['texto'])))]
+    mostra = citam[0] if citam else max(1, len(falas) - 2)
+    beats = []
+    for i, f in enumerate(falas):
+        palavras = _palavras(f['texto'])
+        ancora = next((w for w in palavras if len(w) >= 4), palavras[0] if palavras else None)
+        if ancora is None:
+            raise PropostaInvalida('fala sem palavras')
+        acao = (acoes.get(f['cena']) or f"{f['ator']} fala")[:300]
+        beats.append({'ancora': ancora, 'descricao': acao, 'trecho': f['texto'], 'quem': f['quem'], 'acao': acao, 'mostra_produto': i == mostra})
+    texto = ' '.join(f['texto'] for f in falas)
+    return {
+        'titulo': (m.get('titulo') or contexto['topic'])[:120],
+        'premissa': (m.get('problema') or m.get('titulo') or contexto['topic'])[:200] or 'Roteiro do dono',
+        'produto_visual': (m.get('produto') or produto)[:300],
+        'texto_narracao': texto,
+        'apelido': {'apelido': '', 'artigo': '', 'pronuncia': {}},
+        'cenario': (m.get('cenario') or {}).get('slug') or 'quarto',
+        'beats': beats,
+        'referencias': [],
+        'afirmacoes': [],
+        'censura': [],
+        'ressalvas': ['Roteiro escrito pelo dono (falas dele, sem agente de texto); confira a cena e o produto.'],
+        'modelo': m,
+    }
+
+
 def montar_pacote(proposta, tarefa, recursos, gerado_em):
     """Pacote do contrato 0.3 (falas com quem fala, ação e produto). A API atribui id e versão; o caminho da cena é reservado para o Claude."""
     pk = copy.deepcopy(recursos['modelo'])
@@ -462,6 +504,13 @@ def montar_pacote(proposta, tarefa, recursos, gerado_em):
         'instrucao': 'Escrever a cena em visual.cena a partir dos beats, do cenário e das referências, '
                      'e registrar o hash em POST /api/v1/production-packages/{id}/scene.',
     }
-    pk['geracao'] = {'agente': 'arara-roteiro', 'modelo': NOME_MODELO, 'tarefa': tarefa['taskId'],
+    if proposta.get('modelo'):       # roteiro em modelo: elenco no pacote, uma voz por ator
+        m = proposta['modelo']
+        pk['roteiro']['apelido'] = {'nome': '', 'artigo': ''}
+        pk['elenco'] = {'atores': [{'quem': a['quem'], 'nome': a['nome'], 'id': a.get('id'), 'tipo': a.get('tipo'),
+                                    'pasta': f"atores/{a['quem']}"} for a in m['atores']]}
+        pk['narracao']['vozes'] = {a['quem']: a['voz'] for a in m['atores'] if a.get('voz')}
+        pk['narracao']['voz'] = next(iter(pk['narracao']['vozes'].values()), pk['narracao']['voz'])
+    pk['geracao'] = {'agente': 'arara-roteiro', 'modelo': NOME_MODELO, **({'origem': 'roteiro_modelo'} if proposta.get('modelo') else {}), 'tarefa': tarefa['taskId'],
                      'versao_base': tarefa['projectVersion'], 'tentativa': tarefa['attempt'], 'gerado_em': gerado_em}
     return pk

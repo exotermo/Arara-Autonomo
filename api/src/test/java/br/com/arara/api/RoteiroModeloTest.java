@@ -73,4 +73,36 @@ class RoteiroModeloTest {
         var r = RoteiroModelo.ler(RoteiroModelo.MODELO);
         assertTrue(r.erros().isEmpty(), r.erros().toString());
     }
+
+    @Test void falasComNomeDoAtorEAspas() {
+        var m = RoteiroModelo.ler("""
+            Vídeo sobre organizador de cabos
+            Atores: Obelisco o Atormentador (vilão); Lia (vizinha)
+            Cenário: quarto
+            Cena 1: O Obelisco encara a câmera. Obelisco: "Essa mesa é uma bagunça de cabos."
+            Cena 2: Lia entra. Lia diz: "Eu resolvo isso com um organizador!" Obelisco: “Isso é um absurdo.”
+            """).modelo();
+        var bloqueios = new java.util.ArrayList<String>();
+        var f = RoteiroModelo.falas(m, bloqueios);
+        assertTrue(bloqueios.isEmpty(), bloqueios.toString());
+        assertEquals(3, f.size());
+        assertEquals("obelisco_o_atormentador", f.get(0).quem());
+        assertEquals("Essa mesa é uma bagunça de cabos.", f.get(0).texto());
+        assertEquals("lia", f.get(1).quem());
+        assertEquals(2, f.get(1).cena());
+        assertEquals("Isso é um absurdo.", f.get(2).texto());
+    }
+
+    @Test void falaDeQuemNaoEstaNosAtoresENumerosBloqueiam() {
+        var m = RoteiroModelo.ler("""
+            Vídeo sobre cabos
+            Atores: Lia (vizinha)
+            Cena 1: Zé: "Oi, tudo bem?" Lia: "São 3 cabos por 20 reais."
+            """).modelo();
+        var bloqueios = new java.util.ArrayList<String>();
+        RoteiroModelo.falas(m, bloqueios);
+        assertTrue(bloqueios.stream().anyMatch(b -> b.contains("não está na linha Atores")), bloqueios.toString());
+        assertTrue(bloqueios.stream().anyMatch(b -> b.contains("por extenso")), bloqueios.toString());
+        assertTrue(bloqueios.stream().anyMatch(b -> b.contains("preço")), bloqueios.toString());
+    }
 }

@@ -29,7 +29,7 @@ class GeradorPreset {
     private static boolean tem(String t, String regex) { return Pattern.compile("\\b(" + regex + ")").matcher(t).find(); }
 
     private static final Map<String, String> MOTOR_NOME = Map.of("3d_cartoon", "3D cartoon", "2d_papel", "2D papel",
-        "3d_explicativo", "Explicativo (massinha)", "lowpoly_quiz", "Quiz low-poly");
+        "25d_camadas", "Ator 2.5D", "3d_explicativo", "Explicativo (massinha)", "lowpoly_quiz", "Quiz low-poly");
     private static final LinkedHashMap<String, String> REACOES = new LinkedHashMap<>();
     private static final LinkedHashMap<String, String> CORES = new LinkedHashMap<>();
     static {

@@ -21,6 +21,56 @@ def pacote(cena="experimentos/roteiros/abc-123/cena.py", cenario="banheiro"):
             "aprovacao": {"id": "x"}, "saida": {"diretorio": "ignorado"}}
 
 
+class Motor25D(unittest.TestCase):
+    """Marco 122: roteiro em modelo com atores 2.5D usa o motor 25d_camadas sem Claude, com o cenário 3D do acervo e as camadas baixadas."""
+
+    class ApiAtores:
+        base, token = "http://127.0.0.1:9", "x" * 40
+        def __init__(self, nomes): self.nomes = nomes
+        def _req(self, metodo, rota, *a, **k):
+            if not rota.endswith("/arquivos"):
+                raise AssertionError(rota)
+            if self.nomes is None:
+                raise G.W.ErroApi(409, "não aprovado")
+            return {"items": self.nomes}
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.pasta, self.trab = self.tmp / "cena", self.tmp / "trab"
+
+    def pk(self):
+        pk = pacote()
+        pk["visual"]["preset"] = "ator_25d"
+        pk["roteiro"]["cenario"] = "sala"
+        pk["elenco"] = {"atores": [{"quem": "lia", "nome": "Lia", "id": "a1", "tipo": "2.5D", "pasta": "atores/lia"}]}
+        return pk
+
+    def test_prepara_cena_25d_com_cenario_3d_e_preset_sem_claude(self):
+        G.preparar(self.pk(), self.pasta, self.trab)
+        self.assertEqual(json.loads((self.pasta / "cenario.json").read_text())["comodo"]["ativo"], "sala_dia")
+        self.assertIn("estudio25d", (self.pasta / "cena.py").read_text())
+        self.assertEqual(json.loads((self.pasta / "preset.json").read_text())["claude"], "nunca")
+        self.assertEqual(json.loads((self.pasta / "pacote.json").read_text())["legendas"]["base_frac"], 0.30)   # legenda no topo
+
+    def test_sem_elenco_falha(self):
+        pk = self.pk()
+        pk["elenco"] = {"atores": []}
+        with self.assertRaises(G.Falha) as c:
+            G.preparar(pk, self.pasta, self.trab)
+        self.assertEqual(c.exception.codigo, "ELENCO_VAZIO")
+
+    def test_ator_nao_aprovado_falha_e_pasta_estranha_tambem(self):
+        with self.assertRaises(G.Falha) as c:
+            G.preparar(self.pk(), self.pasta, self.trab, self.ApiAtores(None))
+        self.assertEqual(c.exception.codigo, "ATOR_SEM_VISUAL")
+        pk = self.pk()
+        pk["elenco"]["atores"][0]["pasta"] = "../fora"
+        with self.assertRaises(G.Falha) as c:
+            G.preparar(pk, self.pasta, self.trab, self.ApiAtores(["ator25d.json"]))
+        self.assertEqual(c.exception.codigo, "ELENCO_INVALIDO")
+
+
 class Caminho(unittest.TestCase):
     def test_so_aceita_pasta_de_roteiro(self):
         pasta, rel = G.pasta_da_cena(pacote())

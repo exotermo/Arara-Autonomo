@@ -42,7 +42,9 @@ MODELO = AQUI / "modelo_cena.py"
 INSTRUCOES = AQUI / "instrucoes-cena.md"
 # Motor do preset -> (modelo de cena, instruções do Claude). O 2D papel tem cenários em código (blender/estudio2d).
 MODELOS = {"3d_cartoon": (MODELO, INSTRUCOES), "3d_explicativo": (MODELO, INSTRUCOES), "lowpoly_quiz": (MODELO, INSTRUCOES),
-           "2d_papel": (AQUI / "modelo_cena_2d.py", AQUI / "instrucoes-cena-2d.md")}
+           "2d_papel": (AQUI / "modelo_cena_2d.py", AQUI / "instrucoes-cena-2d.md"),
+           # 2.5D: o ator em camadas dentro do cenário 3D do acervo; o modelo de cena já faz tudo (o preset ator_25d tem claude=nunca)
+           "25d_camadas": (AQUI / "modelo_cena_25d.py", INSTRUCOES)}
 PRESETS = RAIZ / "producao-audiovisual/blender/acervo/cenarios"
 RECURSOS_PADRAO = {
     "nota": "Inventário de recursos do episódio. Nenhum asset externo foi baixado: geometria, materiais, "
@@ -221,7 +223,33 @@ def aplicar_preset_no_pacote(local, spec):
         local["legendas"]["base_frac"] = BASE_LEGENDA[leg["posicao"]]
 
 
-def preparar(pacote, pasta, trabalho):
+def baixar_atores(api, pacote, pasta, log=print):
+    """Atores 2.5D do pacote (`elenco.atores`): baixa as camadas do visual APROVADO para `<pasta>/atores/<quem>/`. Sem ator aprovado, falha."""
+    import urllib.request
+    for a in (pacote.get("elenco") or {}).get("atores") or []:
+        if not a.get("id") or a.get("tipo") != "2.5D":
+            continue
+        if not re.fullmatch(r"atores/[a-z0-9_]{1,60}", a.get("pasta", "")):
+            raise Falha("ELENCO_INVALIDO", f"pasta do ator fora do padrão: {a.get('pasta')!r}")
+        destino = pasta / a["pasta"]
+        try:
+            nomes = api._req("GET", f"/api/v1/elenco/atores/{a['id']}/arquivos")["items"]
+        except W.ErroApi as e:
+            raise Falha("ATOR_SEM_VISUAL", f"o visual de {a.get('nome')} não está aprovado ou não existe (HTTP {e.status})") from None
+        if "ator25d.json" not in nomes:
+            raise Falha("ATOR_SEM_VISUAL", f"{a.get('nome')} não tem ator25d.json")
+        shutil.rmtree(destino, ignore_errors=True)
+        destino.mkdir(parents=True)
+        for nome in nomes:
+            if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,58}", nome) or nome.endswith(".mp4"):
+                continue                                           # a prévia em vídeo não entra na cena
+            req = urllib.request.Request(f"{api.base}/api/v1/elenco/atores/{a['id']}/arquivos/{nome}", headers={"Authorization": "Bearer " + api.token})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                (destino / nome).write_bytes(r.read())
+        log(f"  ator {a.get('nome')}: {len(nomes)} arquivos em {a['pasta']}")
+
+
+def preparar(pacote, pasta, trabalho, api=None, log=print):
     """Grava o pacote local (só dados) e, se faltarem, o modelo de cena, o preset de animação, o preset do cenário
     e recursos.json. Uma 2ª tentativa reaproveita o que a 1ª deixou na pasta."""
     nome_preset, anim = escolher_preset(pacote)
@@ -258,6 +286,11 @@ def preparar(pacote, pasta, trabalho):
     else:
         pedido_cliente.unlink(missing_ok=True)
     (pasta / "pacote.json").write_text(json.dumps(local, ensure_ascii=False, indent=1), encoding="utf-8")
+    if anim["motor"] == "25d_camadas":
+        if not (local.get("elenco") or {}).get("atores"):
+            raise Falha("ELENCO_VAZIO", "o motor 2.5D precisa de elenco.atores no pacote (vem do roteiro em modelo)")
+        if api is not None:
+            baixar_atores(api, local, pasta, log)
     if not (pasta / "cena.py").exists():
         shutil.copyfile(modelo, pasta / "cena.py")
     if not (pasta / "cenario.json").exists():
@@ -430,7 +463,7 @@ def processar(api, item, args, log=print):
         rel = str(pasta.relative_to(RAIZ))
         log(f"{pid}: escrevendo cena em {rel} (tentativa {tentativa})")
         antes = estado_git(rel)
-        preparar(det["package"], pasta, trabalho)
+        preparar(det["package"], pasta, trabalho, api, log)
         correcao = escrever_correcao(det["package"], pasta)
         movimento = escrever_movimento(det["package"], pasta, log)
         anterior = pasta / "falha_anterior.md"
@@ -445,8 +478,8 @@ def processar(api, item, args, log=print):
         if correcao and modo == "nunca":
             raise Falha("PRESET_SEM_CLAUDE", "correção pedida, mas o preset não permite chamar o Claude")
         # O modelo de cena não anima deslocamento: roteiro que pede o corpo andando/pedalando vai direto ao Claude.
-        # No 2D papel o boneco recortado não anda: a referência resolve deslocamento com corte de câmera.
-        pede_movimento = anim["motor"] != "2d_papel" and any(a.get("desloca") or a.get("falta") for a in movimento)
+        # No 2D papel e no 2.5D o boneco recortado não anda: a referência resolve deslocamento com corte de câmera.
+        pede_movimento = anim["motor"] not in ("2d_papel", "25d_camadas") and any(a.get("desloca") or a.get("falta") for a in movimento)
         if pede_movimento and modo != "nunca":
             log(f"  o roteiro pede movimento ({', '.join(sorted({a.get('acao') or a.get('falta') for a in movimento}))}); "
                 "a cena vai direto ao Claude")

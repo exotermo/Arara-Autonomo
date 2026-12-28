@@ -98,6 +98,17 @@ class ElencoController {
         return Map.of("nome", nome, "bytes", corpo.length);
     }
 
+    /** O gateway de cena baixa as camadas do ator já APROVADO para montar o vídeo (lista e arquivo cru). */
+    @GetMapping("/api/v1/elenco/atores/{id}/arquivos")
+    Map<String, Object> arquivos(@PathVariable UUID id, @RequestAttribute(Principal.ATRIBUTO) Principal who) { servico(who); return Map.of("items", visual.arquivosAprovados(id)); }
+
+    @GetMapping("/api/v1/elenco/atores/{id}/arquivos/{nome}")
+    org.springframework.http.ResponseEntity<byte[]> arquivoServico(@PathVariable UUID id, @PathVariable String nome, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        servico(who);
+        var f = visual.arquivoAprovado(id, nome).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.parseMediaType((String) f.get("tipo"))).body((byte[]) f.get("conteudo"));
+    }
+
     @PostMapping("/api/v1/elenco/atores/{id}/etapa/{codigo}")
     Map<String, Object> etapaPronta(@PathVariable UUID id, @PathVariable String codigo, @RequestAttribute(Principal.ATRIBUTO) Principal who) { servico(who); return visual.etapa(id, codigo); }
 

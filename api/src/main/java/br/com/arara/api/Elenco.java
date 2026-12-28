@@ -29,7 +29,7 @@ class Elenco {
             new Etapa("CONSISTENCIA", "Ajuste para o ator ficar igual em todas as cenas", "Arara"), new Etapa("VOZ", "Voz do ator", "Você"), new Etapa("APROVACAO", "Aprovação do visual", "Você")));
     static final Map<String, String> TIPOS = Map.of("2D", "2D (desenho animado)", "2.5D", "2.5D (camadas com profundidade)", "3D", "3D (boneco no Blender)", "IA", "Criado por IA do zero");
 
-    record Validacao(RoteiroModelo.Modelo modelo, List<Map<String, Object>> atores, Map<String, Object> cenario, List<String> bloqueios, List<String> avisos) {
+    record Validacao(RoteiroModelo.Modelo modelo, List<Map<String, Object>> atores, Map<String, Object> cenario, List<String> bloqueios, List<String> avisos, List<RoteiroModelo.Fala> falas) {
         boolean pronto() { return bloqueios.isEmpty(); }
     }
 
@@ -190,7 +190,10 @@ class Elenco {
                 if (!par.exato) avisos.add("Cenário \"" + m.cenario() + "\": o mais parecido do catálogo é " + par.nome + ".");
                 if ("EM_CRIACAO".equals(par.status)) avisos.add("O cenário " + par.nome + " ainda está em montagem."); }
         }
-        return new Validacao(m, atoresOut, cen, bloqueios, avisos);
+        var falas = RoteiroModelo.falas(m, bloqueios);
+        if (falas.isEmpty()) avisos.add("Nenhuma fala entre aspas (Ator: \"fala\"): o agente de roteiro escreve as falas.");
+        else if (falas.size() < 2) bloqueios.add("Escreva pelo menos duas falas (Ator: \"fala\") ou nenhuma, para o agente escrever.");
+        return new Validacao(m, atoresOut, cen, bloqueios, avisos, falas);
     }
 
     private record Par(String slug, String nome, boolean exato, String status) {}
@@ -220,7 +223,7 @@ class Elenco {
         var v = validar(usuario, lido.modelo());
         var bloqueios = new ArrayList<>(lido.erros());
         bloqueios.addAll(v.bloqueios());
-        out.put("modelo", lido.modelo()); out.put("atores", v.atores()); out.put("cenario", v.cenario());
+        out.put("modelo", lido.modelo()); out.put("atores", v.atores()); out.put("cenario", v.cenario()); out.put("falas", v.falas());
         out.put("bloqueios", bloqueios); out.put("avisos", v.avisos()); out.put("pronto", bloqueios.isEmpty());
         UUID id = UUID.randomUUID();
         try {
@@ -238,7 +241,7 @@ class Elenco {
         var brief = json.createObjectNode();
         brief.put("produto", produto.length() > 120 ? produto.substring(0, 120) : produto); brief.put("uso", ideia.length() > 300 ? ideia.substring(0, 300) : ideia);
         brief.put("ideia", ideia.length() > 300 ? ideia.substring(0, 300) : ideia);
-        brief.put("tom", "caotico"); brief.put("formato", "9:16"); brief.put("duracao", 30); brief.put("preset", "padrao"); brief.put("roteiroModeloId", id.toString());
+        brief.put("tom", "caotico"); brief.put("formato", "9:16"); brief.put("duracao", 30); brief.put("preset", v.atores().stream().allMatch(a -> "2.5D".equals(a.get("tipo"))) && !v.atores().isEmpty() ? "ator_25d" : "padrao"); brief.put("roteiroModeloId", id.toString());
         String topic = m.produto().isBlank() ? m.titulo() : m.produto() + " — " + m.titulo();
         try {
             db.update("INSERT INTO content_project(id,topic,status,script_briefing,brief,origin,owner_id) VALUES(?,?,'DRAFT',?,?::jsonb,'AFILIADO',?)", projeto,

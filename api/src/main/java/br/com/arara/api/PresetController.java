@@ -96,7 +96,7 @@ class PresetController {
         return item(visivel(who, id));
     }
 
-    record PedidoGerar(@NotBlank @Size(max = 500) String descricao, @Pattern(regexp = "3d_cartoon|2d_papel|3d_explicativo|lowpoly_quiz") String motor) {}
+    record PedidoGerar(@NotBlank @Size(max = 500) String descricao, @Pattern(regexp = "3d_cartoon|2d_papel|25d_camadas|3d_explicativo|lowpoly_quiz") String motor) {}
 
     /** Gerador: descrição → spec (regras locais, sem IA e sem custo). Não grava; o painel abre o editor com o resultado. */
     @PostMapping("/gerar")

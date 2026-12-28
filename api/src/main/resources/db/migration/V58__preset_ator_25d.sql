@@ -1,0 +1,3 @@
+-- Marco 122: o motor 2.5D (ator em camadas num cenário 3D) ficou pronto; semeia o preset de sistema dele (conteúdo = presets/ator_25d.json).
+INSERT INTO animation_preset (slug, titulo, motor, spec) VALUES
+  ('ator_25d', 'Ator 2.5D', '25d_camadas', '{"versao": 2, "nome": "ator_25d", "titulo": "Ator 2.5D", "descricao": "Ator de camadas recortadas com profundidade (falar, piscar, respirar) dentro de um cenário 3D com câmera em perspectiva, corte a cada 1,3 s, legenda no topo.", "claude": "nunca", "motor": "25d_camadas", "gags": {"reacoes": ["susto", "facepalm", "sei_la", "comemorar"]}, "final": "olhar_camera"}'::jsonb);
