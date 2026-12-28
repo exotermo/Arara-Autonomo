@@ -33,13 +33,16 @@ class PomboNotificationWorker {
         @Value("${POMBO_CLIENT_SECRET}") String clientSecret,@Value("${POMBO_CHANNEL_ID}") String channel,
         @Value("${POMBO_OPERATOR_PHONE}") String phone,
         @Value("${POMBO_CF_ACCESS_CLIENT_ID:}") String cfId,
-        @Value("${POMBO_CF_ACCESS_CLIENT_SECRET:}") String cfSecret) {
+        @Value("${POMBO_CF_ACCESS_CLIENT_SECRET:}") String cfSecret,
+        @Value("${ARARA_PUBLIC_URL:}") String publicUrl) {
+        this.publicUrl=publicUrl==null?"":publicUrl.strip().replaceAll("/+$","");
         this.db=db;this.mapper=mapper;this.pombo=pombo;this.painel=painel;this.base=base.replaceAll("/+$","");this.clientId=clientId;this.clientSecret=clientSecret;this.channel=channel;this.phone=phone;
         URI uri=URI.create(this.base);
         this.cloudflare=new CloudflareAccess(uri,cfId,cfSecret);
         if (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) throw new IllegalArgumentException("URL Pombo inválida");
         if (clientId.isBlank()||clientSecret.isBlank()||channel.isBlank()||phone.isBlank()) throw new IllegalArgumentException("Configuração Pombo incompleta");
     }
+    private final String publicUrl;
     @Scheduled(fixedDelayString="${ARARA_POMBO_POLL_MS:5000}")
     void poll() {
         db.update("UPDATE job SET status='FAILED' WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts>="+MAX_TENTATIVAS+" AND ((status='LEASED' AND lease_until<now()) OR status='READY')");
@@ -114,7 +117,7 @@ class PomboNotificationWorker {
             if (detail.length()>limit) detail=detail.substring(0,limit)+"…";
             var expires=((java.sql.Timestamp)item.get("expires_at")).toInstant().atZone(java.time.ZoneId.of("America/Sao_Paulo"));
             String deadline=java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm z",java.util.Locale.forLanguageTag("pt-BR")).format(expires);
-            String text=titulo((String)item.get("kind"))+"\n\n"+detail.strip()+"\n\n✅ Para aprovar, responda:\nAPROVAR "+approvalId+"\n\n❌ Para recusar, responda:\nREJEITAR "+approvalId+"\n\n⏰ Prazo: "+deadline;
+            String text=cabecalho((String)item.get("kind"),item.get("project_id").toString(),publicUrl)+"\n\n"+detail.strip()+"\n\n✅ Para aprovar, responda:\nAPROVAR "+approvalId+"\n\n❌ Para recusar, responda:\nREJEITAR "+approvalId+"\n\n⏰ Prazo: "+deadline;
             complete(id,attempt,send(text,"arara-approval-"+approvalId,attachment));
         } catch (Exception e) {
             // O motivo vai ao log (classe e mensagem, nunca o corpo da mensagem). Espera crescente (30 s, 2 min, 4,5 min, 8 min e
@@ -138,6 +141,12 @@ class PomboNotificationWorker {
             case "CORRECAO_3D" -> "🛠️ Aprovar correção";
             default -> "Aprovação pendente";
         }+"*";
+    }
+    /** Título + código curto do projeto (para ROTEIRO <código>) e o link do projeto no painel, se a URL pública estiver configurada. */
+    static String cabecalho(String kind,String projectId,String publicUrl) {
+        String h=titulo(kind)+" · projeto "+projectId.substring(0,8);
+        if (publicUrl!=null && !publicUrl.isBlank()) h+="\n🔎 "+publicUrl.strip().replaceAll("/+$","")+"/#/projeto/"+projectId;
+        return h;
     }
     /** "Produto — ideia" vira duas linhas rotuladas; sem o travessão, vai inteiro. */
     static String temaTexto(String topic) {

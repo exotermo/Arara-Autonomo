@@ -119,4 +119,14 @@ class RoteiroModeloTest {
         assertEquals("dona_marlene", f.get(1).quem());
         assertEquals(1, bloqueios.stream().filter(b -> b.contains("mais de um ator")).count(), bloqueios.toString());
     }
+
+    @Test void leALinhaEstiloEOCabecalhoMostraCodigoELink() {
+        var m = RoteiroModelo.ler("Vídeo sobre cabos\nAtores: Protagonista\nEstilo: Explicativo\nCena 1: Protagonista: \"Oi.\"").modelo();
+        assertEquals("Explicativo", m.estilo());
+        assertEquals("", RoteiroModelo.ler(EXEMPLO).modelo().estilo());
+        String h = PomboNotificationWorker.cabecalho("SCRIPT", "8eefb4c2-e39b-4948-bf6a-6c89154274ed", "https://arara.exemplo.com.br/");
+        assertTrue(h.startsWith("*🎬 Aprovar roteiro* · projeto 8eefb4c2"), h);
+        assertTrue(h.contains("https://arara.exemplo.com.br/#/projeto/8eefb4c2-e39b-4948-bf6a-6c89154274ed"), h);
+        assertFalse(PomboNotificationWorker.cabecalho("TOPIC", "8eefb4c2-e39b-4948-bf6a-6c89154274ed", "").contains("http"));
+    }
 }

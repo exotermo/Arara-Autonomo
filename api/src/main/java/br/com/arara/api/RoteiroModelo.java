@@ -19,13 +19,14 @@ final class RoteiroModelo {
         Voz: <ator>: <dublador>; <outro ator>: <dublador>
         Cenário: <onde se passa>
         Problema: <a dor que o produto resolve>
+        Estilo: <opcional: estilo da animação, ex.: Ator 2.5D>
 
         Cena 1: <o que acontece: cenário, câmera, ações e falas>
         Cena 2: <próxima cena>""";
 
     record AtorRef(String nome, String papel) {}
     record Cena(int numero, String texto) {}
-    record Modelo(String titulo, List<AtorRef> atores, Map<String, String> vozes, String cenario, String problema, String produto, List<Cena> cenas) {}
+    record Modelo(String titulo, List<AtorRef> atores, Map<String, String> vozes, String cenario, String problema, String produto, List<Cena> cenas, String estilo) {}
     record Resultado(Modelo modelo, List<String> erros) {}
     /** Fala de um ator numa cena: `Nome: "texto"`. `quem` é o identificador do ator no pacote (minúsculas, sem acento, com _). */
     record Fala(int cena, String ator, String quem, String texto) {}
@@ -71,7 +72,7 @@ final class RoteiroModelo {
         return out;
     }
 
-    private static final Pattern ROTULO = Pattern.compile("^(atores?|voz|vozes|dublador|dubladores|cenario|problema|produto|video|tema)\\s*:\\s*(.*)$");
+    private static final Pattern ROTULO = Pattern.compile("^(atores?|voz|vozes|dublador|dubladores|cenario|problema|produto|estilo|animacao|video|tema)\\s*:\\s*(.*)$");
     private static final Pattern CENA = Pattern.compile("^cena\\s+(\\d{1,2})\\s*[:.\\-]?\\s*(.*)$");
 
     static String normalizar(String s) {
@@ -84,7 +85,7 @@ final class RoteiroModelo {
         var erros = new ArrayList<String>();
         if (texto == null || texto.isBlank()) return new Resultado(null, List.of("O roteiro veio vazio."));
         if (texto.length() > MAX_TEXTO) return new Resultado(null, List.of("O roteiro passou de " + MAX_TEXTO + " caracteres. Resuma as cenas."));
-        String titulo = "", atores = "", voz = "", cenario = "", problema = "", produto = "";
+        String titulo = "", atores = "", voz = "", cenario = "", problema = "", produto = "", estilo = "";
         var cenas = new TreeMap<Integer, StringBuilder>();
         String atual = null; int cenaAtual = -1;
         for (String bruta : texto.split("\\R")) {
@@ -110,6 +111,7 @@ final class RoteiroModelo {
                     case "cenario" -> cenario = valor;
                     case "problema" -> problema = valor;
                     case "produto" -> produto = valor;
+                    case "estilo", "animacao" -> estilo = valor;
                     default -> titulo = valor;     // "Vídeo: …" / "Tema: …"
                 }
                 continue;
@@ -121,6 +123,7 @@ final class RoteiroModelo {
                 case "cenario" -> cenario += " " + linha;
                 case "problema" -> problema += " " + linha;
                 case "produto" -> produto += " " + linha;
+                case "estilo", "animacao" -> estilo += " " + linha;
                 case "cena" -> cenas.get(cenaAtual).append(' ').append(linha);
                 case "titulo", "video", "tema" -> titulo += " " + linha;
                 default -> { }
@@ -146,7 +149,7 @@ final class RoteiroModelo {
         if (titulo.isEmpty()) erros.add("Falta o assunto do vídeo (a primeira linha: Vídeo sobre …).");
         if (listaAtores.isEmpty()) erros.add("Falta a linha Atores: com pelo menos um ator.");
         if (listaCenas.isEmpty()) erros.add("Falta pelo menos uma cena (Cena 1: …).");
-        return new Resultado(new Modelo(cortar(titulo, 300), listaAtores, vozes, cortar(cenario.strip(), 200), cortar(problema.strip(), 500), cortar(produto.strip(), 120), listaCenas), erros);
+        return new Resultado(new Modelo(cortar(titulo, 300), listaAtores, vozes, cortar(cenario.strip(), 200), cortar(problema.strip(), 500), cortar(produto.strip(), 120), listaCenas, cortar(estilo.strip(), 60)), erros);
     }
 
     /** Separa por ';' ou por vírgula fora de parênteses. */

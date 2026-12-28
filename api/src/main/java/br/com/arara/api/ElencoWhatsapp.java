@@ -49,6 +49,8 @@ class ElencoWhatsapp {
         @SuppressWarnings("unchecked") var cen = (Map<String, Object>) r.get("cenario");
         if (cen != null && !"NAO_INFORMADO".equals(cen.get("tipo")))
             sb.append("🏠 Cenário: ").append(cen.get("texto")).append("SOB_MEDIDA".equals(cen.get("tipo")) ? " (sob medida)" : " → " + cen.get("nome")).append('\n');
+        @SuppressWarnings("unchecked") var estilo = (Map<String, Object>) r.get("estilo");
+        if (estilo != null) sb.append("🎨 Estilo: ").append(estilo.get("titulo")).append('\n');
         if (m != null) sb.append("🎬 Cenas: ").append(m.cenas().size()).append('\n');
         @SuppressWarnings("unchecked") var bloqueios = (List<String>) r.get("bloqueios");
         @SuppressWarnings("unchecked") var avisos = (List<String>) r.getOrDefault("avisos", List.of());

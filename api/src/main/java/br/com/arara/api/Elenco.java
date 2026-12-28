@@ -29,7 +29,7 @@ class Elenco {
             new Etapa("CONSISTENCIA", "Ajuste para o ator ficar igual em todas as cenas", "Arara"), new Etapa("VOZ", "Voz do ator", "Você"), new Etapa("APROVACAO", "Aprovação do visual", "Você")));
     static final Map<String, String> TIPOS = Map.of("2D", "2D (desenho animado)", "2.5D", "2.5D (camadas com profundidade)", "3D", "3D (boneco no Blender)", "IA", "Criado por IA do zero");
 
-    record Validacao(RoteiroModelo.Modelo modelo, List<Map<String, Object>> atores, Map<String, Object> cenario, List<String> bloqueios, List<String> avisos, List<RoteiroModelo.Fala> falas) {
+    record Validacao(RoteiroModelo.Modelo modelo, List<Map<String, Object>> atores, Map<String, Object> cenario, List<String> bloqueios, List<String> avisos, List<RoteiroModelo.Fala> falas, Map<String, Object> estilo) {
         boolean pronto() { return bloqueios.isEmpty(); }
     }
 
@@ -194,10 +194,55 @@ class Elenco {
                 if (!par.exato) avisos.add("Cenário \"" + m.cenario() + "\": o mais parecido do catálogo é " + par.nome + ".");
                 if ("EM_CRIACAO".equals(par.status)) avisos.add("O cenário " + par.nome + " ainda está em montagem."); }
         }
+        var estilo = escolherEstilo(usuario, m, atoresOut, bloqueios, avisos);
         var falas = RoteiroModelo.falas(m, bloqueios);
         if (falas.isEmpty()) avisos.add("Nenhuma fala entre aspas (Ator: \"fala\"): o agente de roteiro escreve as falas.");
         else if (falas.size() < 2) bloqueios.add("Escreva pelo menos duas falas (Ator: \"fala\") ou nenhuma, para o agente escrever.");
-        return new Validacao(m, atoresOut, cen, bloqueios, avisos, falas);
+        return new Validacao(m, atoresOut, cen, bloqueios, avisos, falas, estilo);
+    }
+
+    static final Map<String, Set<String>> MOTORES_DO_TIPO = Map.of("2.5D", Set.of("25d_camadas"), "3D", Set.of("3d_cartoon", "3d_explicativo", "lowpoly_quiz"));
+
+    /**
+     * Estilo (preset de animação) do vídeo: o da linha Estilo: ou, sem ela, o padrão do tipo de ator (2.5D → ator_25d, 3D → padrao). Tem de combinar
+     * com os atores: ator 2.5D só no motor 2.5D, ator 3D (o Protagonista) só nos motores 3D; misturar tipos ainda não é possível.
+     * Devolve a linha do preset (id, slug, titulo, motor, versao, spec) ou nulo se algo bloqueou.
+     */
+    private Map<String, Object> escolherEstilo(UUID usuario, RoteiroModelo.Modelo m, List<Map<String, Object>> atoresOut, List<String> bloqueios, List<String> avisos) {
+        var tipos = new TreeSet<String>();
+        for (var a : atoresOut) if (Boolean.TRUE.equals(a.get("encontrado"))) tipos.add((String) a.get("tipo"));
+        if (tipos.isEmpty()) return null;
+        if (tipos.size() > 1) { bloqueios.add("Ainda não dá para misturar atores " + String.join(" e ", tipos) + " no mesmo vídeo. Use atores do mesmo tipo."); return null; }
+        String tipo = tipos.first();
+        var motores = MOTORES_DO_TIPO.get(tipo);
+        if (motores == null) return null;     // sem motor para esse tipo (IA 2D…): comportamento anterior, sem estilo
+        var presets = db.queryForList("SELECT id,slug,titulo,motor,versao,spec::text AS spec FROM animation_preset WHERE ativo AND (dono_id IS NULL OR dono_id=?) ORDER BY dono_id NULLS LAST,slug", usuario);
+        var compativeis = presets.stream().filter(p -> motores.contains((String) p.get("motor"))).toList();
+        String pedido = RoteiroModelo.normalizar(m.estilo());
+        if (pedido.isEmpty()) {
+            String padrao = "2.5D".equals(tipo) ? "ator_25d" : "padrao";
+            return presets.stream().filter(p -> padrao.equals(p.get("slug"))).findFirst().orElse(null);
+        }
+        for (var p : presets) if (pedido.equals(RoteiroModelo.normalizar((String) p.get("slug"))) || pedido.equals(RoteiroModelo.normalizar((String) p.get("titulo")))) {
+            if (!motores.contains((String) p.get("motor"))) {
+                bloqueios.add("O estilo \"" + m.estilo() + "\" não serve para ator " + tipo + ". Opções: " + nomes(compativeis) + ".");
+                return null;
+            }
+            return p;
+        }
+        bloqueios.add("Não conheço o estilo \"" + m.estilo() + "\". Para ator " + tipo + ": " + nomes(compativeis) + ".");
+        return null;
+    }
+
+    private static String nomes(List<Map<String, Object>> presets) {
+        return presets.isEmpty() ? "nenhum" : String.join(", ", presets.stream().map(p -> (String) p.get("titulo")).toList());
+    }
+
+    /** Congela o estilo no projeto (o gateway usa o preset congelado, como no pedido pelo painel). */
+    static void congelarEstilo(com.fasterxml.jackson.databind.node.ObjectNode brief, Map<String, Object> e, ObjectMapper json) {
+        if (e == null) return;
+        brief.put("preset", (String) e.get("slug")); brief.put("preset_id", e.get("id").toString()); brief.put("preset_versao", (Integer) e.get("versao"));
+        try { brief.set("preset_spec", json.readTree((String) e.get("spec"))); } catch (java.io.IOException ex) { throw new IllegalStateException(ex); }
     }
 
     private record Par(String slug, String nome, boolean exato, String status) {}
@@ -228,6 +273,7 @@ class Elenco {
         var bloqueios = new ArrayList<>(lido.erros());
         bloqueios.addAll(v.bloqueios());
         out.put("modelo", lido.modelo()); out.put("atores", v.atores()); out.put("cenario", v.cenario()); out.put("falas", v.falas());
+        if (v.estilo() != null) out.put("estilo", Map.of("slug", v.estilo().get("slug"), "titulo", v.estilo().get("titulo"), "motor", v.estilo().get("motor")));
         out.put("bloqueios", bloqueios); out.put("avisos", v.avisos()); out.put("pronto", bloqueios.isEmpty());
         UUID id = UUID.randomUUID();
         try {
@@ -245,7 +291,7 @@ class Elenco {
         var brief = json.createObjectNode();
         brief.put("produto", produto.length() > 120 ? produto.substring(0, 120) : produto); brief.put("uso", ideia.length() > 300 ? ideia.substring(0, 300) : ideia);
         brief.put("ideia", ideia.length() > 300 ? ideia.substring(0, 300) : ideia);
-        brief.put("tom", "caotico"); brief.put("formato", "9:16"); brief.put("duracao", 30); brief.put("preset", v.atores().stream().allMatch(a -> "2.5D".equals(a.get("tipo"))) && !v.atores().isEmpty() ? "ator_25d" : "padrao"); brief.put("roteiroModeloId", id.toString());
+        brief.put("tom", "caotico"); brief.put("formato", "9:16"); brief.put("duracao", 30); brief.put("roteiroModeloId", id.toString()); congelarEstilo(brief, v.estilo(), json); brief.put("roteiroModeloId", id.toString());
         String topic = m.produto().isBlank() ? m.titulo() : m.produto() + " — " + m.titulo();
         try {
             db.update("INSERT INTO content_project(id,topic,status,script_briefing,brief,origin,owner_id) VALUES(?,?,'DRAFT',?,?::jsonb,'AFILIADO',?)", projeto,
@@ -287,7 +333,13 @@ class Elenco {
         UUID novo = (UUID) out.get("roteiroId");
         db.update("UPDATE roteiro_modelo SET status='PROJETO',projeto_id=? WHERE id=?", projeto, novo);
         db.update("UPDATE approval_request SET status='EXPIRED' WHERE project_id=? AND kind='SCRIPT' AND status='PENDING'", projeto);
-        db.update("UPDATE content_project SET status='LINK_APPROVED',version=version+1,brief=jsonb_set(coalesce(brief,'{}'::jsonb),'{roteiroModeloId}',to_jsonb(?::text)),updated_at=now() WHERE id=?", novo.toString(), projeto);
+        try {
+            var brief = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(db.queryForObject("SELECT coalesce(brief,'{}'::jsonb)::text FROM content_project WHERE id=?", String.class, projeto));
+            brief.put("roteiroModeloId", novo.toString());
+            @SuppressWarnings("unchecked") var est = (Map<String, Object>) out.get("estilo");
+            if (est != null) congelarEstilo(brief, db.queryForMap("SELECT id,slug,titulo,motor,versao,spec::text AS spec FROM animation_preset WHERE slug=? AND ativo AND (dono_id IS NULL OR dono_id=?) ORDER BY dono_id NULLS LAST LIMIT 1", est.get("slug"), usuario), json);
+            db.update("UPDATE content_project SET status='LINK_APPROVED',version=version+1,brief=?::jsonb,updated_at=now() WHERE id=?", json.writeValueAsString(brief), projeto);
+        } catch (java.io.IOException e) { throw new IllegalStateException(e); }
         db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'ROTEIRO_REENVIADO')", projeto);
         var tarefa = ScriptTaskController.createFor(db, projeto, "roteiro-reenviado");
         if (tarefa == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Não consegui abrir a tarefa de roteiro");

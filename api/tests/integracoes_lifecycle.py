@@ -512,6 +512,18 @@ def tarefas(ana, bia, uid):
     assert rv['pronto'] is True and [f['quem'] for f in rv['falas']] == ['dona_marlene', 'dona_marlene'] and rv['falas'][0]['texto'] == 'Ai, esse tapete me derruba.', rv
     st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Dona Marlene\nVoz: Dora\nCenário: sala\nCena 1: Zé: "Oi." Marlene: "Tenho 3 tapetes."'}, cookie=ana)
     assert rv['pronto'] is False and any('Zé' in b or 'ze' in b.lower() for b in rv['bloqueios']) and any('por extenso' in b for b in rv['bloqueios']), rv
+    # estilo da animação e Protagonista (3D) no roteiro em modelo (marco 122)
+    base = 'Vídeo sobre tapete\nAtores: Protagonista\nVoz: Dora\nCenário: sala\n'
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': base + 'Cena 1: Protagonista: "Oi, tudo bem?" Protagonista: "Tchau."'}, cookie=ana)
+    assert rv['pronto'] is True and rv['estilo']['slug'] == 'padrao' and rv['estilo']['motor'] == '3d_cartoon', rv
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': base + 'Estilo: Quiz low-poly\nCena 1: Protagonista: "Oi, tudo bem?"'}, cookie=ana)
+    assert rv['pronto'] is False or rv['estilo']['motor'] == 'lowpoly_quiz', rv
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': base + 'Estilo: 2D papel\nCena 1: Protagonista: "Oi."'}, cookie=ana)
+    assert rv['pronto'] is False and any('não serve para ator 3D' in b for b in rv['bloqueios']), rv
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': base + 'Estilo: inventado\nCena 1: Protagonista: "Oi."'}, cookie=ana)
+    assert rv['pronto'] is False and any('Não conheço o estilo' in b for b in rv['bloqueios']), rv
+    st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': 'Vídeo sobre tapete\nAtores: Protagonista; Dona Marlene\nVoz: Dora\nCenário: sala\nCena 1: Protagonista: "Oi."'}, cookie=ana)
+    assert rv['pronto'] is False and any('misturar' in b for b in rv['bloqueios']), rv
     # reenvio do roteiro no mesmo projeto (marco 122): troca as falas, cancela a aprovação de roteiro pendente e abre tarefa nova
     txt1 = 'Vídeo sobre tapete\nAtores: Dona Marlene\nVoz: Dora\nCenário: sala\nCena 1: Marlene: "Ai, esse tapete me derruba." Dona Marlene: "Chega, vou trocar."'
     st, rv, _ = http('/api/v1/dashboard/roteiro', {'texto': txt1, 'criar': True}, cookie=ana); assert st == 200 and rv.get('projetoId'), rv
