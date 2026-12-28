@@ -63,6 +63,12 @@ PADRAO_MOTOR = {
         "legendas": {"posicao": "topo", "palavras_por_bloco": 3, "caixa_palavra_chave": True},
         "visual": {"contorno_px": 2.5},
     },
+    "25d_camadas": {   # ator 2.5D (camadas recortadas com profundidade) num cenário 2D: mesmo ritmo e legenda do 2D papel
+        "camera": {"corte_s": 1.3, "zoom_lento": 0.04},
+        "graficos": {"lupa": True, "icones_certo_errado": True, "rastro_queda": False},
+        "legendas": {"posicao": "topo", "palavras_por_bloco": 3, "caixa_palavra_chave": True},
+        "visual": {"contorno_px": 2.5},
+    },
     "3d_explicativo": {
         "camera": {"corte_s": 1.0, "zoom_lento": 0.03},
         "visual": {"paleta": {"fundo": "#fbe7d3", "primaria": "#f26b1d", "destaque": "#ffffff"}, "fundo": "liso"},

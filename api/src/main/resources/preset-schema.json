@@ -12,7 +12,7 @@
     "descricao": {"type": "string", "maxLength": 200},
     "motor": {
       "description": "Como o vídeo é feito. 3d_cartoon: protagonista 3D (EEVEE). 2d_papel: boneco recortado em vetor chapado. 3d_explicativo e lowpoly_quiz: em construção.",
-      "enum": ["3d_cartoon", "2d_papel", "3d_explicativo", "lowpoly_quiz"]
+      "enum": ["3d_cartoon", "2d_papel", "3d_explicativo", "lowpoly_quiz", "25d_camadas"]
     },
     "claude": {"enum": ["so_se_falhar", "sempre", "nunca"]},
     "cenario": {"type": ["string", "null"], "enum": [null, "banheiro", "cozinha", "escritorio", "garagem", "parque", "quarto", "sala", "fachada"]},
@@ -123,6 +123,7 @@
     "description": "Regras que o JSON Schema não expressa, lidas pela API e pelo presets.py: se o motor já produz vídeo e que cenários ele tem.",
     "3d_cartoon": {"pronto": true, "cenarios": ["banheiro", "cozinha", "escritorio", "garagem", "parque", "quarto", "sala"]},
     "2d_papel": {"pronto": true, "cenarios": ["quarto", "cozinha", "fachada"]},
+    "25d_camadas": {"pronto": false, "cenarios": ["quarto", "cozinha", "fachada"]},
     "3d_explicativo": {"pronto": true, "cenarios": ["banheiro", "cozinha", "escritorio", "garagem", "parque", "quarto", "sala"]},
     "lowpoly_quiz": {"pronto": true, "cenarios": ["banheiro", "cozinha", "escritorio", "garagem", "parque", "quarto", "sala"]}
   },

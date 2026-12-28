@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from . import figura
 from .contrato import ESCONDIDOS_NO_INICIO, PAPEIS, ROSTO, TELA
 
 AQUI = Path(__file__).resolve().parent
@@ -57,6 +58,7 @@ def montar(trabalho, nome, prontas, caixas, res=540, tempo=900, log=print):
     for c in prontas:
         shutil.copyfile(c["png"], saida / f"camada-{c['papel']}.png")
     spec = especificacao(nome, prontas, caixas)
+    figura.medir(saida, spec)   # caixa de cada camada e a figura inteira: o motor de cena usa para a altura e o rosto
     (saida / "ator25d.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1), encoding="utf-8")
     quadros = trabalho / "quadros"
     shutil.rmtree(quadros, ignore_errors=True)
