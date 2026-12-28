@@ -11,7 +11,7 @@ import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ator25d import contrato, gerar_simulado, rasterizar, servico  # noqa: E402
+from ator25d import contrato, figura, gerar_simulado, rasterizar, servico  # noqa: E402
 
 
 def pasta_simulada(nome="Lampião Zumbi"):
@@ -110,6 +110,42 @@ class Conferencia(unittest.TestCase):
         (self.d / "acessorio.svg").write_text(base.format('<rect x="340" y="30" width="340" height="60" fill="#a0a"/>'))   # 30 px do topo: passava com 8, não passa com 48
         erros, _ = rasterizar.conferir(self.prontas())
         self.assertTrue(any("48 px" in e for e in erros), erros)
+
+
+class Medidas(unittest.TestCase):
+    def test_figura_e_caixas_saem_dos_pngs_e_completar_grava_no_json(self):
+        d = pasta_simulada()
+        self.addCleanup(shutil.rmtree, d, True)
+        prontas = rasterizar.rasterizar(d, contrato.ler_manifesto(d))
+        _, caixas = rasterizar.conferir(prontas)
+        saida = d / "saida"
+        saida.mkdir()
+        spec = {"tela": 1024, "camadas": []}
+        for c in prontas:
+            shutil.copyfile(c["png"], saida / f"camada-{c['papel']}.png")
+            spec["camadas"].append({"papel": c["papel"], "arquivo": f"camada-{c['papel']}.png"})
+        (saida / "ator25d.json").write_text(json.dumps(spec))
+        completo = figura.completar(saida)
+        x0, y0, x1, y1 = completo["figura"]
+        self.assertTrue(0 < x0 < x1 < 1024 and 0 < y0 < y1 < 1024)
+        sombra = [c for c in completo["camadas"] if c["papel"] == "sombra"][0]["caixa"]
+        self.assertGreaterEqual(sombra[3], y1, "a sombra fica fora da figura, mas por baixo dela")
+        for c in completo["camadas"]:
+            self.assertEqual(c["caixa"], list(caixas[c["papel"]]), c["papel"])
+        self.assertIn('"figura"', (saida / "ator25d.json").read_text(), "gravou no arquivo")
+
+
+class Preset(unittest.TestCase):
+    def test_motor_25d_registrado_com_padroes_de_legenda_no_topo_e_ainda_em_construcao(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "presets"))
+        import presets
+        spec = json.loads((Path(__file__).resolve().parents[1] / "presets" / "ator_25d.json").read_text())
+        c = presets.completo(spec)
+        self.assertEqual((c["motor"], c["legendas"]["posicao"], c["camera"]["corte_s"]), ("25d_camadas", "topo", 1.3))
+        self.assertIn("25d_camadas", presets.MOTORES)
+        raiz = Path(__file__).resolve().parents[2]
+        self.assertEqual((raiz / "producao-audiovisual/presets/schema.json").read_text(), (raiz / "api/src/main/resources/preset-schema.json").read_text(),
+                         "as duas cópias do schema precisam ser iguais")
 
 
 class ApiFalsa:
