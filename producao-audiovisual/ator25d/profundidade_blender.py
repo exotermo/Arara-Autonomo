@@ -13,7 +13,9 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "blender"))
+from estudio25d import rig as rig_comum  # noqa: E402
 
 ESCALA = 2.0   # a tela de 1024 px vira 2 unidades de lado
 FPS = 24
@@ -29,10 +31,6 @@ def args():
     ap.add_argument("--so", default="", help="quadros avulsos, ex.: 1,41,58,90 (grava quadro-NNN.png)")
     ap.add_argument("--amostras", type=int, default=16)
     return ap.parse_args(argv)
-
-
-def mundo_xz(px, py, tela):
-    return (px / tela - 0.5) * ESCALA, (0.5 - py / tela) * ESCALA
 
 
 def material(nome, caminho):
@@ -56,16 +54,6 @@ def material(nome, caminho):
     nt.links.new(emis.outputs["Emission"], mix.inputs[2])
     nt.links.new(mix.outputs["Shader"], saida.inputs["Surface"])
     return m
-
-
-def plano(nome, caminho, y):
-    bpy.ops.mesh.primitive_plane_add(size=ESCALA)
-    o = bpy.context.active_object
-    o.name = nome
-    o.rotation_euler = (math.radians(90), 0, 0)
-    o.location = (0, y, 0)
-    o.data.materials.append(material("m-" + nome, caminho))
-    return o
 
 
 def chave(obj, quadro, **valores):
@@ -96,24 +84,9 @@ def main():
     fundo.node_tree.nodes["Background"].inputs["Color"].default_value = (0.90, 0.92, 0.95, 1)
     sc.world = fundo
 
-    # planos + pivôs: cada camada fica filha de um vazio posto no pivô, para girar em torno dele
-    vazios, planos = {}, {}
-    for c in spec["camadas"]:
-        papel = c["papel"]
-        px, pz = mundo_xz(c["pivo"][0], c["pivo"][1], tela)
-        v = bpy.data.objects.new("pivo-" + papel, None)
-        sc.collection.objects.link(v)
-        v.location = (px, -c["z"], pz)
-        p = plano(papel, Path(a.pasta) / c["arquivo"], 0)
-        p.parent = v
-        p.location = (-px, 0, -pz)   # o plano continua cobrindo a tela inteira, só que preso ao pivô
-        vazios[papel], planos[papel] = v, p
-    cab = vazios["cabeca"]
-    for papel in ("olhos", "olhos_fechados", "boca", "boca_aberta", "acessorio"):
-        if papel in vazios:   # o rosto acompanha a cabeça: o vazio do rosto passa a ser filho do vazio da cabeça, mantendo a posição
-            w = vazios[papel].matrix_world.copy()
-            vazios[papel].parent = cab
-            vazios[papel].matrix_world = w
+    # planos + pivôs: o rig é o mesmo do motor de cena (estudio25d/rig.py)
+    rig = rig_comum.montar(spec, a.pasta, material, ESCALA / tela, y_por_z=1.0)
+    vazios, planos, cab = rig.vazios, rig.planos, rig.cabeca
 
     # movimento por papel (senoides; períodos que fecham no total de quadros para o laço voltar ao começo)
     def ciclo(n):
