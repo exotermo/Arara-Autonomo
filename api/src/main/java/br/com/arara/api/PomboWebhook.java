@@ -111,6 +111,8 @@ class PomboWebhook {
         if ("LINK".equals(kind) && "APPROVED".equals(status)) ScriptTaskController.createFor(db,project,"pombo");
         // Tema aprovado de um projeto nascido no Radar: o produto já é conhecido, então o pedido de aprovação do produto sai daqui.
         if ("TOPIC".equals(kind) && "APPROVED".equals(status) && comandos!=null) comandos.candidatoDoRadar(project);
+        // Produto aprovado: o link de afiliado é o próximo passo; sem isto o projeto ficava parado sem aviso.
+        if ("PRODUCT".equals(kind) && "APPROVED".equals(status) && comandos!=null) comandos.aoAprovarProduto(project);
         db.update("UPDATE pombo_inbox SET result=? WHERE webhook_id=?",status,delivery);
     }
 }

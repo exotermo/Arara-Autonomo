@@ -310,6 +310,31 @@ class PomboComandos {
         produtos.candidate(projeto, new ProductController.Candidate(cortar((String) i.get("nome"), 300), url, preco, "Não verificado: dados do Radar", url));
     }
 
+    /**
+     * Produto aprovado: o próximo passo é o link de afiliado. Se o dono tem o programa da loja ligado, o link sai sozinho e o pedido de
+     * aprovação do link segue; senão, o WhatsApp avisa o que falta e como mandar (antes, o projeto ficava parado sem ninguém saber).
+     */
+    void aoAprovarProduto(UUID projeto) {
+        try {
+            var p = db.queryForList("SELECT p.owner_id,c.product_url FROM content_project p JOIN product_candidate c ON c.project_id=p.id AND c.superseded_approval_id IS NULL WHERE p.id=? AND p.status='PRODUCT_APPROVED' AND NOT EXISTS (SELECT 1 FROM affiliate_link l WHERE l.project_id=p.id)", projeto);
+            if (p.isEmpty() || p.getFirst().get("owner_id") == null) return;
+            UUID dono = (UUID) p.getFirst().get("owner_id");
+            String url = (String) p.getFirst().get("product_url");
+            String codigo = projeto.toString().substring(0, 8);
+            String motivo = null;
+            if (produtoSemAfiliado(url)) {
+                String r = registrarLink(dono, url);
+                if (r.startsWith("Gerei") || r.startsWith("Link registrado")) { responder("🔗 Projeto " + codigo + ": " + r); return; }
+                motivo = r;
+            }
+            responder("🔗 Projeto " + codigo + ": produto aprovado, falta o link de afiliado." + (motivo == null ? "" : "\n" + motivo)
+                + "\n\nMande: LINK <seu link de afiliado do produto>\nProduto: " + url
+                + "\n(Se você cadastrar o seu ID em Integrações → Afiliados, eu gero o link sozinho nas próximas vezes.)");
+        } catch (RuntimeException e) {
+            responder("🔗 Produto aprovado, mas não consegui preparar o link sozinho. Mande: LINK <seu link de afiliado do produto> ou veja o projeto no painel.");
+        }
+    }
+
     /** METRICAS [dias]: números por rede e o PDF do relatório, como mensagem nova com anexo. */
     void metricas(UUID user, String arg) {
         int dias = 7;

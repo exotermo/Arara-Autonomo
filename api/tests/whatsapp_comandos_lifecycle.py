@@ -122,6 +122,7 @@ def cenario():
     for _ in range(25):
         if sql("select status from content_project where topic like 'Tapete%'") == 'PRODUCT_APPROVED': break
         time.sleep(.2)
+    resposta('falta o link de afiliado', 0)       # produto aprovado: o WhatsApp pede o link, em vez de deixar o projeto parado
     n = len(MENSAGENS); dizer('LINK http://inseguro.exemplo/x'); resposta('Link recusado', n)
     n = len(MENSAGENS); dizer('LINK https://s.shopee.com.br/abc'); resposta('Link registrado', n)
     assert sql("select status from content_project where topic like 'Tapete%'") == 'WAITING_LINK_APPROVAL'
