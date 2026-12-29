@@ -126,6 +126,16 @@ def cenario():
     n = len(MENSAGENS); dizer('LINK http://inseguro.exemplo/x'); resposta('Link recusado', n)
     n = len(MENSAGENS); dizer('LINK https://s.shopee.com.br/abc'); resposta('Link registrado', n)
     assert sql("select status from content_project where topic like 'Tapete%'") == 'WAITING_LINK_APPROVAL'
+    # BUSCAR ESTILOS e ESTILO <código> <estilo>
+    n = len(MENSAGENS); dizer('BUSCAR ESTILOS'); resposta('Estilos de animação', n)
+    cod = sql("select left(id::text,8) from content_project where topic like 'Tapete%'")
+    n = len(MENSAGENS); dizer('ESTILO'); resposta('Use: ESTILO', n)
+    n = len(MENSAGENS); dizer('ESTILO 00000000 Papel recortado'); resposta('Não achei projeto', n)
+    n = len(MENSAGENS); dizer(f'ESTILO {cod} Inventado'); resposta('Não conheço o estilo', n)
+    n = len(MENSAGENS); dizer(f'ESTILO {cod} Ator 2.5D'); resposta('precisa de ator 2.5D', n)
+    titulo = sql("select titulo from animation_preset where motor='2d_papel' and dono_id is null and spec->>'claude' is distinct from 'sempre' limit 1")
+    n = len(MENSAGENS); dizer(f'ESTILO {cod} {titulo}'); resposta('Estilo do projeto', n)
+    assert sql("select brief->>'preset' from content_project where topic like 'Tapete%'") == sql(f"select slug from animation_preset where titulo='{titulo}' and dono_id is null")
     assert sql("select url from affiliate_link l join content_project p on p.id=l.project_id where p.topic like 'Tapete%'") == 'https://s.shopee.com.br/abc'
     assert sql("select count(*) from approval_request where kind='LINK' and status='PENDING'") == '1'
     # AFILIADO n (marco 112): produto da Amazon com comissão estimada; sem a tag, explica; com a tag, devolve o link do operador

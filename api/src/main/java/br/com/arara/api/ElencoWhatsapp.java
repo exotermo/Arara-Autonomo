@@ -28,7 +28,7 @@ class ElencoWhatsapp {
     String roteiro(UUID user, String texto) {
         if (texto == null || texto.isBlank())
             return "Copie o modelo, preencha e mande de volta com ROTEIRO na primeira linha:\n\n" + RoteiroModelo.MODELO
-                + "\n\nAtores e vozes: BUSCAR ATORES, BUSCAR DUBLADORES, BUSCAR CENARIOS. Ator novo: CRIAR ATOR.";
+                + "\n\nAtores e vozes: BUSCAR ATORES, BUSCAR DUBLADORES, BUSCAR CENARIOS, BUSCAR ESTILOS. Ator novo: CRIAR ATOR.";
         String corpo = texto.strip().replaceFirst("(?is)^roteiro\\s*[:\\-]?\\s*", "");
         Map<String, Object> r;
         // ROTEIRO <código do projeto> + texto: troca as falas de um projeto que já existe
@@ -97,7 +97,22 @@ class ElencoWhatsapp {
             sb.append("\nCenário fora da lista? Escreva no roteiro: ele é montado sob medida e a cena espera a montagem.");
             return cortar(sb.toString());
         }
-        return "Use BUSCAR ATORES, BUSCAR DUBLADORES ou BUSCAR CENARIOS.";
+        if (k.startsWith("estilo")) {
+            var sb = new StringBuilder("🎨 *Estilos de animação*\n");
+            for (var p : elenco.estilos(user)) {
+                String motor = (String) p.get("motor");
+                String tipo = switch (motor) {
+                    case "3d_cartoon", "3d_explicativo", "lowpoly_quiz" -> "3D (Protagonista)";
+                    case "2d_papel" -> "2D papel recortado";
+                    case "25d_camadas" -> "2.5D (atores em camadas)";
+                    default -> motor;
+                };
+                sb.append("• ").append(p.get("titulo")).append(" — ").append(tipo).append('\n');
+            }
+            sb.append("\nNo roteiro: linha \"Estilo: <nome>\". Num projeto que já existe: ESTILO <código do projeto> <nome do estilo>.");
+            return cortar(sb.toString());
+        }
+        return "Use BUSCAR ATORES, BUSCAR DUBLADORES, BUSCAR CENARIOS ou BUSCAR ESTILOS.";
     }
 
     // ---------- CRIAR ATOR (menu em passos) ----------
@@ -199,5 +214,17 @@ class ElencoWhatsapp {
         }
         sb.append("\nEle já pode entrar em roteiros pelo nome, mas o vídeo só entra em produção quando todas as etapas terminarem. Acompanhe no painel (Acervo → Atores).");
         return cortar(sb.toString());
+    }
+
+    /** ESTILO <código do projeto> <nome do estilo>: troca o estilo de animação de um projeto que já existe. */
+    String estilo(UUID user, String arg) {
+        var m = java.util.regex.Pattern.compile("(?s)^\\s*([0-9a-fA-F]{8}(?:-[0-9a-fA-F-]{27})?)\\s+(.{2,60})$").matcher(arg == null ? "" : arg);
+        if (!m.matches()) return "Use: ESTILO <código do projeto> <nome do estilo> (ex.: ESTILO 46ee7105 Ator 2.5D). BUSCAR ESTILOS mostra os nomes.";
+        try {
+            var r = elenco.trocarEstilo(user, m.group(1), m.group(2).strip());
+            @SuppressWarnings("unchecked") var e = (Map<String, Object>) r.get("estilo");
+            return "🎨 Estilo do projeto " + r.get("projetoId").toString().substring(0, 8) + ": " + e.get("titulo") + "."
+                + (Boolean.TRUE.equals(r.get("regenerou")) ? "\nAs aprovações pendentes foram canceladas; você vai receber o roteiro novo para aprovar." : "\nO próximo pedido já sai nesse estilo.");
+        } catch (ResponseStatusException ex) { return "Não consegui trocar o estilo: " + ex.getReason(); }
     }
 }

@@ -74,6 +74,15 @@ class ElencoController {
         return Map.of("roteiroId", r.getFirst().get("id"), "texto", r.getFirst().get("texto"));
     }
 
+    record Estilo(String estilo) {}
+
+    /** O dono troca o estilo de animação de um projeto dele (mesmas regras do comando ESTILO do WhatsApp). */
+    @PostMapping("/api/v1/dashboard/projetos/{id}/estilo")
+    Map<String, Object> trocarEstilo(@PathVariable String id, @RequestBody Estilo in, @RequestAttribute(Principal.ATRIBUTO) Principal who) {
+        acesso.exigirFrente(who, "VIDEO3D");
+        return elenco.trocarEstilo(who.exigirUsuario(), id, in.estilo());
+    }
+
     /** O dono troca as falas de um projeto que já existe: o roteiro novo substitui o anterior e volta para aprovação. */
     @PostMapping("/api/v1/dashboard/projetos/{id}/roteiro")
     Map<String, Object> reenviarRoteiro(@PathVariable String id, @RequestBody Texto in, @RequestAttribute(Principal.ATRIBUTO) Principal who) {

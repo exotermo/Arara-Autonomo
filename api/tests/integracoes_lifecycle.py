@@ -549,6 +549,24 @@ def tarefas(ana, bia, uid):
     st, tk, _ = http('/api/v1/script-tasks/claim', {'workerId': 'w', 'leaseSeconds': 60}, bearer=True)
     assert st == 200 and 'vou trocar agora mesmo' in json.dumps(tk['context']['roteiroModelo']['falas']), tk
     print('OK: reenvio de roteiro no mesmo projeto')
+    # trocar o estilo de um projeto que já tem roteiro proposto: expira as aprovações e abre tarefa nova
+    st, rp, _ = http('/api/v1/dashboard/roteiro', {'texto': base + 'Cena 1: Protagonista: "Oi, tudo bem?" Protagonista: "Tchau."', 'criar': True}, cookie=ana)
+    assert rp['pronto'] is True and rp.get('projetoId'), rp
+    pj = rp['projetoId']
+    A.sql(f"UPDATE approval_request SET status='EXPIRED' WHERE project_id='{pj}' AND status='PENDING'; "
+          f"INSERT INTO product_candidate(id,project_id,name,product_url,source_url) VALUES(gen_random_uuid(),'{pj}','Tapete','https://x.test/p','https://x.test/p'); "
+          f"INSERT INTO affiliate_link(id,project_id,url) VALUES(gen_random_uuid(),'{pj}','https://s.test/a'); "
+          f"UPDATE content_project SET status='WAITING_SCRIPT_APPROVAL' WHERE id='{pj}'; "
+          f"INSERT INTO approval_request(id,project_id,project_version,status,expires_at,kind) SELECT gen_random_uuid(),'{pj}',version,'PENDING',now()+interval '1 hour','SCRIPT' FROM content_project WHERE id='{pj}'")
+    assert http(f'/api/v1/dashboard/projetos/{pj[:8]}/estilo', {'estilo': 'inventado'}, cookie=ana)[0] == 404
+    assert http(f'/api/v1/dashboard/projetos/{pj[:8]}/estilo', {'estilo': '2D papel'}, cookie=ana)[0] == 409, 'estilo 2D não serve ao Protagonista'
+    assert http(f'/api/v1/dashboard/projetos/{pj[:8]}/estilo', {'estilo': 'padrao'}, cookie=bia)[0] == 404, 'projeto de outro usuário'
+    st, re_, _ = http(f'/api/v1/dashboard/projetos/{pj[:8]}/estilo', {'estilo': 'Quiz low-poly'}, cookie=ana)
+    assert st == 200 and re_['regenerou'] is True and re_['estilo']['motor'] == 'lowpoly_quiz', (st, re_)
+    assert A.sql(f"SELECT status FROM approval_request WHERE project_id='{pj}' AND kind='SCRIPT'") == 'EXPIRED'
+    assert A.sql(f"SELECT brief->>'preset' FROM content_project WHERE id='{pj}'") == re_['estilo']['slug']
+    assert A.sql(f"SELECT count(*) FROM script_task WHERE project_id='{pj}'") == '1'
+    print('OK: troca de estilo')
     st, ar, _ = http(f"/api/v1/elenco/atores/{vv['id']}/arquivos", bearer=True)
     assert st == 200 and 'ator25d.json' in ar['items'] and http(f"/api/v1/elenco/atores/{vv['id']}/arquivos", cookie=ana)[0] in (401, 403), ar
     assert http('/api/v1/dashboard/elenco', cookie=None)[0] in (401, 403)

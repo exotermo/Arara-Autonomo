@@ -238,6 +238,72 @@ class Elenco {
         return presets.isEmpty() ? "nenhum" : String.join(", ", presets.stream().map(p -> (String) p.get("titulo")).toList());
     }
 
+    private static final Set<String> ESTILO_CEDO = Set.of("DRAFT", "WAITING_TOPIC_APPROVAL", "TOPIC_APPROVED", "WAITING_PRODUCT_APPROVAL", "PRODUCT_APPROVED", "WAITING_LINK_APPROVAL");
+    private static final Set<String> ESTILO_TARDE = Set.of("WAITING_SCRIPT_APPROVAL", "LINK_APPROVED", "WAITING_VIDEO_APPROVAL", "VIDEO_REJECTED", "VIDEO_APPROVED");
+
+    /** Presets (estilos de animação) que o usuário pode usar: os do sistema e os dele; o dele vale mais que o do sistema com o mesmo slug. */
+    List<Map<String, Object>> estilos(UUID usuario) {
+        return db.queryForList("SELECT id,slug,titulo,motor,versao,spec::text AS spec FROM animation_preset WHERE ativo AND (dono_id IS NULL OR dono_id=?) ORDER BY dono_id NULLS FIRST,titulo", usuario);
+    }
+
+    /**
+     * Troca o estilo (preset) de um projeto do dono. Antes do roteiro, só muda o pedido; com o roteiro já proposto, expira as aprovações
+     * pendentes e abre uma tarefa de roteiro nova no estilo novo (como o reenvio). Estilo precisa servir aos atores do projeto.
+     * Recusas saem antes da transação (comando do WhatsApp roda dentro de uma).
+     */
+    Map<String, Object> trocarEstilo(UUID usuario, String ref, String nome) {
+        String r = ref == null ? "" : ref.strip().toLowerCase(Locale.ROOT);
+        if (!r.matches("[0-9a-f]{8}(-[0-9a-f-]{27})?")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código do projeto inválido");
+        var ids = db.queryForList("SELECT id FROM content_project WHERE owner_id=? AND id::text LIKE ? AND archived_at IS NULL", UUID.class, usuario, r + "%");
+        if (ids.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Não achei projeto seu com esse código");
+        if (ids.size() > 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse código serve para mais de um projeto; mande o código inteiro");
+        UUID projeto = ids.getFirst();
+        String status = db.queryForObject("SELECT status FROM content_project WHERE id=?", String.class, projeto);
+        boolean cedo = ESTILO_CEDO.contains(status), tarde = ESTILO_TARDE.contains(status);
+        if (!cedo && !tarde) throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse projeto está em \"" + status + "\": só dá para trocar o estilo antes da aprovação do roteiro ou depois do vídeo pronto");
+        var todos = estilos(usuario);
+        String pedido = RoteiroModelo.normalizar(nome);
+        Map<String, Object> escolhido = null;
+        for (var p : todos) if (pedido.equals(RoteiroModelo.normalizar((String) p.get("slug"))) || pedido.equals(RoteiroModelo.normalizar((String) p.get("titulo")))) escolhido = p;
+        if (escolhido == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Não conheço o estilo \"" + nome + "\". Mande BUSCAR ESTILOS para ver a lista.");
+        com.fasterxml.jackson.databind.node.ObjectNode spec;
+        try { spec = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree((String) escolhido.get("spec")); }
+        catch (java.io.IOException e) { throw new IllegalStateException(e); }
+        if ("sempre".equals(spec.path("claude").asText())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Esse estilo gasta 2 créditos (o Claude escreve a cena): troque por ele pelo painel");
+        String motor = (String) escolhido.get("motor");
+        var tipos = db.queryForList("SELECT DISTINCT a->>'tipo' FROM roteiro_modelo m, jsonb_array_elements(coalesce(m.dados->'atores','[]'::jsonb)) a WHERE m.projeto_id=?", String.class, projeto);
+        tipos.removeIf(t -> t == null);
+        if (tipos.isEmpty()) {
+            if ("25d_camadas".equals(motor)) throw new ResponseStatusException(HttpStatus.CONFLICT, "O estilo 2.5D precisa de ator 2.5D: use ROTEIRO com o ator no texto");
+        } else {
+            var aceitos = new TreeSet<String>();
+            for (String t : tipos) aceitos.addAll(MOTORES_DO_TIPO.getOrDefault(t, Set.of()));
+            if (tipos.size() > 1 || !aceitos.contains(motor))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "O estilo \"" + escolhido.get("titulo") + "\" não serve para os atores desse projeto (" + String.join(", ", tipos) + ")");
+        }
+        final var alvo = escolhido;
+        return tx.execute(st -> {
+            try {
+                var brief = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(db.queryForObject("SELECT coalesce(brief,'{}'::jsonb)::text FROM content_project WHERE id=? FOR UPDATE", String.class, projeto));
+                congelarEstilo(brief, alvo, json);
+                var out = new java.util.LinkedHashMap<String, Object>();
+                out.put("projetoId", projeto); out.put("estilo", Map.of("slug", alvo.get("slug"), "titulo", alvo.get("titulo"), "motor", alvo.get("motor")));
+                if (cedo) {
+                    db.update("UPDATE content_project SET brief=?::jsonb,updated_at=now() WHERE id=?", json.writeValueAsString(brief), projeto);
+                    db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'ESTILO_TROCADO')", projeto);
+                    out.put("regenerou", false);
+                    return out;
+                }
+                db.update("UPDATE approval_request SET status='EXPIRED' WHERE project_id=? AND kind IN ('SCRIPT','VIDEO') AND status='PENDING'", projeto);
+                db.update("UPDATE content_project SET status='LINK_APPROVED',version=version+1,brief=?::jsonb,updated_at=now() WHERE id=?", json.writeValueAsString(brief), projeto);
+                db.update("INSERT INTO audit_event(project_id,event_type) VALUES(?,'ESTILO_TROCADO')", projeto);
+                if (ScriptTaskController.createFor(db, projeto, "estilo-trocado") == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Não consegui abrir a tarefa de roteiro");
+                out.put("regenerou", true);
+                return out;
+            } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+        });
+    }
+
     /** Congela o estilo no projeto (o gateway usa o preset congelado, como no pedido pelo painel). */
     static void congelarEstilo(com.fasterxml.jackson.databind.node.ObjectNode brief, Map<String, Object> e, ObjectMapper json) {
         if (e == null) return;
