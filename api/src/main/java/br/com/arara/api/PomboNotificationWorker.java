@@ -46,7 +46,7 @@ class PomboNotificationWorker {
     @Scheduled(fixedDelayString="${ARARA_POMBO_POLL_MS:5000}")
     void poll() {
         db.update("UPDATE job SET status='FAILED' WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts>="+MAX_TENTATIVAS+" AND ((status='LEASED' AND lease_until<now()) OR status='READY')");
-        var jobs=db.queryForList("UPDATE job SET status='LEASED',attempts=attempts+1,lease_until=now()+interval '180 seconds' WHERE id=(SELECT id FROM job WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts<5 AND ((status='READY' AND available_at<=now()) OR (status='LEASED' AND lease_until<now())) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,attempts,kind,payload->>'approval_id' AS approval_id,payload->>'text' AS alert_text,payload->>'painel' AS painel,payload->>'anexo_b64' AS anexo_b64,payload->>'anexo_nome' AS anexo_nome,payload->>'anexo_tipo' AS anexo_tipo,payload->>'package_id' AS package_id");
+        var jobs=db.queryForList("UPDATE job SET status='LEASED',attempts=attempts+1,lease_until=now()+interval '180 seconds' WHERE id=(SELECT id FROM job WHERE kind IN ('NOTIFY_APPROVAL','NOTIFY_ALERT','NOTIFY_FINAL') AND attempts<5 AND ((status='READY' AND available_at<=now()) OR (status='LEASED' AND lease_until<now())) ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id,attempts,kind,payload->>'approval_id' AS approval_id,payload->>'text' AS alert_text,payload->>'painel' AS painel,payload->>'anexo_b64' AS anexo_b64,payload->>'anexo_nome' AS anexo_nome,payload->>'anexo_tipo' AS anexo_tipo,payload->>'package_id' AS package_id,payload->>'reenvio' AS reenvio");
         if (jobs.isEmpty()) return;
         var job=jobs.getFirst(); UUID id=(UUID)job.get("id"); int attempt=((Number)job.get("attempts")).intValue(); String approvalId=(String)job.get("approval_id");
         try {
@@ -118,7 +118,7 @@ class PomboNotificationWorker {
             var expires=((java.sql.Timestamp)item.get("expires_at")).toInstant().atZone(java.time.ZoneId.of("America/Sao_Paulo"));
             String deadline=java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm z",java.util.Locale.forLanguageTag("pt-BR")).format(expires);
             String text=cabecalho((String)item.get("kind"),item.get("project_id").toString(),publicUrl)+"\n\n"+detail.strip()+"\n\n✅ Para aprovar, responda:\nAPROVAR "+approvalId+"\n\n❌ Para recusar, responda:\nREJEITAR "+approvalId+"\n\n⏰ Prazo: "+deadline;
-            complete(id,attempt,send(text,"arara-approval-"+approvalId,attachment));
+            complete(id,attempt,send(text,(job.get("reenvio")==null?"arara-approval-":"arara-r"+job.get("reenvio")+"-")+approvalId,attachment));     // "reenvio": mesma aprovação, mensagem nova
         } catch (Exception e) {
             // O motivo vai ao log (classe e mensagem, nunca o corpo da mensagem). Espera crescente (30 s, 2 min, 4,5 min, 8 min e
             // depois a cada 10 min) por até 12 tentativas: cobre ~1 h 20 de queda da internet, do túnel ou do Pombo.
