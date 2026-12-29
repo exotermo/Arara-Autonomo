@@ -77,6 +77,35 @@ def montar(api, item, trabalho, lumi, codex, log=print):
     return r
 
 
+def corrigir(api, item, trabalho, lumi, codex, log=print):
+    """Uma correção pedida pelo dono: refaz o texto (Lumi) ou a thumb (Codex) só daquela rede e devolve para a API,
+    que reabre o pedido de aprovação. Falha vira aviso ao dono (erro no resultado), nunca silêncio."""
+    cid, pkg, destino = item["id"], item["packageId"], item["destination"]
+    pasta = Path(trabalho).expanduser() / f"{pkg}-v{item['version']}"
+    try:
+        if not (pasta / "pacote.json").exists():
+            log(f"correção {cid}: pasta de produção não está nesta máquina")
+            return None
+        if item["tipo"] == "DESCRICAO":
+            ctx = api.req("GET", f"/api/v1/publication-kits/{pkg}/context")
+            atual = json.loads(item["atual"]) if item.get("atual") else {}
+            novo = textos.corrigir(ctx, destino, atual.get("texto"), item["pedido"], lumi, log)
+            corpo = {"texto": {"titulo": novo["titulo"], "texto": novo["texto"]}}
+        else:
+            import tempfile
+            gancho = item.get("gancho") or textos.GANCHO_PADRAO
+            if not codex:
+                raise RuntimeError("o Codex está desligado neste worker")
+            with tempfile.TemporaryDirectory() as tmp:
+                imgs, _ = thumbs.gerar(Path(tmp) / "kit", quadros_de(pasta, log), gancho, "", codex=True, log=log, pedido=item["pedido"])
+            nome = "thumb_horizontal.png" if destino.startswith("YOUTUBE") else "thumb_vertical.png"
+            corpo = {"thumb": base64.b64encode(imgs[nome]).decode()}
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError, thumbs.ThumbInvalida, ErroApi) as e:
+        log(f"correção {cid}: falhou ({e})")
+        corpo = {"erro": str(e)[:300]}
+    return api.req("POST", f"/api/v1/publication-corrections/{cid}/result", corpo, tempo=120)
+
+
 def ciclo(api, args, log=print):
     lumi = None if args.sem_lumi else buscar_lumi()
     if lumi is None and not args.sem_lumi:
@@ -88,6 +117,11 @@ def ciclo(api, args, log=print):
             log(f"{item['id']}: API recusou o kit ({e.status} {e.corpo})")
         except (RuntimeError, OSError, subprocess.SubprocessError, ValueError) as e:
             log(f"{item['id']}: kit não montado ({e})")
+    for item in api.req("GET", "/api/v1/publication-corrections?limit=5")["items"]:
+        try:
+            corrigir(api, item, args.trabalho, lumi, not args.sem_codex, log)
+        except ErroApi as e:
+            log(f"correção {item['id']}: API recusou ({e.status} {e.corpo})")
 
 
 def main():

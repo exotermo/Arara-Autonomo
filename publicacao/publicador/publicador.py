@@ -78,7 +78,7 @@ def processar(api, item, args, adaptador=adaptador_padrao, log=print):
         thumbs = {}
         for tipo in ("vertical", "horizontal"):
             f = pasta / f"thumb_{tipo}.png"
-            f.write_bytes(api.req("GET", f"/api/v1/publication-kits/{dados['packageId']}/thumb/{tipo}", bruto=True))
+            f.write_bytes(api.req("GET", f"/api/v1/publication-kits/{dados['packageId']}/thumb/{tipo}?publicationId={dados['id']}", bruto=True))
             thumbs[tipo] = f
         m = dados["metadata"]
         dono = dados.get("ownerId")

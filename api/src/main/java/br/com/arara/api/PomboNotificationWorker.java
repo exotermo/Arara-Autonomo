@@ -80,14 +80,18 @@ class PomboNotificationWorker {
                     yield videoText(mapper.readTree((String)video.get("package")),(Integer)video.get("version"),video.get("meta")==null?null:mapper.readTree(video.get("meta").toString()));
                 }
                 case "PUBLICATION" -> {
-                    var pub=db.queryForMap("SELECT x.destination,x.visibility,k.version,t.metadata::text AS metadata,t.thumb_vertical,t.thumb_horizontal FROM publication x JOIN publication_kit t ON t.package_id=x.package_id JOIN production_package k ON k.id=x.package_id WHERE x.approval_id=?::uuid",approvalId);
+                    var pub=db.queryForMap("SELECT x.destination,x.visibility,k.version,t.metadata::text AS metadata,x.texto_corrigido::text AS corrigido,x.thumb_corrigida,(SELECT count(*) FROM publication_correcao c WHERE c.publication_id=x.id AND c.estado='FEITA') AS correcoes_feitas,t.thumb_vertical,t.thumb_horizontal FROM publication x JOIN publication_kit t ON t.package_id=x.package_id JOIN production_package k ON k.id=x.package_id WHERE x.approval_id=?::uuid",approvalId);
                     String dest=(String)pub.get("destination");
-                    byte[] thumb=(byte[])(dest.startsWith("YOUTUBE")?pub.get("thumb_horizontal"):pub.get("thumb_vertical"));
+                    byte[] thumb=(byte[])(pub.get("thumb_corrigida")!=null?pub.get("thumb_corrigida"):dest.startsWith("YOUTUBE")?pub.get("thumb_horizontal"):pub.get("thumb_vertical"));
                     boolean png=thumb.length>1 && (thumb[0]&0xff)==0x89;
                     // Imagem vai como documento no WhatsApp (o Pombo só manda mp4 como mídia): serve para conferir a thumb.
                     attachment=Map.of("filename","thumb-"+dest.toLowerCase(java.util.Locale.ROOT)+(png?".png":".jpg"),"contentType",png?"image/png":"image/jpeg",
                         "contentBase64",Base64.getEncoder().encodeToString(thumb));
-                    yield publicationText(dest,(String)pub.get("visibility"),(Integer)pub.get("version"),mapper.readTree((String)pub.get("metadata")).path(dest));
+                    var meta=pub.get("corrigido")!=null?mapper.readTree((String)pub.get("corrigido")):mapper.readTree((String)pub.get("metadata")).path(dest);
+                    String codigo=item.get("project_id").toString().substring(0,8), curto=PublicarFluxo.CURTO.getOrDefault(dest,dest);
+                    yield (((Number)pub.get("correcoes_feitas")).intValue()>0?"✏️ Versão corrigida a seu pedido.\n":"")
+                        +publicationText(dest,(String)pub.get("visibility"),(Integer)pub.get("version"),meta)
+                        +"\n\nNão quer assim?\nEVITAR "+codigo+" "+curto+"\nCORRIGIR "+codigo+" "+curto+" THUMB <o que mudar>\nCORRIGIR "+codigo+" "+curto+" DESCRICAO <o que mudar>";
                 }
                 case "CORRECAO_3D" -> Correcao3D.texto(mapper,db.queryForMap("""
                     SELECT c.rodada,c.pedidos::text AS pedidos,c.custo_estimado::text AS custo,k.version AS versao,

@@ -135,6 +135,58 @@ def scenario_publication():
     assert S.webhook('REJEITAR', created[0]['approvalId']) == 202
     assert pubs(kid)['IG_REELS']['state'] == 'REJECTED' and S.project_status(pid) == 'VIDEO_APPROVED'
 
+    # Fluxo por código do projeto + rede (WhatsApp): situação, correção de texto e de thumb, evitar.
+    c8 = pid[:8]
+    S.sql("INSERT INTO app_user(id,email,nome,role,password_hash,totp_secret_enc) VALUES(gen_random_uuid(),'op@exemplo.com','Operador','ADMIN','x','\\x00')")   # o WhatsApp age como o administrador mais antigo
+    S.webhook('PUBLICAR', c8)
+    E.mensagem(f'Publicação do projeto {c8}')
+    S.webhook('PUBLICAR', f'{c8} instagram')
+    E.mensagem('Falta conectar')                                    # Instagram ligado, mas sem conta conectada
+    S.webhook('CORRIGIR', f'{c8} reels THUMB texto maior')
+    E.mensagem('Anotei: nova thumb de Instagram Reels')
+    assert S.sql(f"SELECT count(*) FROM publication_correcao WHERE estado='PENDENTE' AND tipo='THUMB'") == '1'
+    S.webhook('CORRIGIR', f'{c8} reels THUMB outra coisa')
+    E.mensagem('Já estou refazendo')                                # uma correção por vez
+    S.webhook('CORRIGIR', f'{c8} tiktok DESCRICAO mais curto')
+    E.mensagem('só dá para corrigir antes de aprovar')               # TikTok está em ensaio (REHEARSED): não corrige
+    lumi2 = lambda pedido: {'choices': [{'message': {'content': json.dumps(  # noqa: E731
+        {'titulo': 'Cabos vencidos em 10 segundos', 'gancho': 'SOCORRO', 'descricao': 'Versão curtinha e engraçada do vídeo.', 'hashtags': ['achados']})}}]}
+    K.buscar_lumi = lambda: lumi2
+    log = []
+    K.ciclo(api(), SimpleNamespace(sem_lumi=False, sem_codex=False, trabalho=str(E.TMP / 'worker')), log.append)
+    assert S.sql("SELECT estado FROM publication_correcao ORDER BY criado_em LIMIT 1") == 'FEITA', log
+    ig = pubs(kid)['IG_REELS']
+    assert ig['state'] == 'WAITING_APPROVAL' and ig['approvalId'] != created[0]['approvalId'], ig
+    assert S.sql(f"SELECT thumb_corrigida IS NOT NULL FROM publication WHERE id='{ig['id']}'") == 't'
+    [corr] = E.mensagem('Versão corrigida a seu pedido')
+    assert 'EVITAR ' + c8 + ' reels' in corr['text'] and 'CORRIGIR ' + c8 + ' reels THUMB' in corr['text'] and corr['attachments']
+    assert S.api(f"/api/v1/publication-kits/{kid}/thumb/vertical?publicationId={ig['id']}")[1][:4] == b'\x89PNG'
+    # descrição: pedido novo reabre; o APROVAR do aviso velho não vale mais
+    S.webhook('CORRIGIR', f'{c8} reels DESCRICAO mais curto e engraçado')
+    E.mensagem('nova descrição de Instagram Reels')
+    S.webhook('APROVAR', ig['approvalId'])
+    assert pubs(kid)['IG_REELS']['state'] == 'REJECTED', 'aviso antigo não aprova depois do pedido de correção'
+    K.ciclo(api(), SimpleNamespace(sem_lumi=False, sem_codex=False, trabalho=str(E.TMP / 'worker')), log.append)
+    ig = pubs(kid)['IG_REELS']
+    assert ig['state'] == 'WAITING_APPROVAL', ig
+    assert 'Versão curtinha e engraçada do vídeo.' in S.sql(f"SELECT texto_corrigido->>'texto' FROM publication WHERE id='{ig['id']}'")
+    assert 'afiliado' in S.sql(f"SELECT texto_corrigido->>'texto' FROM publication WHERE id='{ig['id']}'").lower()
+    claim_texto = S.sql(f"SELECT COALESCE(texto_corrigido,'{{}}'::jsonb)->>'titulo' FROM publication WHERE id='{ig['id']}'")
+    assert claim_texto == 'Cabos vencidos em 10 segundos', claim_texto
+    S.webhook('EVITAR', f'{c8} reels')
+    E.mensagem('Evitada: o projeto')
+    assert pubs(kid)['IG_REELS']['state'] == 'REJECTED' and S.sql(f"SELECT status FROM approval_request WHERE id='{ig['approvalId']}'") == 'REJECTED'
+    S.webhook('EVITAR', f'{c8} reels')
+    E.mensagem('já estava recusada')
+    S.webhook('EVITAR', f'{c8} kwai')
+    E.mensagem('nada a evitar')                                     # Kwai ainda sem pedido neste ponto
+    S.webhook('EVITAR', f'{c8} orkut')
+    E.mensagem('Use: EVITAR')
+    # painel: mesmas ações pelas rotas do dono
+    PP = f'/api/v1/dashboard/projects/{pid}/postagem'
+    assert S.api(PP + '/evitar', {'destino': 'kwai'})[0] == 200
+    assert S.api(PP + '/corrigir', {'destino': 'KWAI', 'tipo': 'THUMB', 'pedido': 'x'})[0] == 400
+
     # APROVAR YouTube → publica → confirmação no WhatsApp.
     assert S.webhook('APROVAR', p['YOUTUBE_SHORTS']['approvalId']) == 202
     assert pubs(kid)['YOUTUBE_SHORTS']['state'] == 'APPROVED' and S.project_status(pid) == 'VIDEO_APPROVED'

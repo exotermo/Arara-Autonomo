@@ -172,8 +172,13 @@ class PublicationController {
     }
 
     @GetMapping(value="/publication-kits/{id}/thumb/{kind}",produces={MediaType.IMAGE_PNG_VALUE,MediaType.IMAGE_JPEG_VALUE})
-    byte[] thumb(@PathVariable UUID id,@PathVariable String kind) {
+    byte[] thumb(@PathVariable UUID id,@PathVariable String kind,@RequestParam(required=false) UUID publicationId) {
         require(kind.equals("vertical")||kind.equals("horizontal"));
+        // thumb corrigida a pedido do dono vale só para a rede daquele pedido (YouTube usa a horizontal; as demais, a vertical)
+        if(publicationId!=null) {
+            var c=db.queryForList("SELECT thumb_corrigida FROM publication WHERE id=? AND package_id=? AND thumb_corrigida IS NOT NULL AND (destination LIKE 'YOUTUBE%')=(?='horizontal')",byte[].class,publicationId,id,kind);
+            if(!c.isEmpty()) return c.getFirst();
+        }
         var rows=db.queryForList("SELECT thumb_"+kind+" FROM publication_kit WHERE package_id=?",byte[].class,id);
         if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return rows.getFirst();
@@ -225,13 +230,13 @@ class PublicationController {
         db.update("UPDATE publication SET state='PUBLISHING',attempts=attempts+1,lease_id=?,lease_until=clock_timestamp()+make_interval(secs=>?),worker_id=?,attempt_ref=NULL,last_error=NULL,updated_at=now() WHERE id=?",
             lease,request.leaseSeconds(),request.workerId(),id);
         var row=db.queryForMap("""
-            SELECT x.destination,x.mode,x.visibility,x.project_id,t.metadata::text AS metadata,f.local_path,f.sha256 AS video_sha256,k.package::text AS package
+            SELECT x.destination,x.mode,x.visibility,x.project_id,COALESCE(x.texto_corrigido,t.metadata->x.destination)::text AS texto,t.metadata::text AS metadata,f.local_path,f.sha256 AS video_sha256,k.package::text AS package
             FROM publication x JOIN publication_kit t ON t.package_id=x.package_id JOIN package_final f ON f.package_id=x.package_id
             JOIN production_package k ON k.id=x.package_id WHERE x.id=?""",id);
         var out=new LinkedHashMap<String,Object>();
         out.put("id",id); out.put("leaseId",lease); out.put("destination",row.get("destination")); out.put("mode",row.get("mode"));
         out.put("visibility",row.get("visibility"));
-        out.put("metadata",json.readTree((String)row.get("metadata")).path((String)row.get("destination")));
+        out.put("metadata",row.get("texto")!=null?json.readTree((String)row.get("texto")):json.readTree((String)row.get("metadata")).path((String)row.get("destination")));
         out.put("video",Map.of("path",row.get("local_path"),"sha256",row.get("video_sha256")));
         out.put("packageId",db.queryForObject("SELECT package_id FROM publication WHERE id=?",UUID.class,id));
         // marco 110: o publicador posta com a conta do dono do vídeo (token curto pela rota de serviço)

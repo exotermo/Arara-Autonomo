@@ -75,6 +75,45 @@ class Textos(unittest.TestCase):
         self.assertTrue(all(len(m[d]["texto"]) <= 2200 for d in ("TIKTOK", "KWAI", "IG_REELS")))
 
 
+class Correcao(unittest.TestCase):
+    CTX = {"titulo": "Cabos", "apelido": "o Vulto", "produto": "organizador", "narracao": "caos total", "affiliateUrl": None}
+
+    def test_pedido_leva_o_texto_atual_e_o_pedido_do_dono_como_dados(self):
+        p = textos.pedido_correcao(self.CTX, "texto velho", "mais curto")
+        corpo = json.loads(p["messages"][1]["content"])
+        self.assertEqual((corpo["texto_atual"], corpo["pedido_do_dono"]), ("texto velho", "mais curto"))
+        self.assertIn("pedido_do_dono", p["messages"][0]["content"])
+
+    def test_sem_lumi_nao_inventa_texto(self):
+        with self.assertRaises(RuntimeError):
+            textos.corrigir(self.CTX, "TIKTOK", "x", "mais curto", None)
+
+    def test_texto_corrigido_so_do_destino_com_divulgacao(self):
+        lumi = lambda pedido: {"choices": [{"message": {"content": json.dumps(  # noqa: E731
+            {"titulo": "Cabos vencidos rápido", "gancho": "SOCORRO", "descricao": "Versão curtinha e engraçada.", "hashtags": ["casa"]})}}]}
+        novo = textos.corrigir(self.CTX, "TIKTOK", "x", "mais curto", lumi)
+        self.assertIn("Versão curtinha", novo["texto"])
+        self.assertIn("afiliado", novo["texto"].lower())
+
+    def test_lumi_que_falha_duas_vezes_vira_erro_para_o_dono(self):
+        def ruim(pedido):
+            raise RuntimeError("fora do ar")
+        with self.assertRaises(RuntimeError):
+            textos.corrigir(self.CTX, "TIKTOK", "x", "mais curto", ruim, log=lambda m: None)
+
+
+class Thumbs2(unittest.TestCase):
+    def test_pedido_vira_correcao_txt_e_sem_codex_nao_cai_no_fallback(self):
+        tmp = Path(tempfile.mkdtemp())
+        q = tmp / "q.png"
+        from PIL import Image
+        Image.new("RGB", (1080, 1920), (1, 2, 3)).save(q)
+        thumbs.preparar(tmp / "kit", [q], "G", "t", pedido="texto maior")
+        self.assertEqual((tmp / "kit" / "correcao.txt").read_text(), "texto maior")
+        with self.assertRaises(thumbs.ThumbInvalida):
+            thumbs.gerar(tmp / "kit", [q], "G", "t", codex=False, pedido="texto maior")
+
+
 class Thumbs(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -587,7 +626,7 @@ class ApiFalsa:
         self.chamadas.append((metodo, caminho, corpo))
         if caminho.endswith("/claim"):
             import hashlib
-            return {"leaseId": "L1", "destination": "TIKTOK", "mode": "LIVE", "visibility": "PRIVATE", "packageId": "K1",
+            return {"id": "P1", "leaseId": "L1", "destination": "TIKTOK", "mode": "LIVE", "visibility": "PRIVATE", "packageId": "K1",
                     "metadata": {"titulo": "t", "texto": "x afiliado"},
                     "video": {"path": str(self.video), "sha256": hashlib.sha256(self.video.read_bytes()).hexdigest()}}
         if "/thumb/" in caminho:

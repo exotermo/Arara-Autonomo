@@ -15,7 +15,7 @@ import java.util.*;
  */
 @Component
 class PomboComandos {
-    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "AFILIADO", "DESCARTAR", "STATUS", "LINK", "METRICAS", "RESUMO", "ROTEIRO", "BUSCAR", "CRIAR", "ESTILO");
+    static final java.util.Set<String> COMANDOS = java.util.Set.of("AJUDA", "RADAR", "VIDEO", "AFILIADO", "DESCARTAR", "STATUS", "LINK", "METRICAS", "RESUMO", "ROTEIRO", "BUSCAR", "CRIAR", "ESTILO", "PUBLICAR", "EVITAR", "CORRIGIR");
     private static final int SUGESTOES = 3, VALIDADE_HORAS = 48, REPETIR_DIAS = 7;
     private final JdbcTemplate db;
     private final ObjectMapper json;
@@ -25,11 +25,13 @@ class PomboComandos {
     private final DesempenhoController desempenho;
     private final ResumoDiarioWorker resumoDiario;
     private final ElencoWhatsapp elencoWhatsapp;
+    private final PublicarFluxo publicar;
     private final IdeiaSobDemanda sobDemanda;
     private final org.springframework.transaction.support.TransactionTemplate savepoint;
 
     PomboComandos(JdbcTemplate db, ObjectMapper json, @Value("${ARARA_RADAR_RESUMO_HORA:}") String horaResumo, ProductController produtos, RadarController radar, DesempenhoController desempenho, ResumoDiarioWorker resumoDiario, ElencoWhatsapp elencoWhatsapp,
-                  org.springframework.transaction.PlatformTransactionManager tx, IdeiaSobDemanda sobDemanda) {
+                  org.springframework.transaction.PlatformTransactionManager tx, IdeiaSobDemanda sobDemanda, PublicarFluxo publicar) {
+        this.publicar = publicar;
         this.sobDemanda = sobDemanda; this.desempenho = desempenho; this.resumoDiario = resumoDiario; this.elencoWhatsapp = elencoWhatsapp;
         this.db = db; this.json = json; this.produtos = produtos; this.radar = radar; this.horaResumo = horaResumo == null ? "" : horaResumo.trim();
         // Comando recusado (link inválido, etapa errada) volta só até o savepoint: o webhook do Pombo segue e responde o motivo.
@@ -70,6 +72,9 @@ class PomboComandos {
             case "ROTEIRO" -> responder(elencoWhatsapp.roteiro(user, arg));
             case "BUSCAR" -> responder(elencoWhatsapp.buscar(user, arg));
             case "ESTILO" -> responder(elencoWhatsapp.estilo(user, arg));
+            case "PUBLICAR" -> responder(publicar.publicar(user, arg));
+            case "EVITAR" -> responder(publicar.evitar(user, arg));
+            case "CORRIGIR" -> responder(publicar.corrigir(user, arg));
             case "CRIAR" -> responder(elencoWhatsapp.criarAtor(user, arg));
             case "RESUMO" -> {
                 var hoje = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
@@ -101,6 +106,10 @@ class PomboComandos {
         ROTEIRO - o modelo de roteiro (atores, voz, cenário e cenas); preencha e mande de volta com ROTEIRO
         BUSCAR ATORES / BUSCAR DUBLADORES / BUSCAR CENARIOS / BUSCAR ESTILOS - o que já existe
         ESTILO <código do projeto> <estilo> - troca o estilo da animação (2D, 3D ou 2.5D) de um projeto
+        PUBLICAR <código> - como cada rede está; PUBLICAR <código> tiktok - pede a aprovação da publicação nessa rede
+        EVITAR <código> <rede> - cancela o pedido daquela rede
+        CORRIGIR <código> <rede> THUMB|DESCRICAO <o que mudar> - refaz a thumb ou o texto e pede a aprovação de novo
+        (redes: shorts, reels, story, facebook, tiktok, kwai)
         CRIAR ATOR - cria um ator (3D, 2.5D, 2D ou IA) por um menu
         METRICAS - desempenho dos últimos 7 dias, com o PDF (METRICAS 30 para 30 dias)
         LINK https://... - registra o link de afiliado do projeto que espera o link

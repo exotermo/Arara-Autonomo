@@ -133,7 +133,7 @@ def mensagem(trecho, timeout=10):
         if achadas:
             return achadas
         time.sleep(.1)
-    raise AssertionError(f'mensagem com {trecho!r} não chegou ao Pombo simulado')
+    raise AssertionError(f'mensagem com {trecho!r} não chegou ao Pombo simulado; últimas: ' + ' | '.join(m['text'][:120] for m in S.MESSAGES[-3:]))
 
 
 def produzir(pacote_id, previa=PREVIA, falhar=False):
