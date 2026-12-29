@@ -210,9 +210,27 @@ class PomboNotificationWorker {
         var row=db.queryForMap("SELECT version,scene_status,project_id::text AS project,package::text AS package FROM production_package WHERE approval_id=?::uuid",approvalId);
         var pkg=mapper.readTree((String)row.get("package"));
         String text=scriptText(pkg,(Integer)row.get("version"),(String)row.get("scene_status"));
+        text=text.replaceFirst("(?m)^(Roteiro v\\d+ para aprovação\\.)",java.util.regex.Matcher.quoteReplacement("$1")+"\n"+java.util.regex.Matcher.quoteReplacement(estiloLinha(pkg,(String)row.get("project"))));
         if ("roteiro_modelo".equals(pkg.at("/geracao/origem").asText("")))
             text+="\n\nPara mudar as falas, mande: ROTEIRO "+((String)row.get("project")).substring(0,8)+" e, na linha de baixo, o roteiro corrigido (o mesmo projeto, sem repetir produto e link).";
         return text;
+    }
+    /** Estilo da animação (preset) e tipo de vídeo, para o dono saber 2D, 3D ou 2.5D antes de aprovar o roteiro. */
+    private String estiloLinha(com.fasterxml.jackson.databind.JsonNode pkg,String project) {
+        String slug=pkg.at("/visual/preset").asText("padrao");
+        var rows=db.queryForList("SELECT p.titulo,p.motor,p.spec->>'claude' AS claude FROM animation_preset p JOIN content_project c ON c.id=?::uuid WHERE p.slug=? AND p.ativo AND (p.dono_id IS NULL OR p.dono_id=c.owner_id) ORDER BY p.dono_id NULLS LAST LIMIT 1",project,slug);
+        if (rows.isEmpty()) return "🎨 Estilo: "+slug;
+        String motor=(String)rows.getFirst().get("motor");
+        String tipo=switch(motor==null?"":motor) {
+            case "3d_cartoon" -> "vídeo 3D cartoon";
+            case "3d_explicativo" -> "vídeo 3D explicativo";
+            case "lowpoly_quiz" -> "vídeo 3D low-poly (quiz)";
+            case "2d_papel" -> "vídeo 2D de papel recortado";
+            case "25d_camadas" -> "vídeo 2.5D (ator desenhado em camadas, cenário 3D)";
+            default -> motor;
+        };
+        boolean proprio="roteiro_modelo".equals(pkg.at("/geracao/origem").asText(""));
+        return "🎨 Estilo: "+rows.getFirst().get("titulo")+" — "+tipo+(proprio?"\n(Para mudar o estilo: ROTEIRO "+project.substring(0,8)+" com a linha \"Estilo: …\" no roteiro.)":"\n(Para outro estilo, recuse este roteiro e peça o vídeo de novo escolhendo o estilo no painel.)");
     }
     static String scriptText(com.fasterxml.jackson.databind.JsonNode pkg,int version,String sceneStatus) {
         var beats=pkg.at("/roteiro/beats");
