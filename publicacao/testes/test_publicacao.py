@@ -664,6 +664,30 @@ class Laco(unittest.TestCase):
                 raise exc
             self.assertEqual(self.rodar(ad).resultados[0]["status"], status, exc)
 
+    def test_video_exportado_no_editor_e_baixado_pela_api(self):
+        import hashlib
+        editado = b"video com musica"
+
+        class ApiEditado(ApiFalsa):
+            def req(self, metodo, caminho, corpo=None, bruto=False, tempo=60):
+                if caminho.endswith("/claim"):
+                    r = super().req(metodo, caminho, corpo, bruto, tempo)
+                    r["video"] = {"arquivoId": "F1", "sha256": hashlib.sha256(editado).hexdigest(), "editado": True}
+                    return r
+                if "/dashboard/files/F1/download" in caminho:
+                    self.chamadas.append((metodo, caminho, corpo))
+                    return editado
+                return super().req(metodo, caminho, corpo, bruto, tempo)
+        api = ApiEditado(self.video)
+        vistos = []
+
+        def ad(e, a, l):
+            vistos.append(e.video.read_bytes())
+            return Resultado("publicado", "9", "https://www.tiktok.com/@a/video/9")
+        publicador.ciclo(api, self.args, ad, log=lambda m: None)
+        self.assertEqual(vistos, [editado])
+        self.assertEqual(api.resultados[0]["status"], "publicado")
+
     def test_video_trocado_nao_publica(self):
         api = ApiFalsa(self.video)
         orig = api.req

@@ -237,8 +237,11 @@ class PublicationController {
         out.put("id",id); out.put("leaseId",lease); out.put("destination",row.get("destination")); out.put("mode",row.get("mode"));
         out.put("visibility",row.get("visibility"));
         out.put("metadata",row.get("texto")!=null?json.readTree((String)row.get("texto")):json.readTree((String)row.get("metadata")).path((String)row.get("destination")));
-        out.put("video",Map.of("path",row.get("local_path"),"sha256",row.get("video_sha256")));
-        out.put("packageId",db.queryForObject("SELECT package_id FROM publication WHERE id=?",UUID.class,id));
+        UUID pacote=db.queryForObject("SELECT package_id FROM publication WHERE id=?",UUID.class,id);
+        // vídeo exportado no editor (música, cortes, legendas) tem prioridade sobre o vídeo final do pacote; o publicador baixa pelo arquivoId
+        var editado=db.queryForList("SELECT f.id,f.sha256 FROM edit_job j JOIN user_file f ON f.id=j.file_id AND f.excluido_em IS NULL WHERE j.package_id=? AND j.state='DONE' ORDER BY j.updated_at DESC LIMIT 1",pacote);
+        out.put("video",editado.isEmpty()?Map.of("path",row.get("local_path"),"sha256",row.get("video_sha256")):Map.of("arquivoId",editado.getFirst().get("id"),"sha256",editado.getFirst().get("sha256"),"editado",true));
+        out.put("packageId",pacote);
         // marco 110: o publicador posta com a conta do dono do vídeo (token curto pela rota de serviço)
         out.put("ownerId",db.queryForObject("SELECT owner_id FROM content_project WHERE id=?",UUID.class,row.get("project_id")));
         return out;

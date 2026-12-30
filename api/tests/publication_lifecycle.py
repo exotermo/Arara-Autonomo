@@ -141,6 +141,8 @@ def scenario_publication():
     S.webhook('PUBLICAR', c8)
     E.mensagem(f'Publicação do projeto {c8}')
     S.webhook('PUBLICAR', f'{c8} instagram')
+    E.mensagem('ainda não foi exportado no editor')                 # sem exportar, não abre o pedido
+    S.webhook('PUBLICAR', f'{c8} instagram assim')
     E.mensagem('Falta conectar')                                    # Instagram ligado, mas sem conta conectada
     S.webhook('CORRIGIR', f'{c8} reels THUMB texto maior')
     E.mensagem('Anotei: nova thumb de Instagram Reels')

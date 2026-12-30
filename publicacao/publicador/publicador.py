@@ -72,9 +72,13 @@ def processar(api, item, args, adaptador=adaptador_padrao, log=print):
         return r
 
     try:
-        video = Path(dados["video"]["path"])
+        if dados["video"].get("arquivoId"):   # vídeo exportado no editor: vem pela API (fica no volume do Arara)
+            video = pasta / "video-editado.mp4"
+            video.write_bytes(api.req("GET", f"/api/v1/dashboard/files/{dados['video']['arquivoId']}/download", bruto=True, tempo=600))
+        else:
+            video = Path(dados["video"]["path"])
         if not video.is_file() or hashlib.sha256(video.read_bytes()).hexdigest() != dados["video"]["sha256"]:
-            return resultado("falhou", erro="VIDEO_DIFERENTE: o arquivo final não é o que foi aprovado")
+            return resultado("falhou", erro="VIDEO_DIFERENTE: o arquivo não é o que foi exportado/aprovado")
         thumbs = {}
         for tipo in ("vertical", "horizontal"):
             f = pasta / f"thumb_{tipo}.png"

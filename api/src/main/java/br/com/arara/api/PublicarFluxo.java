@@ -45,8 +45,11 @@ class PublicarFluxo {
     private final PublicationController publicacoes;
     private final TransactionTemplate savepoint;
     private final Acesso acesso;
+    private final String publicUrl;
 
-    PublicarFluxo(JdbcTemplate db, ObjectMapper json, PostagemController postagem, PublicationController publicacoes, PlatformTransactionManager tx, Acesso acesso) {
+    PublicarFluxo(JdbcTemplate db, ObjectMapper json, PostagemController postagem, PublicationController publicacoes, PlatformTransactionManager tx, Acesso acesso,
+                  @org.springframework.beans.factory.annotation.Value("${ARARA_PUBLIC_URL:}") String publicUrl) {
+        this.publicUrl = publicUrl == null ? "" : publicUrl.strip().replaceAll("/+$", "");
         this.acesso = acesso; this.db = db; this.json = json; this.postagem = postagem; this.publicacoes = publicacoes;
         this.savepoint = new TransactionTemplate(tx);
         this.savepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
@@ -117,14 +120,21 @@ class PublicarFluxo {
             if (!Boolean.TRUE.equals(e.get("kitPronto"))) return "Os textos e as thumbs do projeto " + codigo + " ainda estão sendo preparados (leva uns 2 minutos). Tente de novo já já.";
             var pedidas = new LinkedHashSet<String>();
             var recusas = new ArrayList<String>();
+            boolean assim = false;
             for (int i = 1; i < p.length; i++) {
                 if (p[i].isBlank()) continue;
+                if (p[i].equalsIgnoreCase("assim")) { assim = true; continue; }
                 if (p[i].equalsIgnoreCase("todas") || p[i].equalsIgnoreCase("todos")) { for (var d : destinos) if (!"IG_STORY".equals(d.get("codigo"))) pedidas.add((String) d.get("codigo")); continue; }
                 if (p[i].equalsIgnoreCase("e")) continue;
                 String d = plataforma(p[i]);
                 if (d == null) recusas.add("\"" + p[i] + "\" não é uma plataforma (use shorts, reels, story, facebook, tiktok ou kwai)"); else pedidas.add(d);
             }
             if (pedidas.isEmpty() && recusas.isEmpty()) return situacao(codigo, e, destinos);
+            // o que vai ao ar é o vídeo exportado no editor (música, cortes, legendas); sem exportar, só com o seu "ASSIM"
+            if (e.get("videoExportadoId") == null && !assim)
+                return "⚠️ O vídeo do projeto " + codigo + " ainda não foi exportado no editor (sem música, cortes e legendas). Se eu pedir agora, o que vai ao ar é o vídeo original, como saiu da produção.\n"
+                    + "Monte e exporte" + (publicUrl.isEmpty() ? " no painel" : ": " + publicUrl + "/#/projeto/" + id) + ", depois mande PUBLICAR " + codigo + " <rede>.\n"
+                    + "Para publicar o original mesmo assim: PUBLICAR " + codigo + " <rede> ASSIM";
             var abrir = new ArrayList<String>();
             for (String d : pedidas) {
                 var linha = destinos.stream().filter(x -> d.equals(x.get("codigo"))).findFirst().orElse(null);
