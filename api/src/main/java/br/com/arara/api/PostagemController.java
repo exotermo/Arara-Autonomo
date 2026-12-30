@@ -102,6 +102,7 @@ class PostagemController {
             m.put("pronta", motivo == null); m.put("motivo", motivo); m.put("assistida", "KWAI".equals(codigo));
             var pub = pkg == null ? List.<Map<String, Object>>of() : db.queryForList("SELECT id,state,last_error FROM publication WHERE package_id=? AND destination=?", pkg.get("id"), codigo);
             m.put("publicacaoId", pub.isEmpty() ? null : pub.getFirst().get("id")); m.put("estado", pub.isEmpty() ? null : pub.getFirst().get("state"));
+            m.put("correcaoPendente", !pub.isEmpty() && Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM publication_correcao WHERE publication_id=? AND estado='PENDENTE')", Boolean.class, pub.getFirst().get("id"))));
             m.put("erro", pub.isEmpty() || !java.util.Set.of("FAILED", "NEEDS_HUMAN", "UNKNOWN").contains(pub.getFirst().get("state")) ? null : pub.getFirst().get("last_error"));
             var met = pub.isEmpty() ? List.<Map<String, Object>>of() : db.queryForList(
                 "SELECT dia,views,likes,comentarios,compartilhamentos FROM metrica_video WHERE publication_id=? ORDER BY dia DESC LIMIT 1", pub.getFirst().get("id"));
