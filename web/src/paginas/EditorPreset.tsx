@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, ErroApi } from '../api'
-import { creditos, errosPorCampo, estilos } from '../editorPreset'
+import { ajustarMotor, creditos, errosPorCampo, estilos } from '../editorPreset'
 import type { Gerado, Motor, PresetApi, SchemaPreset, Spec, Validacao } from '../presets'
 import { ir, parametros } from '../rota'
 import { CamposPreset } from './CamposPreset'
@@ -33,7 +33,7 @@ export function EditorPreset({ id }: { id: string }) {
 function interpretar(texto: string): Spec | undefined {
   try {
     const valor = JSON.parse(texto)
-    if (valor && typeof valor === 'object' && !Array.isArray(valor)) return valor
+    if (valor && typeof valor === 'object' && !Array.isArray(valor)) return valor.motor === '25d_camadas' ? ajustarMotor(valor) : valor
   } catch { /* Durante a digitação, o JSON pode estar incompleto. */ }
 }
 

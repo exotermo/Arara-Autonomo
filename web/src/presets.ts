@@ -1,5 +1,5 @@
 export const motores = {
-  '3d_cartoon': '3D cartoon', '2d_papel': '2D papel',
+  '3d_cartoon': '3D cartoon', '2d_papel': '2D papel', '25d_camadas': 'Ator 2.5D',
   '3d_explicativo': '3D explicativo', lowpoly_quiz: 'Quiz low-poly',
 }
 export type Motor = keyof typeof motores

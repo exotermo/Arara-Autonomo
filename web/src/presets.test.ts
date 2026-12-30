@@ -2,9 +2,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from './api'
-import { alterar, aparencia, creditos, errosPorCampo, pedido, presetInicial } from './editorPreset'
+import { ajustarMotor, alterar, amostras, aparencia, estilos, creditos, errosPorCampo, pedido, presetInicial } from './editorPreset'
 import { CartaoPreset } from './paginas/Presets'
-import type { PresetApi } from './presets'
+import { CamposPreset } from './paginas/CamposPreset'
+import { DetalhesPreset } from './paginas/DetalhesPreset'
+import { motores, type CampoSchema, type PresetApi, type SchemaPreset } from './presets'
 import { lerRota } from './rota'
 
 const sistema: PresetApi = {
@@ -93,4 +95,50 @@ it('gera sem salvar e omite o estilo quando não foi sugerido', async () => {
   expect(fetch).toHaveBeenCalledWith('/api/v1/presets/gerar', expect.objectContaining({
     method: 'POST', body: JSON.stringify({ descricao: 'Papel recortado' }),
   }))
+})
+
+const camadas: PresetApi = {
+  ...sistema, motor: '25d_camadas', slug: 'ator_25d',
+  spec: { motor: '25d_camadas', claude: 'sempre', figurino: 'avental', personagem: { roupa: '#ff0000' },
+    instrucoes_claude: 'Teste', gags: { tremor: { ativo: true }, plano: 'geral' }, cenario: 'cozinha' },
+}
+
+it('identifica o motor e a amostra 2.5D mesmo sem mídia de prévia', () => {
+  expect(motores[camadas.motor]).toBe('Ator 2.5D')
+  expect(estilos[camadas.motor]).toBe('2.5D')
+  expect(amostras[camadas.motor]).toBe('ator_25d')
+  expect(pedido(camadas, true, 3)).toEqual({ incluido: false, proibido: true, extra: false, total: 1 })
+  const html = renderToStaticMarkup(createElement(DetalhesPreset, { p: camadas, fechar: vi.fn(), children: null }))
+  expect(html).toContain('Usa os atores 2.5D do Elenco, de pé num cenário 3D. As falas vêm do roteiro em modelo.')
+  expect(html).not.toMatch(/tremida|Claude/)
+})
+
+it('remove campos incompatíveis sem perder cenário e plano das reações', () => {
+  expect(ajustarMotor(camadas.spec)).toEqual({
+    motor: '25d_camadas', claude: 'nunca', cenario: 'cozinha', gags: { plano: 'geral' },
+  })
+  expect(camadas.spec.claude).toBe('sempre')
+  expect(ajustarMotor({ ...camadas.spec, motor: '2d_papel' }).personagem).toEqual(camadas.spec.personagem)
+})
+
+it('esconde os controles incompatíveis no 2.5D e oferece os cenários do schema', () => {
+  function campos(obj: object): Record<string, CampoSchema> {
+    return Object.fromEntries(Object.entries(obj).map(([k, v]) => [k,
+      v && typeof v === 'object' && !Array.isArray(v) ? { properties: campos(v) } : {},
+    ]))
+  }
+  const cenarios = ['banheiro', 'cozinha', 'escritorio', 'garagem', 'parque', 'quarto', 'sala']
+  const schema: SchemaPreset = {
+    properties: {
+      ...campos(aparencia(camadas.motor, {})), titulo: {}, descricao: {}, motor: { enum: Object.keys(motores) },
+      claude: {}, instrucoes_claude: {},
+    },
+    'x-motores': Object.fromEntries(Object.keys(motores).map(m => [m, {
+      pronto: true, cenarios: m === '25d_camadas' ? cenarios : ['outro'],
+    }])) as SchemaPreset['x-motores'],
+  }
+  const html = renderToStaticMarkup(createElement(CamposPreset, { spec: camadas.spec, schema, erros: {}, mudar: vi.fn() }))
+  expect(html).toContain('As falas vêm do roteiro em modelo.')
+  expect(html).not.toMatch(/personagem\.|figurino|tremor|claude|value="outro"/i)
+  for (const cenario of cenarios) expect(html).toContain('value="' + cenario + '"')
 })

@@ -1,7 +1,8 @@
+import { RoteiroModelo } from './RoteiroModelo'
 import { useEffect, useRef, useState } from 'react'
 import { api, type Brief } from '../api'
 import { ir, parametros } from '../rota'
-import { creditos, emoji, localizar, pedido, presetInicial, referencia } from '../editorPreset'
+import { creditos, descricao25d, emoji, localizar, pedido, presetInicial, referencia } from '../editorPreset'
 import { motores, type Catalogo } from '../presets'
 
 const TONS: { valor: Brief['tom']; nome: string; desc: string; emoji: string }[] = [
@@ -24,6 +25,18 @@ export function validar(b: Brief, passo: number): string | null {
 }
 
 export function NovoVideo({ aoCriar }: { aoCriar: () => void }) {
+  const [modelo, mostrar] = useState<boolean | null>(null)
+  return <>
+    <div className="el-linha el-modos" role="group" aria-label="Como criar o vídeo">
+      <button className="botao" aria-pressed={!modelo} onClick={() => { if (modelo) mostrar(false) }}>Passo a passo</button>
+      <button className="botao" aria-pressed={!!modelo} onClick={() => mostrar(true)}>Roteiro em modelo</button>
+    </div>
+    <div hidden={!!modelo}><NovoGuiado aoCriar={aoCriar} /></div>
+    {modelo !== null && <div hidden={!modelo}><RoteiroModelo aoCriar={aoCriar} /></div>}
+  </>
+}
+
+function NovoGuiado({ aoCriar }: { aoCriar: () => void }) {
   const [catalogo, setCatalogo] = useState<Catalogo>()
   const [erro, setErro] = useState('')
   useEffect(() => {
@@ -196,13 +209,14 @@ function Assistente({ catalogo, aoCriar }: { catalogo: Catalogo; aoCriar: () => 
                 })}
               </div>
             </fieldset>
+            {escolhido.motor === '25d_camadas' ? <p className="nota">{descricao25d}</p> :
             <label ref={interruptor} className="sob-medida" title={proibido ? 'Este preset foi configurado para nunca chamar o Claude.' : undefined}>
               <input type="checkbox" role="switch" checked={incluido || extra} disabled={proibido || incluido}
                 onChange={e => setOpcao(e.target.checked)} />
               <span>✨ Cena sob medida (Claude) · {incluido ? 'Já incluída' : proibido ? 'Indisponível' : `+${creditos(catalogo.custoSobMedida)}`}
                 <small>{proibido ? 'Este preset foi configurado para nunca chamar o Claude.' : 'O Claude cria a cena do zero para o seu roteiro. A produção leva mais tempo.'}</small>
               </span>
-            </label>
+            </label>}
             <strong role="status">Total · {creditos(gasto)}</strong>
           </>
         )}

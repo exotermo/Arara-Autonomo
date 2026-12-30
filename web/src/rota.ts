@@ -24,7 +24,7 @@ export function lerRota(completo: string): Rota {
   if (hash === '#/presets/acervo') return { pagina: 'acervo' }
   const preset = hash.match(/^#\/presets\/([a-zA-Z0-9_-]+)$/)
   if (preset) return { pagina: 'preset', id: preset[1] }
-  const m = hash.match(/^#\/projeto\/([0-9a-f-]{36})$/)
+  const m = hash.match(/^#\/projeto\/([0-9a-f-]{36}|\d+)$/i)
   if (m) return { pagina: 'projeto', id: m[1] }
   const ed = hash.match(/^#\/projeto\/([0-9a-f-]{36})\/editor$/)
   if (ed) return { pagina: 'editor', id: ed[1] }

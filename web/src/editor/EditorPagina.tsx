@@ -5,7 +5,7 @@ import { useSondagem } from '../rota'
 import { Editor } from './Editor'
 
 /** Página do editor em tela cheia (#/projeto/<id>/editor): sem menu lateral, só o editor. */
-export function EditorPagina({ id, lembrar }: { id: string; lembrar: (p: DetalheProjeto) => void }) {
+export function EditorPagina({ id, admin, lembrar }: { admin: boolean; id: string; lembrar: (p: DetalheProjeto) => void }) {
   const { dados: p, erro } = useSondagem(() => api.projeto(id), 5000, [id])
   useEffect(() => { if (p) lembrar(p) }, [p, lembrar])
   const voltar = <a className="ed-voltar" href={`#/projeto/${id}`}>← Voltar ao projeto</a>
@@ -25,5 +25,5 @@ export function EditorPagina({ id, lembrar }: { id: string; lembrar: (p: Detalhe
       </div>
     )
   }
-  return <Editor projeto={p} />
+  return <Editor projeto={p} admin={admin} />
 }

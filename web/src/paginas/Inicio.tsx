@@ -9,6 +9,7 @@ import { Icone } from '../componentes/Icones'
 import { amostras, creditos } from '../editorPreset'
 import { motores, previas } from '../presets'
 import { BRL, USD, ROTULO_TIPO, custosDiarios, formatarBytes, mesAtual } from '../uso'
+import { PainelDesempenho } from './Desempenho'
 import { Afiliados } from './Afiliados'
 import { BarraCota } from './Arquivos'
 import './inicio.css'
@@ -41,7 +42,7 @@ export function Inicio({ usuario }: { usuario: Usuario }) {
       </header>
 
       <div className="titulo-central">
-        <h2>Criar em 2D ou 3D</h2>
+        <h2>Criar em 2D, 2.5D ou 3D</h2>
         <a className="atalho" href="#/presets">Todos os presets <Icone nome="seta" tamanho={16} /></a>
       </div>
       {!catalogo && <p className="nota" role="status">{erroPresets ? 'Os estilos estão indisponíveis no momento.' : 'Carregando estilos…'}</p>}
@@ -49,7 +50,7 @@ export function Inicio({ usuario }: { usuario: Usuario }) {
         {estilos.map(p => {
           const insuficiente = saldo != null && saldo >= 0 && saldo < p.custo
           return <a key={p.id} data-motor={p.motor} href={insuficiente ? `#/presets?ver=${p.slug}` : `#/novo?preset=${p.slug}`}>
-            <img src={previas[p.slug].poster} alt="" onError={e => { e.currentTarget.hidden = true }} />
+            {previas[p.slug] && <img src={previas[p.slug].poster} alt="" onError={e => { e.currentTarget.hidden = true }} />}
             <div><strong>{motores[p.motor]}</strong><small>{creditos(p.custo)}</small></div>
             <Icone nome="seta" tamanho={17} />
           </a>
@@ -80,6 +81,8 @@ export function Inicio({ usuario }: { usuario: Usuario }) {
         </article>
         <Afiliados key={usuario.id + mes} usuario={usuario.id} uso={uso} projetos={todos} />
       </div> : !falha && <Esqueleto n={3} />}
+
+      <PainelDesempenho key={usuario.id} usuario={usuario.id} />
 
       <nav className="atalhos-central" aria-label="Ferramentas">
         <a href="#/radar"><Icone nome="radar" />Radar de produtos</a>

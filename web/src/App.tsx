@@ -81,7 +81,7 @@ export function App() {
   const sair = () => api.sair().finally(() => { location.hash = '#/'; recarregar() })
   let grupo = '__'
   if (rota.pagina === 'editor') return (
-    <main className="editor-palco"><EditorPagina key={rota.id} id={rota.id} lembrar={lembrar} /></main>
+    <main className="editor-palco"><EditorPagina admin={sessao.usuario.role === 'ADMIN'} key={rota.id} id={rota.id} lembrar={lembrar} /></main>
   )
   return (
     <div className="app" data-frente={frenteDa(rota)}>
@@ -117,13 +117,13 @@ export function App() {
         {rota.pagina === 'projeto' && <Projeto id={rota.id} anterior={ultimo?.id === rota.id ? ultimo : undefined} lembrar={lembrar} />}
         {rota.pagina === 'link' && <Contratada u={sessao.usuario} f="LINK"><Link usuario={sessao.usuario.id} /></Contratada>}
         {rota.pagina === 'radar' && <Suspense fallback={<Esqueleto />}><Radar usuario={sessao.usuario} /></Suspense>}
-        {rota.pagina === 'acervo' && <Acervo />}
+        {rota.pagina === 'acervo' && <Acervo admin={sessao.usuario.role === 'ADMIN'} />}
         {rota.pagina === 'presets' && <Presets />}
         {rota.pagina === 'preset' && <EditorPreset key={rota.id} id={rota.id} />}
         {rota.pagina === 'arquivos' && <Arquivos />}
         {rota.pagina === 'tiktok' && <VideosTikTok />}
         {rota.pagina === 'integracoes' && <Integracoes radar={sessao.usuario.frentes.includes('RADAR')} />}
-        {rota.pagina === 'configuracoes' && <Configuracoes />}
+        {rota.pagina === 'configuracoes' && <Configuracoes admin={sessao.usuario.role === 'ADMIN'} />}
         {(rota.pagina === 'conta' || rota.pagina === 'entrar') && <Conta usuario={sessao.usuario} aoSair={sair} />}
       </main>
     </div>

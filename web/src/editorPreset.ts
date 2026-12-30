@@ -41,18 +41,39 @@ export function errosPorCampo(mensagens: string[]) {
 }
 
 export const estilos: Record<Motor, string> = {
-  '3d_cartoon': '3D', '2d_papel': '2D papel', '3d_explicativo': 'Explicativo', lowpoly_quiz: 'Quiz',
+  '3d_cartoon': '3D', '2d_papel': '2D papel', '25d_camadas': '2.5D', '3d_explicativo': 'Explicativo', lowpoly_quiz: 'Quiz',
 }
 export const amostras: Record<Motor, string> = {
-  '3d_cartoon': 'padrao', '2d_papel': 'papel_2d', '3d_explicativo': 'explicativo_natal', lowpoly_quiz: 'quiz_lowpoly',
+  '3d_cartoon': 'padrao', '2d_papel': 'papel_2d', '25d_camadas': 'ator_25d', '3d_explicativo': 'explicativo_natal', lowpoly_quiz: 'quiz_lowpoly',
 }
+export const descricao25d = 'Usa os atores 2.5D do Elenco, de pé num cenário 3D. As falas vêm do roteiro em modelo.'
+
+export function semFigurinoETremor(motor: Motor) {
+  return ['2d_papel', '25d_camadas'].includes(motor)
+}
+
+export function ajustarMotor(spec: Spec): Spec {
+  if (!spec.motor) return spec
+  let novo = spec
+  if (semFigurinoETremor(spec.motor)) {
+    novo = alterar(novo, 'figurino', undefined)
+    novo = alterar(novo, 'gags.tremor', undefined)
+  }
+  if (spec.motor !== '2d_papel') novo = alterar(novo, 'personagem', undefined)
+  if (spec.motor === '25d_camadas') {
+    novo = alterar(novo, 'instrucoes_claude', undefined)
+    novo.claude = 'nunca'
+  }
+  return novo
+}
+
 export function emoji(p: PresetApi) {
   return (p.sistema && previas[p.slug]?.emoji) || previas[amostras[p.motor]]?.emoji || '🎬'
 }
 
 export function pedido(p: PresetApi, opcao: boolean, adicional: number) {
-  const incluido = p.spec.claude === 'sempre'
-  const proibido = p.spec.claude === 'nunca'
+  const proibido = p.motor === '25d_camadas' || p.spec.claude === 'nunca'
+  const incluido = !proibido && p.spec.claude === 'sempre'
   const extra = opcao && !incluido && !proibido
   return { incluido, proibido, extra, total: p.custo + (extra ? adicional : 0) }
 }

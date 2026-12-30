@@ -13,12 +13,13 @@
 .central .titulo-central h2 { font-size: 1.28rem; color: var(--tinta); margin: 0; text-transform: none; letter-spacing: -.025em; }
 .central .atalho { font: inherit; font-size: .88rem; font-weight: 700; color: var(--acento); border: 0; padding: 0; background: transparent; cursor: pointer; }
 .central .atalho:hover, .registros a { text-decoration: underline; }
-.estilos-central { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .85rem; }
+.estilos-central { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem,1fr)); gap: .85rem; }
 .estilos-central a {
   --cor: #6335c3; position: relative; isolation: isolate; display: flex; justify-content: space-between;
   align-items: flex-end; min-height: 9rem; color: white; padding: 1.1rem;
   background: linear-gradient(120deg, color-mix(in srgb,var(--cor) 65%,black),var(--cor)); border-radius: var(--raio); overflow: hidden;
 }
+.estilos-central [data-motor="25d_camadas"] { --cor: #994172; }
 .estilos-central [data-motor="2d_papel"] { --cor: #ae4518; }
 .estilos-central [data-motor="3d_explicativo"] { --cor: #006c67; }
 .estilos-central [data-motor="lowpoly_quiz"] { --cor: #32499d; }

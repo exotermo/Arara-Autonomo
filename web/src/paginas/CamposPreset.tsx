@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { alterar, amostras, aparencia } from '../editorPreset'
+import { ajustarMotor, alterar, amostras, aparencia, descricao25d, semFigurinoETremor } from '../editorPreset'
 import { motores, previas, rotulos, type CampoSchema, type Motor, type SchemaPreset, type Spec } from '../presets'
 
 const nome = (s: string) => rotulos[s] ?? s.charAt(0).toUpperCase() + s.slice(1).replaceAll('_', ' ')
@@ -17,7 +17,8 @@ interface Props {
 export function CamposPreset({ spec, schema, erros, mudar }: Props) {
   const opcoes = schema['x-motores']
   const motor = typeof spec.motor === 'string' && Object.hasOwn(motores, spec.motor) && Object.hasOwn(opcoes, spec.motor) ? spec.motor : '3d_cartoon'
-  const papel = motor === '2d_papel'
+  const camadas = motor === '25d_camadas'
+  const semFigurino = semFigurinoETremor(motor)
   const campos = schema.properties
   const efetivo = aparencia(motor, spec)
   function definir(path: string, valor: unknown) {
@@ -25,9 +26,7 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
     if (path === 'claude' && valor !== 'sempre') novo = alterar(novo, 'instrucoes_claude', undefined)
     if (path === 'motor' && novo.motor) {
       if (novo.cenario && !opcoes[novo.motor].cenarios.includes(novo.cenario)) novo = alterar(novo, 'cenario', undefined)
-      for (const campo of novo.motor === '2d_papel' ? ['figurino', 'gags.tremor'] : ['personagem']) {
-        novo = alterar(novo, campo, undefined)
-      }
+      novo = ajustarMotor(novo)
     }
     mudar(novo)
   }
@@ -87,25 +86,26 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
       <div className="motores-preset inteiro">
         {(campos.motor.enum as Motor[]).map(m => {
           const pronto = opcoes[m].pronto
-          const slug = amostras[m]
+          const previa = previas[amostras[m]]
           return <button key={m} disabled={!pronto} aria-pressed={motor === m} onClick={() => definir('motor', m)}>
-            <span aria-hidden="true">{previas[slug].emoji}
-              {slug && <img alt="" src={previas[slug].poster} onError={e => { e.currentTarget.hidden = true }} />}
+            <span aria-hidden="true">{previa?.emoji ?? '🎬'}
+              {previa && <img alt="" src={previa.poster} onError={e => { e.currentTarget.hidden = true }} />}
             </span>
             {motores[m]}{!pronto && <small>Em breve</small>}
           </button>
         })}
       </div>
+      {camadas && <p className="inteiro nota">{descricao25d}</p>}
       {aviso('motor')}
     </Grupo>
     <Grupo titulo="Básico">
       {campo('titulo', 'Título *', 'texto')}
-      {campo('claude', 'Quando chamar o Claude')}
+      {!camadas && campo('claude', 'Quando chamar o Claude')}
       {campo('descricao', 'Descrição', 'area')}
     </Grupo>
     <Grupo titulo="Cena">
       {campo('cenario', 'Cenário')}
-      {!papel && campo('figurino', 'Figurino')}
+      {!semFigurino && campo('figurino', 'Figurino')}
       {campo('abertura.plano', 'Plano de abertura')}
       {campo('gags.plano', 'Plano das reações')}
       <div className="inteiro">
@@ -128,7 +128,7 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
     <Grupo titulo="Câmera">
       {campo('camera.corte_s', 'Corte a cada (s)', 0.1)}
       {campo('camera.zoom_lento', 'Zoom lento', 0.005)}
-      {!papel && <>
+      {!semFigurino && <>
         {campo('gags.tremor.ativo', 'Tremor', 'switch')}
         {campo('gags.tremor.intensidade', 'Intensidade', 0.001)}
         {campo('gags.tremor.velocidade', 'Velocidade do tremor', 0.1)}
@@ -141,7 +141,7 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
       {campo('visual.paleta.contorno', 'Cor do contorno', 'cor')}
       {campo('visual.contorno_px', 'Contorno (px)', 0.5)}
       {campo('visual.fundo', 'Fundo')}
-      {papel && <>
+      {motor === '2d_papel' && <>
         {campo('personagem.pele', 'Pele', 'cor')}
         {campo('personagem.cabelo', 'Cabelo', 'cor')}
         {campo('personagem.roupa', 'Roupa', 'cor')}
@@ -172,7 +172,7 @@ export function CamposPreset({ spec, schema, erros, mudar }: Props) {
       {campo('narracao.voz', 'Voz')}
       {campo('narracao.velocidade', 'Velocidade da voz', 0.05)}
     </Grupo>
-    {spec.claude === 'sempre' && <Grupo titulo="Instruções ao Claude">
+    {!camadas && spec.claude === 'sempre' && <Grupo titulo="Instruções ao Claude">
       {campo('instrucoes_claude', 'Preferências para a cena', 'area')}
       <small className="inteiro">O Claude lê isto como gosto do cliente; não muda regras nem créditos.</small>
     </Grupo>}

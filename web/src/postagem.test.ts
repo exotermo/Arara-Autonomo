@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { podeMarcar, avisarAuditoria, progressoKit, tempoKit, permiteTrocarLink, trocaConfirmada, confirmarAoVivo, destinosConfiguraveis, intervaloPostagem, atalhoDestino, destinosMarcados, podePedirPostagem, rotuloPostagem, arquivoFinal, linkValido, montarLegenda, pendencia } from './postagem'
+import CartaoPostagemProjeto from './componentes/PostagemProjeto'
 import { CartaoPostagem } from './paginas/Link'
 import { frenteDa, lerRota } from './rota'
 import { api, type Arquivo, type PostagemProjeto, type ResumoProjeto } from './api'
@@ -54,7 +55,7 @@ const postagem: PostagemProjeto = {
   capaEstado: 'preparando', capas: null,
   videoAprovado: true, kitPronto: true, kitDesde: null, kitEstimativaS: 100, videoExportadoId: 'arquivo',
   link: { trocado: false, linkOriginal: 'https://loja.example', url: 'https://loja.example', produtoUrl: null, valido: true, motivo: null },
-  destinos: [{ codigo: 'TIKTOK', nome: 'TikTok', modo: 'LIVE', pronta: true, assistida: false, motivo: null, estado: null, erro: null, publicacaoId: null }],
+  destinos: [{ correcaoPendente: false, codigo: 'TIKTOK', nome: 'TikTok', modo: 'LIVE', pronta: true, assistida: false, motivo: null, estado: null, erro: null, publicacaoId: null }],
 }
 
 it('exige arquivo, aprovação, kit, link e seleção válida sem outra ação em andamento', () => {
@@ -227,4 +228,49 @@ describe('pedir de novo depois do ensaio', () => {
     expect(podeMarcar({ pronta: true, estado: 'REHEARSED', modo: 'DRY_RUN' })).toBe(false)
     expect(podeMarcar({ pronta: false, estado: 'REHEARSED', modo: 'LIVE' })).toBe(false)
   })
+})
+
+it.each([
+  ['WAITING_APPROVAL', true, true],
+  ['REJECTED', false, true],
+  ['APPROVED', false, false],
+  [null, false, false],
+] as const)('oferece as ações por rede para %s', (estado, evitar, corrigir) => {
+  const dados = { ...postagem, destinos: [{ ...postagem.destinos[0], estado }] }
+  const html = renderToStaticMarkup(createElement(CartaoPostagemProjeto, {
+    id: p.id, dados, erro: null, detalhes: [], repetir: vi.fn(),
+  }))
+  expect(html.includes('Evitar')).toBe(evitar)
+  expect(html.includes('Corrigir thumb')).toBe(corrigir)
+  expect(html.includes('Corrigir descrição')).toBe(corrigir)
+})
+
+it('mostra a correção em andamento sem oferecer um novo pedido', () => {
+  const destino = { ...postagem.destinos[0], estado: 'REJECTED', correcaoPendente: true }
+  const dados = { ...postagem, destinos: [destino] }
+  const html = renderToStaticMarkup(createElement(CartaoPostagemProjeto, {
+    id: p.id, dados, erro: null, detalhes: [], repetir: vi.fn(),
+  }))
+  expect(html).toContain('Refazendo…')
+  expect(html).not.toContain('Recusada')
+  expect(html).not.toContain('Corrigir')
+  expect(destinosMarcados(dados, ['TIKTOK'])).toEqual([])
+})
+
+it('envia as ações apenas à rede escolhida e preserva as mensagens da API', async () => {
+  const enviar = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ mensagem: 'Recebido' }))
+  vi.stubGlobal('fetch', enviar)
+  try {
+    expect(await api.evitarPostagem(p.id, 'TIKTOK')).toEqual({ mensagem: 'Recebido' })
+    await api.corrigirPostagem(p.id, 'TIKTOK', 'THUMB', 'Mudar a cor')
+    enviar.mockResolvedValueOnce(Response.json({ message: 'Já estou refazendo…' }, { status: 409 }))
+    await expect(api.corrigirPostagem(p.id, 'TIKTOK', 'DESCRICAO', 'Rever o título'))
+      .rejects.toMatchObject({ message: 'Já estou refazendo…', status: 409 })
+    const rota = `/api/v1/dashboard/projects/${p.id}/postagem`
+    expect(enviar.mock.calls.map(([url, init]) => [url, init.method, JSON.parse(String(init.body))])).toEqual([
+      [rota + '/evitar', 'POST', { destino: 'TIKTOK' }],
+      [rota + '/corrigir', 'POST', { destino: 'TIKTOK', tipo: 'THUMB', pedido: 'Mudar a cor' }],
+      [rota + '/corrigir', 'POST', { destino: 'TIKTOK', tipo: 'DESCRICAO', pedido: 'Rever o título' }],
+    ])
+  } finally { vi.unstubAllGlobals() }
 })

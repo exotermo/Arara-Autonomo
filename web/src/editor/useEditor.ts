@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type CatalogoEditor, type Correcao, type EdicaoEstado, type JobEdicao, type Marcador } from '../api'
-import { dividir, Historico, novoId, novoItem, pacoteRetencao, type Item, type TipoItem } from '../editor'
+import { duracaoEditada, dividir, Historico, novoId, novoItem, pacoteRetencao, type Item, type TipoItem } from '../editor'
 
 export type Salvamento = 'salvo' | 'pendente' | 'salvando' | 'erro'
 
@@ -22,6 +22,7 @@ export function useEditor(projetoId: string) {
   const [rodadas, setRodadas] = useState({ usadas: 0, max: 2 })
   const [correcoes, setCorrecoes] = useState<Correcao[]>([])
   const [jobs, setJobs] = useState<JobEdicao[]>([])
+  const [montagem, setMontagem] = useState<{ id: string; duracao: number } | null>(null)
   const [exportando, setExportando] = useState<string | null>(null)
 
   const carregar = useCallback(() => {
@@ -120,10 +121,11 @@ export function useEditor(projetoId: string) {
   const exportar = async () => {
     setErro(null); setAviso(null)
     try {
-      await api.salvarEdicao(projetoId, { versao: 1, itens: itensRef.current }); setSalvamento('salvo')
+      const itens = itensRef.current
+      await api.salvarEdicao(projetoId, { versao: 1, itens }); setSalvamento('salvo')
       const r = await api.exportarEdicao(projetoId)
       setAviso(r.reaproveitado ? 'Essa edição já tinha sido montada.' : 'Montando o vídeo no servidor (costuma levar alguns segundos).')
-      const e = await api.edicao(projetoId); setJobs(e.jobs)
+      setMontagem({ id: r.jobId, duracao: duracaoEditada(itens, dur) })
       setExportando(r.jobId)
     } catch (e) { setErro((e as Error).message) }
   }
@@ -141,7 +143,7 @@ export function useEditor(projetoId: string) {
     return () => { vivo = false; clearInterval(h) }
   }, [exportando, projetoId])
 
-  const jobAtual = useMemo(() => jobs.find((j) => j.id === exportando) ?? jobs[0] ?? null, [jobs, exportando])
+  const jobAtual = useMemo(() => jobs.find((j) => j.id === montagem?.id) ?? jobs[0] ?? null, [jobs, montagem])
   const ultimoPronto = useMemo(() => jobs.find((j) => j.state === 'DONE' && j.temVideo) ?? null, [jobs])
 
   return {
@@ -150,7 +152,7 @@ export function useEditor(projetoId: string) {
     podeDesfazer: hist.current.podeDesfazer, podeRefazer: hist.current.podeRefazer, aoVivo, confirmarArrasto,
     salvamento, salvarAgora,
     marcadores, rodadas, correcoes, marcar, estadoMarcador, apagarMarcador, pedirCorrecoes,
-    exportar, exportando, jobAtual, ultimoPronto,
+    exportar, exportando, montagem, jobAtual, ultimoPronto,
   }
 }
 export type Ed = ReturnType<typeof useEditor>

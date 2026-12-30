@@ -1,10 +1,14 @@
 import { Esqueleto } from '../componentes/Basicos'
-import { useEffect, useState } from 'react'
-import { api, type Aprovacao, type DetalheProjeto } from '../api'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { api, ErroApi, type Aprovacao, type DetalheProjeto, type PostagemProjeto } from '../api'
 import { etapas, posicao, progressoGeral, proximaAcao } from '../etapas'
 import { Icone } from '../componentes/Icones'
 import { Barra, LinhaEtapas, quando } from '../componentes/Etapas'
 import { useSondagem } from '../rota'
+import { codigoCurto } from '../roteiroModelo'
+import { RoteiroModelo } from './RoteiroModelo'
+
+const CartaoPostagemProjeto = lazy(() => import('../componentes/PostagemProjeto'))
 
 const TIPO: Record<string, string> = { TOPIC: 'Tema', PRODUCT: 'Produto', LINK: 'Link', SCRIPT: 'Roteiro', VIDEO: 'Vídeo', PUBLICATION: 'Publicação' }
 const STATUS: Record<string, string> = { PENDING: 'pendente', APPROVED: 'aprovado', REJECTED: 'rejeitado', EXPIRED: 'expirado' }
@@ -16,8 +20,6 @@ export function Projeto({ id, anterior, lembrar }: { id: string; anterior?: Deta
   const p = dados ?? (erro ? undefined : anterior)
   if (erro && !p) return <p className="erro">{erro}</p>
   if (!p) return <Esqueleto n={3} />
-  const rejeitado = p.status === 'REJECTED' ? p.approvals.find((a) => a.status === 'REJECTED')?.kind : undefined
-  const pos = posicao(p, rejeitado)
   const recarregar = () => setVersao((v) => v + 1)
 
   return (
@@ -26,6 +28,7 @@ export function Projeto({ id, anterior, lembrar }: { id: string; anterior?: Deta
       <div className="cabecalho">
         <div>
           <h1>{p.titulo || p.topic}</h1>
+          <CodigoProjeto id={id} />
           <p className="sub">
             {p.apelido && <>“{p.apelido}” · </>}{p.product && <>{p.product} · </>}v{p.version} · {p.origin === 'CLIENTE' ? 'cliente' : 'afiliado'} · atualizado {quando(p.updatedAt)}
           </p>
@@ -33,19 +36,11 @@ export function Projeto({ id, anterior, lembrar }: { id: string; anterior?: Deta
         <Acoes p={p} aoMudar={recarregar} />
       </div>
 
-      <div className={`agora ${pos.estado}`} role="status">
-        <Icone nome={pos.estado === 'feito' ? 'check' : pos.estado === 'falhou' ? 'alerta' : pos.estado === 'espera' ? 'relogio' : 'zap'} />
-        <span>{proximaAcao(p) ? `Sua vez: ${proximaAcao(p)}` : pos.detalhe}</span>
-      </div>
+      <EdicaoRoteiro id={id} recarregar={recarregar} />
 
-      <div className="bloco">
-        <LinhaEtapas etapas={etapas(p, rejeitado)} />
-        <div className="andamento">
-          <Barra pct={progressoGeral(p)} animada={pos.estado === 'atual'} />
-          <p className={`situacao ${pos.estado}`}>{pos.detalhe}</p>
-          {p.progressText && p.status === 'SCRIPT_APPROVED' && <p className="mono">{p.progressText} · {quando(p.progressAt)}</p>}
-        </div>
-      </div>
+      {p.status === 'VIDEO_APPROVED'
+        ? <AposAprovacao key={p.packageId ?? p.version} p={p} />
+        : <Andamento p={p} />}
 
       {p.hasPreview && p.packageId && ['WAITING_VIDEO_APPROVAL', 'VIDEO_APPROVED', 'VIDEO_REJECTED'].includes(p.status) && <section className="cartao editar-video">
         <div><h2>Editar vídeo</h2><p>Música, cortes, zoom, texto e correções no 3D, numa tela de edição própria.</p></div>
@@ -85,6 +80,89 @@ export function Projeto({ id, anterior, lembrar }: { id: string; anterior?: Deta
       </div>
     </section>
   )
+}
+
+function CodigoProjeto({ id }: { id: string }) {
+  const codigo = codigoCurto(id)
+  const [aviso, avisar] = useState('')
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(codigo)
+      avisar('Código copiado.')
+    } catch { avisar('Selecione e copie o código acima.') }
+  }
+  return <div className="acoes-projeto">
+    <span>Projeto <code>{codigo}</code></span>
+    <button className="botao pequeno" onClick={copiar}>Copiar código</button>
+    <span role="status" className="nota">{aviso}</span>
+  </div>
+}
+
+function EdicaoRoteiro({ id, recarregar }: { id: string; recarregar: () => void }) {
+  const [texto, guardar] = useState<string>()
+  const [aberto, abrir] = useState(false)
+  const [tentativa, tentar] = useState(0)
+  const [erro, falhar] = useState('')
+  const [aviso, avisar] = useState('')
+  useEffect(() => {
+    let ativo = true
+    api.roteiroProjeto(id).then(r => { if (ativo) guardar(r.texto) })
+      .catch(e => {
+        if (ativo && !(e instanceof ErroApi && e.status === 404)) falhar(e.message)
+      })
+    return () => { ativo = false }
+  }, [id, tentativa])
+
+  if (erro) return <div role="alert" className="erro">{erro}{' '}
+    <button className="botao" onClick={() => { falhar(''); tentar(n => n + 1) }}>Tentar de novo</button>
+  </div>
+  if (texto == null) return null
+  return <div className="edicao-roteiro">
+    {aberto ? <RoteiroModelo edicao={{
+      id, texto, cancelar: () => abrir(false),
+      concluir: novo => {
+        guardar(novo)
+        abrir(false)
+        avisar('Roteiro reenviado. Você receberá um novo pedido de aprovação no WhatsApp.')
+        recarregar()
+      },
+    }} /> : <button className="botao" onClick={() => { avisar(''); abrir(true) }}>Editar roteiro</button>}
+    {aviso && <p role="status">{aviso}</p>}
+  </div>
+}
+
+function AposAprovacao({ p }: { p: DetalheProjeto }) {
+  const [tentativa, tentar] = useState(0)
+  const consulta = useSondagem(() => api.postagem(p.id), 5000, [p.id, tentativa])
+  return <Andamento p={p} consulta={{ ...consulta, repetir: () => tentar(n => n + 1) }} />
+}
+
+function Andamento({ p, consulta }: {
+  p: DetalheProjeto
+  consulta?: { dados: PostagemProjeto | null; erro: string | null; repetir: () => void }
+}) {
+  const postagem = consulta?.dados
+  const rejeitado = p.status === 'REJECTED' ? p.approvals.find((a) => a.status === 'REJECTED')?.kind : undefined
+  const pos = posicao(p, rejeitado, postagem)
+  const linha = etapas(p, rejeitado, postagem)
+  return <>
+    <div className={`agora ${pos.estado}`} role="status">
+      <Icone nome={pos.estado === 'feito' ? 'check' : pos.estado === 'falhou' ? 'alerta' : pos.estado === 'espera' ? 'relogio' : 'zap'} />
+      <span>{proximaAcao(p) ? `Sua vez: ${proximaAcao(p)}` : pos.detalhe}</span>
+    </div>
+    <div className="bloco progresso-projeto" data-aprovado={!!consulta}>
+      <LinhaEtapas etapas={linha} />
+      <div className="andamento">
+        <Barra pct={progressoGeral(p, postagem)} animada={pos.estado === 'atual'} />
+        {!consulta && <p className={`situacao ${pos.estado}`}>{pos.detalhe}</p>}
+        {p.progressText && p.status === 'SCRIPT_APPROVED' && <p className="mono">{p.progressText} · {quando(p.progressAt)}</p>}
+      </div>
+    </div>
+    {consulta && <Suspense fallback={<Esqueleto n={1} />}>
+      <CartaoPostagemProjeto id={p.id} {...consulta}
+        detalhes={linha.filter((e, i) => i !== pos.i && !!e.detalhe)} />
+    </Suspense>}
+  </>
 }
 
 const ZAP: Record<string, string> = {

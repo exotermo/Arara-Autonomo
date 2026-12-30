@@ -1,14 +1,19 @@
 import { somAtivo, mudarSom } from '../som'
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type KeyboardEvent } from 'react'
 import { api, NOME_FRENTE, type Usuario } from '../api'
 import { Icone } from '../componentes/Icones'
 import { aparenciaAtual, destaques, mudarAparencia, padrao, temas, type Aparencia } from '../tema'
 import { formatarBytes } from '../uso'
+import { parametros } from '../rota'
 
-const abas = ['Pagamento', 'Aparência', 'Conta']
+const Publicacao = lazy(() => import('./Publicacao'))
 
-export function Configuracoes() {
-  const [ativa, selecionar] = useState(0)
+export function Configuracoes({ admin }: { admin: boolean }) {
+  const abas = ['Pagamento', 'Aparência', 'Conta']
+  if (admin) abas.push('Publicação')
+  const inicial = admin && parametros(location.hash).get('aba') === 'publicacao' ? abas.indexOf('Publicação') : 0
+  const [ativa, selecionar] = useState(inicial)
+  useEffect(() => { selecionar(inicial) }, [inicial])
 
   function navegar(e: KeyboardEvent<HTMLButtonElement>) {
     const destinos: Record<string, number> = {
@@ -34,6 +39,9 @@ export function Configuracoes() {
       </div>
       {abas.map((nome, i) => (
         <div key={nome} role="tabpanel" id={'painel-' + i} aria-labelledby={'aba-' + i} hidden={ativa !== i} tabIndex={0}>
+          {nome === 'Publicação' && ativa === i && <Suspense fallback={<p role="status">Carregando redes…</p>}>
+            <Publicacao />
+          </Suspense>}
           {i === 0 && <Pagamento />}
           {i === 1 && <Preferencias />}
           {i === 2 && <div className="cartao">

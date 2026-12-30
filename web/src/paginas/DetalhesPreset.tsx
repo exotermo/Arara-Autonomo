@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { aparencia, creditos, emoji } from '../editorPreset'
+import { aparencia, creditos, descricao25d, emoji, semFigurinoETremor } from '../editorPreset'
 import { motores, previas, rotulos, type PresetApi } from '../presets'
 
 const reacoes: Record<string, string> = {
@@ -13,7 +13,7 @@ function Aparencia({ p }: { p: PresetApi }) {
   const { graficos: g, legendas: l } = s
   const camera = [
     s.camera.zoom_lento > 0 && 'zoom lento',
-    p.motor !== '2d_papel' && s.gags.tremor.ativo && 'tremida',
+    !semFigurinoETremor(p.motor) && s.gags.tremor.ativo && 'tremida',
   ].filter(Boolean).join(' e ')
   const graficos = [
     g.lupa && 'lupa', g.icones_certo_errado && '✓/✗', g.passos_numerados && 'passos numerados',
@@ -23,6 +23,7 @@ function Aparencia({ p }: { p: PresetApi }) {
   const posicao = l.posicao === 'baixo' ? 'na parte de baixo' : l.posicao === 'meio' ? 'no meio' : 'no topo'
   return <>
     <h3>Como fica o vídeo</h3>
+    {p.motor === '25d_camadas' && <p>{descricao25d}</p>}
     <dl className="como-fica">
       <dt>Ritmo</dt><dd>Corte a cada {segundos(s.camera.corte_s)}</dd>
       <dt>Câmera</dt><dd>{camera || 'Fixa'}</dd>
@@ -41,7 +42,7 @@ function Aparencia({ p }: { p: PresetApi }) {
         {Object.entries(s.visual.paleta).map(([k, cor]) => <span key={k} title={`${k} · ${cor}`} style={{ backgroundColor: cor }} />)}
       </dd>
       <dt>Cenário</dt><dd>{s.cenario ? rotulos[s.cenario] ?? s.cenario : 'O roteiro escolhe'}</dd>
-      {p.spec.claude === 'sempre' && <><dt>Claude</dt><dd>Cena sob medida</dd></>}
+      {p.motor !== '25d_camadas' && p.spec.claude === 'sempre' && <><dt>Claude</dt><dd>Cena sob medida</dd></>}
     </dl>
   </>
 }

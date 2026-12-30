@@ -1,3 +1,4 @@
+import { ResumoElenco } from './Elenco'
 import { useEffect, useRef, useState } from 'react'
 import { AbasPresets } from './Acervo'
 import { DetalhesPreset } from './DetalhesPreset'
@@ -99,7 +100,7 @@ export function CartaoPreset(props: Props & { abrir?: () => void }) {
         </div>
         <h3><button aria-haspopup="dialog">{p.titulo}</button></h3>
         <p>{p.descricao}</p>
-        {p.spec.claude === 'sempre' && <small>✨ O Claude cria a cena do zero.</small>}
+        {p.motor !== '25d_camadas' && p.spec.claude === 'sempre' && <small>✨ O Claude cria a cena do zero.</small>}
         <Acoes {...props} />
       </div>
     </article>
@@ -177,6 +178,7 @@ function CatalogoPresets() {
           <a className="botao primario" href="#/presets/novo">Criar preset</a>
         </div>
       </header>
+      <ResumoElenco />
       <div className="modelo-filtros" role="group" aria-label="Motor">
         {filtros.map(f => (
           <button className="botao" key={f} aria-pressed={f === filtro}

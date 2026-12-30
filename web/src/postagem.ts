@@ -46,11 +46,14 @@ const rotulos = new Map([
   ['REJECTED', 'Recusada'],
 ])
 
-export function rotuloPostagem(estado: string) {
+export function rotuloPostagem(estado: string | null, correcaoPendente = false) {
+  if (correcaoPendente) return 'Refazendo…'
+  if (!estado) return 'Sem pedido'
   return rotulos.get(estado) ?? 'Precisa de atenção'
 }
 
-export function podeMarcar(d: Pick<DestinoPostagem, 'pronta' | 'estado'> & { modo?: string }) {
+export function podeMarcar(d: Pick<DestinoPostagem, 'pronta' | 'estado'> & { modo?: string; correcaoPendente?: boolean }) {
+  if (d.correcaoPendente) return false
   // Ensaio concluído e a rede agora está Ao vivo: um pedido novo (outra aprovação) posta de verdade.
   return d.pronta && (d.estado == null || d.estado === 'FAILED' || d.estado === 'REJECTED' || d.estado === 'NEEDS_HUMAN' ||
     (d.estado === 'REHEARSED' && d.modo === 'LIVE'))

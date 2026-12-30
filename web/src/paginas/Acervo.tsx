@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ErroApi, type Acervo as Dados, type Boneco, type Cenario, type Modelo } from '../api'
 import { filtrarObjetos, formatoArquivo, intervaloAcervo, medidas, porCategoria, porMotor, textoLimites, validarEnvio, validarNome } from '../acervo'
 import { motores, type Motor } from '../presets'
-import { useSondagem } from '../rota'
+import { BibliotecaElenco, abasElenco, type AbaElenco } from './Elenco'
+import { parametros, useSondagem } from '../rota'
 import { Esqueleto } from '../componentes/Basicos'
 import { Icone, type NomeIcone } from '../componentes/Icones'
 import './acervo.css'
@@ -10,10 +11,12 @@ import './acervo.css'
 type Item = Boneco | Cenario | Modelo
 const estados = { ANALISANDO: 'Analisando', PRONTO: 'Pronto', RECUSADO: 'Recusado' }
 
-export function AbasPresets({ atual }: { atual: 'presets' | 'acervo' }) {
+export function AbasPresets({ atual }: { atual: 'presets' | 'acervo' | AbaElenco }) {
   return <nav className="ac-abas" aria-label="Biblioteca de presets">
     <a href="#/presets" aria-current={atual === 'presets' ? 'page' : undefined}>Presets</a>
     <a href="#/presets/acervo" aria-current={atual === 'acervo' ? 'page' : undefined}>Acervo</a>
+    {abasElenco.map(({ id, nome }) => <a key={id} href={'#/presets/acervo?aba=' + id}
+      aria-current={atual === id ? 'page' : undefined}>{nome}</a>)}
   </nav>
 }
 
@@ -65,7 +68,16 @@ async function carregar() {
   }
 }
 
-export function Acervo() {
+export function Acervo({ admin }: { admin: boolean }) {
+  const aba = abasElenco.find(a => a.id === parametros(location.hash).get('aba'))
+  if (aba) return <>
+    <AbasPresets atual={aba.id} />
+    <BibliotecaElenco key={aba.id} aba={aba.id} admin={admin} />
+  </>
+  return <AcervoOriginal />
+}
+
+function AcervoOriginal() {
   const [rodada, atualizar] = useState(0)
   const { dados, erro } = useSondagem(carregar, d => intervaloAcervo(d === 'preparando' ? null : d), [rodada])
   const recarregar = () => atualizar(n => n + 1)

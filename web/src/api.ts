@@ -1,3 +1,6 @@
+import type { Estilo } from './roteiroModelo'
+import type { Elenco, FichaAtor, Leitura, Pedido } from './elenco'
+import { nomeRelatorio, type Desempenho, type Sugestoes } from './desempenho'
 import { formatoArquivo } from './acervo'
 import type { Catalogo, Gerado, Motor, PresetApi, SchemaPreset, Spec, Validacao } from './presets'
 // Cliente da API Arara (via proxy do Vite, que injeta o token).
@@ -56,7 +59,18 @@ export interface Brief {
   sobMedida?: boolean
 }
 
+export interface DesempenhoPostagem {
+  dia: string
+  views: number
+  likes: number
+  comentarios: number
+  compartilhamentos: number
+}
+
 export interface DestinoPostagem {
+  correcaoPendente: boolean
+  erro: string | null
+  desempenho?: DesempenhoPostagem | null
   codigo: string
   nome: string
   modo: 'DRY_RUN' | 'LIVE'
@@ -80,8 +94,17 @@ export interface PostagemProjeto {
   capas: Record<FormatoCapa, boolean> | null
   videoAprovado: boolean
   kitPronto: boolean
+  kitDesde: string | null
+  kitEstimativaS: number
   videoExportadoId: string | null
-  link: { url: string | null; produtoUrl: string | null; valido: boolean; motivo: string | null }
+  link: {
+    url: string | null
+    produtoUrl: string | null
+    valido: boolean
+    motivo: string | null
+    trocado: boolean
+    linkOriginal: string | null
+  }
   destinos: DestinoPostagem[]
 }
 
@@ -345,7 +368,31 @@ function enviarModelo(arquivo: File, campos: CamposModelo, onProgresso: (pct: nu
   })
 }
 
+const rotaElenco = '/api/v1/dashboard/elenco'
+const rotaVisual = (id: string) => `${rotaElenco}/atores/${encodeURIComponent(id)}/visual`
+const rotaRoteiro = '/api/v1/dashboard/roteiro'
+const roteiroDoProjeto = (id: string) => `/api/v1/dashboard/projetos/${encodeURIComponent(id)}/roteiro`
+
 export const api = {
+  elenco: () => pedir<Elenco>(rotaElenco),
+  arquivoVisual: (id: string, nome: string, versao: number) =>
+    `${rotaVisual(id)}/${encodeURIComponent(nome)}?v=${versao}`,
+  aprovarVisual: (id: string) => pedir<{ message: string }>(rotaVisual(id) + '/aprovar', undefined, 'POST'),
+  refazerVisual: (id: string, nota?: string) => pedir<{ message: string }>(rotaVisual(id) + '/refazer', { nota }),
+  criarAtor: (ficha: FichaAtor) => pedir<{ id: string }>(rotaElenco + '/atores', ficha),
+  excluirAtor: (id: string) => pedir<void>(`${rotaElenco}/atores/${encodeURIComponent(id)}`, undefined, 'DELETE'),
+  concluirEtapa: (id: string, codigo: string) =>
+    pedir<void>(`${rotaElenco}/atores/${encodeURIComponent(id)}/etapas/${encodeURIComponent(codigo)}`, undefined, 'PUT'),
+  pedirVoz: (dados: Pedido) => pedir<unknown>(rotaElenco + '/dubladores', dados),
+  pedirCenario: (dados: Pedido) => pedir<unknown>(rotaElenco + '/cenarios', dados),
+  roteiroProjeto: (id: string) => pedir<{ roteiroId: string; texto: string }>(roteiroDoProjeto(id)),
+  reenviarRoteiro: (id: string, texto: string) => pedir<Leitura>(roteiroDoProjeto(id), { texto }),
+  estilosRoteiro: async () => {
+    const lista = await pedir<Estilo[] | { items: Estilo[] }>('/api/v1/dashboard/presets')
+    return Array.isArray(lista) ? lista : lista.items
+  },
+  modeloRoteiro: () => pedir<{ modelo: string; maximo: number }>(rotaRoteiro + '/modelo'),
+  lerRoteiro: (texto: string, criar: boolean) => pedir<Leitura>(rotaRoteiro, { texto, criar }),
   acervo: () => pedir<Acervo>(rotaAcervo),
   enviarModelo,
   editarModelo: (id: string, campos: CamposModelo) =>
@@ -395,6 +442,28 @@ export const api = {
   reciboPublico: (codigo: string, verificacao?: string) =>
     pedir<ReciboPublico>(`/api/v1/public/recibos/${encodeURIComponent(codigo)}${verificacao ? `?v=${encodeURIComponent(verificacao)}` : ''}`),
   statusPedido: (token: string) => pedir<PedidoPublico>(`/api/v1/public/pedidos/${encodeURIComponent(token)}`),
+  desempenho: (dias = 30) => pedir<Desempenho>(`/api/v1/dashboard/desempenho?dias=${dias}`),
+  sugestoes: () => pedir<Sugestoes>('/api/v1/dashboard/desempenho/sugestoes'),
+  baixarRelatorio: async (dias: number) => {
+    const r = await fetch('/api/v1/dashboard/desempenho/relatorio.pdf?dias=' + dias, {
+      headers: { 'X-Arara': '1' }, credentials: 'same-origin',
+    })
+    if (r.status === 401) dispatchEvent(new Event(EVENTO_SEM_SESSAO))
+    if (!r.ok) throw new ErroApi(r.status, 'Não foi possível gerar o relatório.')
+    const pdf = await r.blob()
+    if (!pdf.size || !pdf.type.startsWith('application/pdf')) throw new Error('Relatório inválido.')
+    const link = document.createElement('a')
+    link.download = nomeRelatorio(r.headers.get('Content-Disposition'))
+    const url = URL.createObjectURL(pdf)
+    try {
+      link.href = url
+      document.body.append(link)
+      link.click()
+    } finally {
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+  },
   uso: (mes?: string) => pedir<Uso>(`/api/v1/me/uso${mes ? `?mes=${mes}` : ''}`),
   tiktok: () => pedir<PainelTikTok>('/api/v1/dashboard/tiktok'),
   enviarTikTok: (fileId: string) => pedir<{ id: string; estado: EstadoEnvio; mensagem: string }>('/api/v1/dashboard/tiktok/enviar', { fileId }),
@@ -448,6 +517,14 @@ export const api = {
   postagem: (id: string) => pedir<PostagemProjeto>(`/api/v1/dashboard/projects/${id}/postagem`),
   gerarLinkPostagem: (id: string) =>
     pedir<{ url: string; conversor: string }>(`/api/v1/dashboard/projects/${id}/postagem/link`, undefined, 'POST'),
+  trocarLinkPostagem: (id: string, url: string, confirmo: true) =>
+    pedir<PostagemProjeto['link']>(`/api/v1/dashboard/projects/${id}/postagem/link`, { url, confirmo }, 'PUT'),
+  restaurarLinkPostagem: (id: string) =>
+    pedir<void>(`/api/v1/dashboard/projects/${id}/postagem/link`, undefined, 'DELETE'),
+  evitarPostagem: (id: string, destino: string) =>
+    pedir<{ mensagem: string }>(`/api/v1/dashboard/projects/${id}/postagem/evitar`, { destino }),
+  corrigirPostagem: (id: string, destino: string, tipo: 'THUMB' | 'DESCRICAO', pedido: string) =>
+    pedir<{ mensagem: string }>(`/api/v1/dashboard/projects/${id}/postagem/corrigir`, { destino, tipo, pedido }),
   pedirPostagem: (id: string, destinos: string[]) =>
     pedir<{ criados: unknown[] }>(`/api/v1/dashboard/projects/${id}/postagem`, { destinos }),
   edicao: (id: string) => pedir<EdicaoEstado>(`/api/v1/dashboard/projects/${id}/edicao`),

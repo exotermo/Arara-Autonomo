@@ -4,6 +4,7 @@ import { CATEGORIAS, CATEGORIA_DO, duracaoEditada, passosDaProducao, type Catego
 import { CarregandoEditor } from './CarregandoEditor'
 import { Lottie } from '../componentes/Lottie'
 import check from '../animacoes/check.json'
+import { parametros } from '../rota'
 import { Exportar } from './Exportar'
 import { LinhaDoTempo } from './LinhaDoTempo'
 import { Painel } from './Paineis'
@@ -17,7 +18,7 @@ import './editor.css'
 const SALVAMENTO = { salvo: 'Rascunho salvo', pendente: 'Alterações não salvas…', salvando: 'Salvando…', erro: '⚠ Não salvou' }
 
 /** Editor de vídeo do Arara Studio: prévia real, ferramentas por categoria, ajustes com IA e linha do tempo em camadas. */
-export function Editor({ projeto }: { projeto: DetalheProjeto }) {
+export function Editor({ projeto, admin }: { admin: boolean; projeto: DetalheProjeto }) {
   const ed = useEditor(projeto.id)
   const [houveEdicao, marcarEdicao] = useState(false)
   useEffect(() => {
@@ -29,7 +30,7 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
   const audio = usePreviaAudio({ itens: ed.itens, midia: ed.midia, catalogo: ed.catalogo, pl, dur: ed.dur, ativo: modo === 'original' && somExtra })
   const [categoria, setCategoria] = useState<Categoria>('ia')
   const [selMarcador, setSelMarcador] = useState<string | null>(null)
-  const [exportar, setExportar] = useState(false)
+  const [exportar, setExportar] = useState(() => parametros(location.hash).get('exportar') === '1')
 
   // Vídeo montado pronto: mostra automaticamente.
   useEffect(() => { if (ed.jobAtual?.state === 'DONE' && ed.exportando === null && ed.ultimoPronto && ed.aviso?.startsWith('Vídeo montado')) setModo('montado') }, [ed.jobAtual?.state, ed.exportando, ed.ultimoPronto, ed.aviso])
@@ -41,6 +42,7 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
   // Atalhos de editor (não valem quando o foco está num campo de texto).
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
+      if (exportar) return
       const alvo = e.target as HTMLElement
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(alvo.tagName) || alvo.isContentEditable || alvo.closest('dialog')) return
       const k = e.key.toLowerCase()
@@ -159,7 +161,7 @@ export function Editor({ projeto }: { projeto: DetalheProjeto }) {
       <LinhaDoTempo ed={ed} pl={pl} zoom={zoom} setZoom={setZoom} selMarcador={selMarcador} aoItem={escolher}
         aoLegenda={() => { setCategoria('legenda'); ed.setSel(null) }}
         aoMarcador={(id) => { setSelMarcador(id); setCategoria('ia'); ed.setSel(null) }} />
-      <Exportar ed={ed} aberto={exportar} aoFechar={() => setExportar(false)} />
+      <Exportar projetoId={projeto.id} admin={admin} ed={ed} aberto={exportar} aoFechar={() => setExportar(false)} />
     </div>
   )
 }

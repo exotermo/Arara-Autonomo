@@ -67,7 +67,7 @@
 @media (min-width: 720px) {
   .grupo-preset { padding: 1.5rem; }
   .grupo-preset > div { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem; }
-  .motores-preset { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .motores-preset { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
   .barra-preset span { order: 0; width: auto; margin-left: auto; }
   .barra-preset button.primario { margin-left: .5rem; }
 }
