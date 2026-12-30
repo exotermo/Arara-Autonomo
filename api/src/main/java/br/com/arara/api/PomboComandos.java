@@ -365,19 +365,39 @@ class PomboComandos {
     }
 
     String status(UUID user) {
-        var linhas = db.queryForList("SELECT status,count(*) AS n FROM content_project WHERE owner_id=? AND archived_at IS NULL GROUP BY status", user);
-        if (linhas.isEmpty()) return "Nenhum projeto ativo. Mande RADAR para começar.";
+        var projetos = db.queryForList("SELECT id,status,topic FROM content_project WHERE owner_id=? AND archived_at IS NULL ORDER BY updated_at DESC", user);
+        if (projetos.isEmpty()) return "Nenhum projeto ativo. Mande RADAR para começar.";
         var esperando = new StringJoiner("\n"); var andando = new StringJoiner("\n");
-        for (var l : linhas) {
-            String s = (String) l.get("status"); long n = ((Number) l.get("n")).longValue();
+        int mostrados = 0, omitidos = 0;
+        for (var p : projetos) {
+            String s = (String) p.get("status");
             String rotulo = ROTULO.get(s);
             if (rotulo == null) continue;
-            (s.startsWith("WAITING_") ? esperando : andando).add("• " + rotulo + ": " + n);
+            var grupo = s.startsWith("WAITING_") ? esperando : andando;
+            if (mostrados >= 12) { omitidos++; continue; }
+            mostrados++;
+            String tema = cortar(String.valueOf(p.get("topic")).replaceAll("\\s+", " ").split(" — ")[0], 40);
+            String linha = "• " + p.get("id").toString().substring(0, 8) + " · " + tema + " — " + rotulo;
+            if ("VIDEO_APPROVED".equals(s)) linha += publicacoes((UUID) p.get("id"));
+            grupo.add(linha);
         }
         var t = new StringBuilder();
         if (esperando.length() > 0) t.append("Esperando você:\n").append(esperando).append('\n');
         if (andando.length() > 0) t.append(t.length() > 0 ? "\n" : "").append("Andando:\n").append(andando);
+        if (omitidos > 0) t.append("\n… e mais ").append(omitidos).append(" no painel.");
         return t.length() == 0 ? "Nada esperando você agora." : t.toString().strip();
+    }
+
+    /** Situação das redes de um vídeo pronto: o que já tem pedido, e como publicar o resto. */
+    private String publicacoes(UUID projeto) {
+        var r = db.queryForList("""
+            SELECT x.destination,x.state FROM publication x WHERE x.package_id=(SELECT id FROM production_package WHERE project_id=? ORDER BY version DESC LIMIT 1) ORDER BY x.destination""", projeto);
+        if (r.isEmpty()) return "\n   ↳ sem publicação pedida: PUBLICAR " + projeto.toString().substring(0, 8) + " <rede>";
+        var sb = new StringJoiner(", ");
+        for (var x : r) sb.add(PublicarFluxo.CURTO.getOrDefault((String) x.get("destination"), (String) x.get("destination")) + " " + switch ((String) x.get("state")) {
+            case "WAITING_APPROVAL" -> "espera seu APROVAR"; case "APPROVED" -> "aprovada"; case "PUBLISHED" -> "publicada ✅";
+            case "REJECTED" -> "recusada"; case "REHEARSED" -> "ensaio"; case "PUBLISHING" -> "publicando"; default -> "confira"; });
+        return "\n   ↳ " + sb;
     }
 
     private static final Map<String, String> ROTULO = Map.ofEntries(

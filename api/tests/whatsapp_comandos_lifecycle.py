@@ -97,7 +97,7 @@ def cenario():
     n = len(MENSAGENS); dizer('RADAR'); r = json.dumps(resposta('Radar:', n), ensure_ascii=False)
     assert 'Porta-temperos' in r and 'Abridor' in r and 'Tapete' not in r and 'Escorredor' not in r and 'Organizador' not in r, r
     # STATUS
-    n = len(MENSAGENS); dizer('STATUS'); resposta('tema para aprovar', n)
+    n = len(MENSAGENS); dizer('STATUS'); resposta('· ', n); resposta('tema para aprovar', n)
     # METRICAS: texto + PDF como anexo (mensagem nova), argumento inválido explica o uso
     n = len(MENSAGENS); dizer('METRICAS'); m = resposta('Desempenho dos', n)
     anexo = m.get('attachment') or m.get('attachments') or m
